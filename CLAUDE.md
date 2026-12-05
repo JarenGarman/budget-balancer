@@ -1,0 +1,92 @@
+# Budget Balancer 50/30/20
+
+Project rules. My global `~/.claude/CLAUDE.md` still applies; this file records only project
+commands and approved differences.
+
+## Design documents
+
+- Spec: `.design/2026-12-05-budget-balancer-design.md`
+- Plan: `.design/2026-12-05-budget-balancer-plan.md`
+- `.design/` is gitignored on purpose (approved difference from the default
+  `docs/superpowers/` location). Read both before starting a task.
+
+## Task tracking: GitHub Projects
+
+All work is tracked on the **Budget Balancer** project board
+(https://github.com/users/JarenGarman/projects/2), linked to
+`JarenGarman/budget-balancer`. Issue #N is plan Task N. One task = one issue = one session
+= one branch = one PR.
+
+### 1. Pick a task
+
+Take the highest-priority issue (P0 → P3, then lowest number) whose Status is `Todo`, that
+has no assignee, and whose "blocked by" issues are all closed. If I named an issue, use that
+one, but stop and tell me if it is still blocked.
+
+```bash
+gh project item-list 2 --owner JarenGarman --format json --limit 100 \
+  --jq '.items[] | {n: .content.number, status, priority, assignees}'
+gh api repos/JarenGarman/budget-balancer/issues/<N>/dependencies/blocked_by \
+  --jq '.[] | {number, state}'
+```
+
+### 2. Start it: assign and mark In Progress
+
+Do this before writing any code.
+
+```bash
+gh issue edit <N> --repo JarenGarman/budget-balancer --add-assignee @me
+ITEM=$(gh project item-list 2 --owner JarenGarman --format json --limit 100 \
+  --jq '.items[] | select(.content.number == <N>) | .id')
+gh project item-edit --project-id PVT_kwHOCy3yoc4BuxeF --id "$ITEM" \
+  --field-id PVTSSF_lAHOCy3yoc4BuxeFzhs0VH8 --single-select-option-id 47fc9ee4
+```
+
+Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits on `main`).
+
+### 3. Finish it: mark Done
+
+- The PR description includes `Closes #<N>`, plus the list of lint bypasses required by my
+  global rules.
+- Opening, pushing and merging still need my go-ahead.
+- After the PR merges (or, for Task 1, after its commits are pushed to `main`), close the
+  issue if it is still open and set Status to Done:
+
+```bash
+gh issue close <N> --repo JarenGarman/budget-balancer --reason completed
+gh project item-edit --project-id PVT_kwHOCy3yoc4BuxeF --id "$ITEM" \
+  --field-id PVTSSF_lAHOCy3yoc4BuxeFzhs0VH8 --single-select-option-id 98236657
+```
+
+- If a task is abandoned or handed back unfinished, set Status back to Todo
+  (`--single-select-option-id f75ad846`), remove the assignee, and comment on the issue with
+  what is done and what is left.
+- If the work reveals a new task, ask me before creating an issue for it. Once approved, add
+  it to the board with a Priority and "blocked by" links.
+
+### Board reference
+
+| Item | ID |
+|---|---|
+| Project (number 2) | `PVT_kwHOCy3yoc4BuxeF` |
+| Status field | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VH8` |
+| Status options | Todo `f75ad846` · In Progress `47fc9ee4` · Done `98236657` |
+| Priority field | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VJs` |
+| Priority options | P0 `b5cd0668` · P1 `344b5816` · P2 `99304774` · P3 `e4ace37e` |
+
+Add a "blocked by" link (needs the blocking issue's numeric `id`, not its number):
+
+```bash
+BLOCKER_ID=$(gh api repos/JarenGarman/budget-balancer/issues/<BLOCKER> --jq .id)
+gh api -X POST repos/JarenGarman/budget-balancer/issues/<N>/dependencies/blocked_by \
+  -F issue_id="$BLOCKER_ID"
+```
+
+### Environment note
+
+Inside the Claude Code sandbox, `gh` fails TLS verification (`x509: OSStatus -26276`)
+because of the sandbox's network proxy. Run `gh` commands outside the sandbox.
+
+## Commands
+
+Added by Task 1 (scaffold).
