@@ -5,10 +5,10 @@ commands and approved differences.
 
 ## Design documents
 
-- Spec: `.design/2026-12-05-budget-balancer-design.md`
-- Plan: `.design/2026-12-05-budget-balancer-plan.md`
-- `.design/` is gitignored on purpose (approved difference from the default
-  `docs/superpowers/` location). Read both before starting a task.
+- Spec: `docs/design/spec.md`
+- Plan: `docs/design/plan.md`
+- `docs/design/` is an approved difference from the default `docs/superpowers/` location.
+  Read both before starting a task.
 
 ## Task tracking: GitHub Projects
 

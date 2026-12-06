@@ -1,0 +1,256 @@
+# Budget Balancer 50/30/20: Design
+
+Status: approved · 2026-12-05
+
+## 1. Intent
+
+A personal web app that reads a household's YNAB plan (read-only) and shows how the
+**goals (targets)** on its categories split across **Needs / Wants / Savings**, compared
+with the 50/30/20 rule. The user previews goal changes inside the tool, gets weighted
+suggestions that move each group toward its share, and leaves with a checklist of goal
+changes to make by hand in YNAB.
+
+Users: the owner and their spouse, on their own phones (iPhone 17 Pro Max, iPhone 17)
+and on desktop. They set it up together once and keep the setup mostly fixed.
+
+The question it answers: "If YNAB fully funded every goal, would our plan follow
+50/30/20 — and what is the gentlest set of goal changes that gets us closer?"
+It deliberately ignores what is assigned this month.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+- Connect to YNAB with a token that YNAB itself restricts to read-only.
+- Tag each category Need, Want, Savings or Excluded.
+- Calculate a monthly "planning income" from paychecks, with the household's exceptions.
+- Show the current goal split against 50/30/20.
+- Preview goal edits; suggest changes ranked by tier, never touching locked goals.
+- Produce a change list in YNAB's own terms (amount and cadence), ticked off by hand.
+- Work fully on iPhone and fully on desktop; meet WCAG 2.2 AA.
+- Share the setup to the second phone by link or file.
+
+**Non-goals**
+
+- Writing anything to YNAB.
+- A backend, accounts, or live sync between devices.
+- Spending/transaction analysis, history or trends.
+- Employer retirement match.
+- Users outside this household.
+
+**Anti-goals (a failure even if it works)**
+
+- Any code path that could modify YNAB data.
+- Financial data reaching any host other than YNAB (no analytics, no third-party
+  scripts, fonts or CDNs).
+- A suggestion that changes a locked goal or pushes a goal below its minimum.
+- A category with a goal that silently drops out of the math.
+
+## 3. Constraints (verified against YNAB API spec v1.95.0, 2026-12-05)
+
+- **Auth:** OAuth _implicit grant_ with `scope=read-only`. YNAB returns 403 on any write
+  with such a token. Tokens last 2 hours; the user re-connects after that. Personal
+  access tokens are not used: they cannot be limited to read-only.
+- **OAuth app:** registered once by the owner in YNAB developer settings. Redirect URIs:
+  the production URL and the local dev URL. A new OAuth app is in YNAB's "restricted
+  mode" until reviewed; that is fine for a two-person household. The client ID is public
+  in an implicit grant but is still supplied by build-time env var (`.env.example`).
+- **CORS:** supported, so the browser calls `https://api.ynab.com` directly.
+- **Rate limit:** 200 requests/hour/token. One fetch of all categories per plan load;
+  no polling.
+- **Money:** integer milliunits (1000 = 1 currency unit). All math in integer
+  milliunits; convert only for display.
+- **Endpoints used (GET only):** list plans, and list categories of a plan (gives goal
+  fields and this month's `budgeted`). The API now names budgets "plans".
+- **Stack (approved):** TypeScript strict, Svelte 5, Vite, Vitest, Playwright (WebKit at
+  iPhone 17 and 17 Pro Max viewports, plus desktop), pnpm, ESLint `strictTypeChecked`,
+  Prettier. Plain `fetch` + a validation library at the API boundary instead of the YNAB
+  SDK. Runtime dependencies to approve in the plan: Svelte, a validation library
+  (Valibot or Zod).
+- **Hosting:** static site on Cloudflare (Pages or Workers static assets — check current
+  docs) at a subdomain of the owner's Cloudflare-managed domain. Deploys need the
+  owner's go-ahead.
+- **Engineering standards:** the owner's global CLAUDE.md applies (TDD, 80% line
+  coverage, CI in GitHub Actions with weekly dependency scans, ADRs, Conventional
+  Commits).
+
+## 4. Approaches considered
+
+UI layer (all share TypeScript + Vite + plain `fetch`):
+
+| Option                   | Trade-off                                                                                                              |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| **A. Svelte 5 — chosen** | Small phone bundle; built-in reactivity makes "edit one goal, everything recalculates" little code. Smaller ecosystem. |
+| B. React                 | Largest ecosystem; more boilerplate and a heavier bundle for a few screens.                                            |
+| C. Plain TypeScript      | No UI dependency; the live preview would need a hand-built reactive layer.                                             |
+
+Ranking method for suggestions:
+
+| Option                       | Trade-off                                                                                                |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| **Tiers S/A/B/C/D — chosen** | Maps straight to weights, honest ties, one tap per goal.                                                 |
+| Tiers with +/-               | 15 levels of false precision.                                                                            |
+| Head-to-head (Beli-style)    | Exact order but ~50 comparisons for 15 goals, and order still needs an arbitrary rule to become weights. |
+
+Spreading changes: **weighted spread** (every unlocked goal moves by weight) — chosen —
+over bottom-up (cut lowest first to its floor).
+
+Setup sync without a backend: **share link + setup file** — chosen — over storing tags in
+YNAB category notes (more manual, and the income setup would still need a file).
+
+## 5. Design
+
+### 5.1 Connecting
+
+1. "Connect YNAB" redirects to YNAB's authorize URL (implicit grant, read-only scope,
+   random `state` checked on return).
+2. On return, read the token from the URL fragment, then remove it from the URL with
+   `history.replaceState`.
+3. Keep the token in memory and `sessionStorage` only (never `localStorage`). Track its
+   expiry; on expiry or 401, show "Reconnect" without losing preview state.
+4. Plan picker if the user has more than one plan; remember the last used plan.
+
+### 5.2 Categories and tags
+
+- Each category gets one tag: **Need, Want, Savings, Excluded**, or is **Untagged**.
+- Tags, tiers, locks and minimums are stored per plan, keyed by category ID (renames are
+  safe).
+- Hidden and deleted categories are ignored. _(Builder's call: the "Credit Card
+  Payments" group and the internal "Inflow: Ready to Assign" category are skipped.)_
+- Untagged categories that have a goal appear in an **Untagged** slice of the summary,
+  highlighted until tagged. They never disappear from the math.
+- Excluded categories (for example the summer-pay smoothing fund) are listed but left
+  out of the percentages.
+
+### 5.3 Goal → monthly amount
+
+Every goal is converted to a **monthly equivalent** in milliunits:
+
+| YNAB goal                                                                | Monthly equivalent                                                                                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| NEED / MF / DEBT, monthly every N months (`goal_cadence` 1, frequency N) | target ÷ N                                                                                                                            |
+| Weekly every N weeks (cadence 2)                                         | target × 52 ÷ 12 ÷ N                                                                                                                  |
+| Yearly every N years (cadence 13)                                        | target ÷ 12 ÷ N                                                                                                                       |
+| Every 2–11 months (cadence 3–12)                                         | target ÷ (cadence − 1)                                                                                                                |
+| Every 2 years (cadence 14)                                               | target ÷ 24                                                                                                                           |
+| TBD, or NEED with a target date and no repeat                            | (`goal_overall_left` + this month's `budgeted`) ÷ `goal_months_to_budget` — this month's requirement, independent of what is assigned |
+| TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                        |
+| No goal                                                                  | $0, listed                                                                                                                            |
+
+- Snoozed goals count normally and show a "snoozed" badge.
+- Rounding happens only at display and in the change list.
+
+### 5.4 Income calculator
+
+- **Income sources:** each has a name, net amount per paycheck, and paychecks per year
+  (default 26; any value allowed, for example a school-year salary).
+- **Summer-pay smoothing set-aside:** amount per paycheck on a source; **subtracted**
+  from income (that money is spent later as income).
+- **Pre-paycheck retirement contributions:** amount per paycheck on a source; **added**
+  to income and counted as a **locked Savings row** in the split.
+- Monthly planning income = Σ over sources of (net − set-aside + retirement) × paychecks
+  ÷ 12.
+- Planning income is the 100% for the split. The summary also shows the unplanned
+  remainder (income − all tagged goals), or the overcommitment.
+
+### 5.5 Split and targets
+
+- Target shares default to 50/30/20 and are editable (must total 100%).
+- For each group: current monthly total, % of planning income, target amount, and the
+  gap.
+
+### 5.6 Tiers, locks, minimums
+
+- Each goal has a tier **S, A, B, C, D** (default B), a **lock** flag, and a **minimum**
+  (default $0).
+- Flexibility weights, editable in settings: S=1, A=2, B=4, C=8, D=16.
+- Locked goals never move, whatever their tier.
+
+### 5.7 Suggestion engine (pure function, heavily unit-tested)
+
+Input: the goals of one group with current monthly amounts, weights, locks and minimums,
+and the group's target. Output: a suggested monthly amount per goal, plus any shortfall.
+
+- **Over target (cut):** distribute the cut over unlocked goals in proportion to
+  weight. A goal that would fall below its minimum is held at its minimum, and its
+  leftover is redistributed among the others (water-filling). If every goal hits its
+  floor first, report the shortfall ("can't reach 50% without unlocking or lowering
+  minimums").
+- **Under target (boost):** same, using inverted weights (S=16 … D=1), so priority goals
+  get the most. No upper cap.
+- Each group is solved independently against its own target. Excluded and Untagged
+  categories are not changed.
+- **Only existing goals are changed.** A tagged category with no goal is never given
+  one. If a group cannot reach its target, the shortfall message says so (for example
+  "Savings is $180 short — add goals in YNAB to more savings categories").
+- **Dated goals** (TBD, or NEED with a target date and no repeat) are in the engine.
+  Their date is kept and the **target total** changes: new total = new monthly amount ×
+  `goal_months_to_budget` + amount already funded before this month. Change list:
+  "$1,200 by Jun 2027 → $1,000 by Jun 2027".
+- **Target-balance goals with no date** (TB) are **not** in the engine. They count only
+  through an optional planning amount the user enters, and never appear in the change
+  list.
+- Suggested monthly amounts are converted back into each goal's own cadence (a weekly
+  goal stays weekly) and rounded to whole currency units (builder's call: the rounding
+  rule is a setting, default whole dollars).
+- "Apply suggestions" copies them into the preview. The user can then edit any goal by
+  hand; hand edits win over later suggestion runs until reset.
+
+### 5.8 Preview and change list
+
+- Preview edits change the goal **amount only**; goal type and cadence stay as in YNAB.
+  _(Designer's call: keeps the preview a simple map from category to amount; changing
+  type or cadence is done in YNAB.)_ Minimums are entered in the goal's own cadence
+  (for example $40/week) and converted to monthly for the engine.
+- The preview holds proposed goal amounts per category. The summary shows current vs
+  preview side by side.
+- **Change list:** category, current goal → new goal in YNAB's terms (for example
+  "$60/week → $50/week"). Each item has a checkbox. On the next connect, an item whose
+  YNAB goal now matches is marked done automatically.
+- The preview and change list persist locally per plan, so the user can finish applying
+  changes later.
+
+### 5.9 Setup sharing
+
+- **Setup** = tags, tiers, locks, minimums, weights, target shares, income sources (not
+  the token, not the preview).
+- **Share link:** setup JSON, compressed (`CompressionStream`), base64url-encoded, in
+  the URL **fragment** (never sent to the server). Opening it shows a summary and asks
+  "Replace this device's setup?" before importing, then strips the fragment from the
+  URL.
+- **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
+  AirDrop, iCloud Drive). Also serves as the backup.
+- The setup JSON carries a schema version and is validated on import; invalid input is
+  rejected with a clear message.
+
+### 5.10 Layout
+
+- **iPhone:** one column; Needs/Wants/Savings tabs; the summary bar is pinned to the top;
+  thumb-sized controls; respects safe areas.
+- **Desktop:** three group columns side by side; summary and change list in a side
+  panel; full keyboard operation (tab through goals, type amounts, arrow keys for
+  tiers).
+- WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
+  focus visible, 24×24 px minimum targets, works with VoiceOver.
+
+### 5.11 Storage and privacy
+
+- `localStorage`: setup and preview per plan. `sessionStorage`: token. Nothing else.
+- No analytics, cookies, third-party requests or remote fonts. A strict
+  Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
+  `api.ynab.com`.
+- No financial data or tokens in logs.
+
+## 6. Left to the builder
+
+- Exact screen and component structure, styling and visual design.
+- Choice between Valibot and Zod, and of Cloudflare Pages versus Workers static assets,
+  after checking current docs.
+- Error-state wording, empty states, loading states.
+- Project layout, ADR topics (at least: OAuth implicit grant, tier weighting, setup
+  sharing).
+
+## 7. Decided after review
+
+- License: **MIT**, declared in `package.json` and a `LICENSE` file.
+- Status: **approved by the owner, 2026-12-05.**
