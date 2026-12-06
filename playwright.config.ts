@@ -1,0 +1,45 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const port = 4173;
+
+export default defineConfig({
+  testDir: 'tests/e2e',
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? 'github' : 'list',
+  use: {
+    baseURL: `http://localhost:${String(port)}`,
+    trace: 'on-first-retry',
+  },
+  projects: [
+    {
+      // iPhone 17: 402×874 CSS px (to be confirmed against Apple specs in Task 15).
+      name: 'webkit-iphone-17',
+      use: {
+        ...devices['iPhone 15'],
+        viewport: { width: 402, height: 874 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      // iPhone 17 Pro Max: 440×956 CSS px (to be confirmed in Task 15).
+      name: 'webkit-iphone-17-pro-max',
+      use: {
+        ...devices['iPhone 15 Pro Max'],
+        viewport: { width: 440, height: 956 },
+        isMobile: true,
+        hasTouch: true,
+      },
+    },
+    {
+      name: 'chromium-desktop',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+    },
+  ],
+  webServer: {
+    command: `pnpm build && pnpm preview --port ${String(port)} --strictPort`,
+    url: `http://localhost:${String(port)}`,
+    reuseExistingServer: !process.env.CI,
+  },
+});

@@ -66,13 +66,13 @@ gh project item-edit --project-id PVT_kwHOCy3yoc4BuxeF --id "$ITEM" \
 
 ### Board reference
 
-| Item | ID |
-|---|---|
-| Project (number 2) | `PVT_kwHOCy3yoc4BuxeF` |
-| Status field | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VH8` |
-| Status options | Todo `f75ad846` · In Progress `47fc9ee4` · Done `98236657` |
-| Priority field | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VJs` |
-| Priority options | P0 `b5cd0668` · P1 `344b5816` · P2 `99304774` · P3 `e4ace37e` |
+| Item               | ID                                                            |
+| ------------------ | ------------------------------------------------------------- |
+| Project (number 2) | `PVT_kwHOCy3yoc4BuxeF`                                        |
+| Status field       | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VH8`                              |
+| Status options     | Todo `f75ad846` · In Progress `47fc9ee4` · Done `98236657`    |
+| Priority field     | `PVTSSF_lAHOCy3yoc4BuxeFzhs0VJs`                              |
+| Priority options   | P0 `b5cd0668` · P1 `344b5816` · P2 `99304774` · P3 `e4ace37e` |
 
 Add a "blocked by" link (needs the blocking issue's numeric `id`, not its number):
 
@@ -89,4 +89,21 @@ because of the sandbox's network proxy. Run `gh` commands outside the sandbox.
 
 ## Commands
 
-Added by Task 1 (scaffold).
+Node version is pinned in `.nvmrc` (run `nvm use` first); pnpm 12 via `packageManager`.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm dev                 # Vite dev server, http://localhost:5173/
+pnpm test                # Vitest unit tests
+pnpm coverage            # Vitest with v8 coverage, 80% line floor
+pnpm e2e                 # Playwright (webkit-iphone-17, webkit-iphone-17-pro-max, chromium-desktop)
+pnpm check               # typecheck, svelte-check, lint, format:check, coverage, build
+pnpm audit --audit-level=high
+pnpm licenses list
+```
+
+First e2e run on a machine: `pnpm exec playwright install webkit chromium`.
+
+## Approved differences from global rules
+
+- `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.

@@ -1,0 +1,77 @@
+/**
+ * Shared domain types. Types and default constants only; logic lives in sibling modules.
+ */
+
+/** Money as integer milliunits (1000 = one currency unit), as YNAB returns it. */
+export type Milli = number;
+
+/** A 50/30/20 group. */
+export type Group = 'need' | 'want' | 'savings';
+
+/** What a category is tagged as. `excluded` categories stay out of the percentages. */
+export type Tag = Group | 'excluded';
+
+/** Flexibility tier: S changes least, D changes most. */
+export type Tier = 'S' | 'A' | 'B' | 'C' | 'D';
+
+/** Suggestion weight per tier. */
+export type TierWeights = Record<Tier, number>;
+
+/** The user's settings for one YNAB category. */
+export interface CategorySetup {
+  /** Absent means the category is untagged. */
+  tag?: Tag;
+  tier: Tier;
+  /** Locked goals are never changed by suggestions. */
+  locked: boolean;
+  /** Lowest amount a suggestion may cut to, in the goal's own period. */
+  minimumPerPeriod: Milli;
+  /** Monthly amount to plan with for target-balance goals that have no natural rate. */
+  planningMonthly?: Milli;
+}
+
+/** One source of household income. */
+export interface IncomeSource {
+  id: string;
+  name: string;
+  netPerPaycheck: Milli;
+  paychecksPerYear: number;
+  /** Subtracted from income: set aside now and spent later (for example summer pay). */
+  smoothingSetAsidePerPaycheck: Milli;
+  /** Added to income and counted as locked savings: taken out before the paycheck. */
+  retirementPerPaycheck: Milli;
+}
+
+/** Target share per group, in percent. The three values sum to 100. */
+export interface TargetShares {
+  need: number;
+  want: number;
+  savings: number;
+}
+
+/** Everything the user configures for one plan; shared between devices. */
+export interface Setup {
+  version: 1;
+  planId: string;
+  /** Keyed by YNAB category ID. */
+  categories: Record<string, CategorySetup>;
+  incomeSources: IncomeSource[];
+  weights: TierWeights;
+  shares: TargetShares;
+}
+
+/** Default tier weights: each tier is twice as flexible as the one before. */
+export const DEFAULT_WEIGHTS: Readonly<TierWeights> = Object.freeze({
+  S: 1,
+  A: 2,
+  B: 4,
+  C: 8,
+  D: 16,
+});
+
+/** The 50/30/20 rule. */
+export const DEFAULT_SHARES: Readonly<TargetShares> = Object.freeze({
+  need: 50,
+  want: 30,
+  savings: 20,
+});

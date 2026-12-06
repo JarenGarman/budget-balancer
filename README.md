@@ -1,0 +1,67 @@
+# Budget Balancer 50/30/20
+
+A personal, read-only companion to [YNAB](https://www.ynab.com). It reads the goals
+(targets) on a plan's categories, shows how they split across **Needs / Wants / Savings**
+against the 50/30/20 rule, suggests tier-weighted goal changes, and gives you a checklist
+of changes to make by hand in YNAB.
+
+It never writes to YNAB: it uses an OAuth token that YNAB itself limits to read-only.
+It is a static site with no backend. Your data goes only between your browser and
+`api.ynab.com`.
+
+> Status: early development. The app currently renders only its heading.
+
+## Setup
+
+Requirements: Node (version in [`.nvmrc`](.nvmrc)) and pnpm 12 (version in
+`package.json` → `packageManager`).
+
+```bash
+nvm use
+pnpm install
+cp .env.example .env
+```
+
+### Register a YNAB OAuth application
+
+1. In YNAB, open **Account Settings → Developer Settings → New Application**.
+2. Add the redirect URIs `http://localhost:5173/` and your production URL.
+3. Copy the **Client ID** into `.env` as `VITE_YNAB_CLIENT_ID`.
+
+A new OAuth app stays in YNAB's "restricted mode" until reviewed. That is fine for
+personal use.
+
+## Run
+
+```bash
+pnpm dev       # http://localhost:5173/
+pnpm build     # static files in dist/
+pnpm preview   # serve dist/ locally
+```
+
+## Test
+
+```bash
+pnpm test        # unit tests (Vitest)
+pnpm coverage    # unit tests with coverage (80% line floor)
+pnpm e2e         # Playwright: WebKit at iPhone 17 / 17 Pro Max, Chromium desktop
+pnpm check       # type check, svelte-check, lint, format check, coverage, build
+```
+
+Before the first e2e run: `pnpm exec playwright install webkit chromium`.
+
+## Configuration
+
+| Variable              | Where  | Purpose                                  |
+| --------------------- | ------ | ---------------------------------------- |
+| `VITE_YNAB_CLIENT_ID` | `.env` | Client ID of your YNAB OAuth application |
+
+`.env` is gitignored. `.env.example` lists every variable.
+
+## Design decisions
+
+See [`docs/adr/`](docs/adr/).
+
+## License
+
+[MIT](LICENSE)
