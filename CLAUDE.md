@@ -65,6 +65,9 @@ that wrote the code, and neither sees the other's results. Start both at the sam
 - **Optional, billed:** `/code-review ultra <PR#>` for high-risk PRs, such as OAuth (#5)
   and the suggestion engine (#8). It runs only when I trigger it.
 - Reviewers do not push fixes. They only comment.
+- **Exception:** skip both reviews when a PR changes only documentation (Markdown files
+  such as this one, the README and ADRs). Say so in the PR description. A PR that also touches config, CI or
+  source code is not docs-only.
 
 ### 5. Address feedback, merge, mark Done
 
