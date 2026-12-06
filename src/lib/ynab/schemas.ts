@@ -9,8 +9,8 @@
  * when there is no value, so callers deal with one "no value" case. `category_group_name` is the
  * exception: it stays `undefined` when absent (filter on `internal` and the group, not on it).
  *
- * Bounds are those the spec states, plus `goal_cadence_frequency >= 1` and
- * `goal_months_to_budget >= 0`.
+ * Bounds are only those the spec states, plus `goal_months_to_budget >= 0`, which a count of
+ * months left cannot break. Code that divides by a goal field checks it there.
  */
 import * as v from 'valibot';
 
@@ -67,7 +67,8 @@ export const YnabCategorySchema = v.object({
    * periods); 3–12 = every 2–11 months, 14 = every 2 years (frequency ignored).
    */
   goal_cadence: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(14)), null),
-  goal_cadence_frequency: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(1)), null),
+  /** Ignored by YNAB for cadences 3–12 and 14, where it may hold any value. */
+  goal_cadence_frequency: v.nullish(v.pipe(v.number(), v.integer()), null),
   /** Months left in the current goal period, including this month. */
   goal_months_to_budget: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(0)), null),
   goal_overall_funded: v.nullish(MilliSchema, null),

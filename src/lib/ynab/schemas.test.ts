@@ -165,7 +165,6 @@ describe('YnabCategorySchema', () => {
     ['goal_cadence', -1],
     ['goal_cadence', 15],
     ['goal_cadence', 1.5],
-    ['goal_cadence_frequency', 0],
     ['goal_cadence_frequency', 1.5],
     ['goal_months_to_budget', -1],
     ['goal_months_to_budget', 1.5],
@@ -178,6 +177,8 @@ describe('YnabCategorySchema', () => {
   it.each([
     ['goal_cadence', 0],
     ['goal_cadence', 14],
+    // The spec sets no bound, and ignores the frequency for cadences 3–12 and 14.
+    ['goal_cadence_frequency', 0],
     ['goal_cadence_frequency', 1],
     // The last month of a goal period.
     ['goal_months_to_budget', 0],
