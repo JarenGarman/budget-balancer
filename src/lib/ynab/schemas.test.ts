@@ -38,7 +38,7 @@ function without(object: Record<string, unknown>, ...keys: string[]): Record<str
   return Object.fromEntries(Object.entries(object).filter(([key]) => !keys.includes(key)));
 }
 
-function issuePaths(result: v.SafeParseResult<typeof YnabCategorySchema>): string[] {
+function issuePaths(result: { issues?: readonly v.BaseIssue<unknown>[] | undefined }): string[] {
   return (result.issues ?? []).map((issue) => v.getDotPath(issue) ?? '');
 }
 
@@ -78,9 +78,32 @@ describe('CategoriesResponseSchema', () => {
     expect(categories.some((c) => c.deleted)).toBe(true);
     expect(categories.find((c) => c.name === 'Inflow: Ready to Assign')?.internal).toBe(true);
     expect(parsed.data.category_groups.map((g) => g.name)).toContain('Credit Card Payments');
-    expect(categories.find((c) => c.goal_snoozed_at !== null)?.goal_snoozed_at).toBe(
+    expect(parsed.data.category_groups.some((g) => g.hidden)).toBe(true);
+  });
+
+  it('keeps the snooze time of a snoozed goal', () => {
+    expect(allCategories().find((c) => c.goal_snoozed_at !== null)?.goal_snoozed_at).toBe(
       '2026-11-28T17:04:12.000Z',
     );
+  });
+
+  it('reports a bad category at its full path in the response', () => {
+    const result = v.safeParse(CategoriesResponseSchema, {
+      data: {
+        category_groups: [
+          {
+            id: 'g1',
+            name: 'Bills',
+            hidden: false,
+            internal: false,
+            deleted: false,
+            categories: [{ ...validCategory(), goal_type: 'XYZ' }],
+          },
+        ],
+      },
+    });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain('data.category_groups.0.categories.0.goal_type');
   });
 
   it('drops fields the app does not use', () => {
@@ -102,6 +125,7 @@ describe('CategoriesResponseSchema', () => {
       },
     });
     expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain('data.category_groups.0.categories');
   });
 
   it('rejects a response without data', () => {
@@ -142,11 +166,29 @@ describe('YnabCategorySchema', () => {
     ['goal_cadence', 15],
     ['goal_cadence', 1.5],
     ['goal_cadence_frequency', 0],
+    ['goal_cadence_frequency', 1.5],
     ['goal_months_to_budget', -1],
+    ['goal_months_to_budget', 1.5],
   ])('rejects %s = %s as out of range', (field, value) => {
     const result = v.safeParse(YnabCategorySchema, { ...validCategory(), [field]: value });
     expect(result.success).toBe(false);
     expect(issuePaths(result)).toContain(field);
+  });
+
+  it.each([
+    ['goal_cadence', 0],
+    ['goal_cadence', 14],
+    ['goal_cadence_frequency', 1],
+    // The last month of a goal period.
+    ['goal_months_to_budget', 0],
+    ['budgeted', Number.MAX_SAFE_INTEGER],
+    // Money moved out of a category this month.
+    ['budgeted', -250000],
+    ['goal_overall_left', -1000],
+  ])('accepts %s = %s', (field, value) => {
+    const result = v.safeParse(YnabCategorySchema, { ...validCategory(), [field]: value });
+    expect(result.issues).toBeUndefined();
+    expect(result.output).toMatchObject({ [field]: value });
   });
 
   it.each([
@@ -236,5 +278,6 @@ describe('PlansResponseSchema', () => {
       data: { plans: [{ ...plan, last_modified_on: 'last week' }] },
     });
     expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain('data.plans.0.last_modified_on');
   });
 });

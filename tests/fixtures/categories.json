@@ -453,6 +453,36 @@
             "deleted": false
           }
         ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "name": "Old plans (hidden group)",
+        "hidden": true,
+        "internal": false,
+        "deleted": false,
+        "categories": [
+          {
+            "id": "00000000-0000-4000-8000-000000000701",
+            "category_group_id": "00000000-0000-4000-8000-000000000007",
+            "category_group_name": "Old plans (hidden group)",
+            "name": "Boat fund",
+            "hidden": false,
+            "internal": false,
+            "budgeted": -50000,
+            "activity": 0,
+            "balance": 0,
+            "goal_type": "MF",
+            "goal_cadence": 1,
+            "goal_cadence_frequency": 1,
+            "goal_target": 50000,
+            "goal_target_date": null,
+            "goal_months_to_budget": 1,
+            "goal_overall_funded": 0,
+            "goal_overall_left": 50000,
+            "goal_snoozed_at": null,
+            "deleted": false
+          }
+        ]
       }
     ]
   }
