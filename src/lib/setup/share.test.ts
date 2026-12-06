@@ -1,0 +1,145 @@
+// @vitest-environment node
+// jsdom's Blob has no stream(), which CompressionStream needs; browsers and Node have it.
+import { describe, expect, it } from 'vitest';
+import type { Setup } from '../domain/types';
+import { defaultSetup } from './setup-schema';
+import {
+  decodeShareFragment,
+  encodeShareFragment,
+  reconcile,
+  setupFromFileText,
+  setupToFile,
+} from './share';
+import { fullIncomeSource, fullSetup } from './test-fixtures';
+
+/** Packs raw bytes the way a share link does, so tests can build hostile links. */
+async function fragmentForBytes(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+  const packed = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = '';
+  for (const b of packed) binary += String.fromCharCode(b);
+  const b64 = btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+  return `setup=${b64}`;
+}
+
+/** Encodes any value the way a share link does. */
+function fragmentFor(value: unknown): Promise<string> {
+  return fragmentForBytes(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+describe('share link', () => {
+  it('round-trips a full setup', async () => {
+    const fragment = await encodeShareFragment(fullSetup());
+    expect(await decodeShareFragment(fragment)).toEqual({ ok: true, value: fullSetup() });
+  });
+
+  it('accepts the fragment with its leading #', async () => {
+    const fragment = await encodeShareFragment(fullSetup());
+    expect(await decodeShareFragment(`#${fragment}`)).toEqual({ ok: true, value: fullSetup() });
+  });
+
+  it('uses only URL-safe characters after "setup="', async () => {
+    const fragment = await encodeShareFragment(fullSetup());
+    expect(fragment).toMatch(/^setup=[A-Za-z0-9_-]+$/);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['without the setup= prefix', 'token=abc'],
+    ['random text', 'setup=hello-world'],
+    ['not base64url', 'setup=***'],
+    ['an empty payload', 'setup='],
+    ['a base64 length no text can have', 'setup=AAAAA'],
+  ])('rejects a fragment that is %s as corrupt', async (_, hash) => {
+    expect(await decodeShareFragment(hash)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('rejects compressed text that is not JSON as corrupt', async () => {
+    const fragment = await fragmentForBytes(new TextEncoder().encode('not json'));
+    expect(await decodeShareFragment(fragment)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('rejects compressed bytes that are not UTF-8 as corrupt', async () => {
+    const fragment = await fragmentForBytes(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]));
+    expect(await decodeShareFragment(fragment)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('rejects a payload that inflates past the size limit as corrupt', async () => {
+    const huge = { ...fullSetup(), padding: 'x'.repeat(2 * 1024 * 1024) };
+    expect(await decodeShareFragment(await fragmentFor(huge))).toEqual({
+      ok: false,
+      error: 'corrupt',
+    });
+  });
+
+  it('rejects version 2 as unsupported', async () => {
+    const fragment = await fragmentFor({ ...fullSetup(), version: 2 });
+    expect(await decodeShareFragment(fragment)).toEqual({
+      ok: false,
+      error: 'unsupported_version',
+    });
+  });
+
+  it('rejects negative paychecks as invalid', async () => {
+    const s = { ...fullSetup(), incomeSources: [{ ...fullIncomeSource(), paychecksPerYear: -1 }] };
+    expect(await decodeShareFragment(await fragmentFor(s))).toEqual({
+      ok: false,
+      error: 'invalid',
+    });
+  });
+});
+
+describe('setup file', () => {
+  it('is pretty-printed JSON', async () => {
+    const file = setupToFile(fullSetup());
+    expect(file.type).toBe('application/json');
+    const text = await file.text();
+    expect(text).toBe(JSON.stringify(fullSetup(), null, 2));
+  });
+
+  it('round-trips a full setup', async () => {
+    const text = await setupToFile(fullSetup()).text();
+    expect(setupFromFileText(text)).toEqual({ ok: true, value: fullSetup() });
+  });
+
+  it('rejects text that is not JSON as corrupt', () => {
+    expect(setupFromFileText('<html>')).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('rejects version 2 as unsupported', () => {
+    const text = JSON.stringify({ ...fullSetup(), version: 2 });
+    expect(setupFromFileText(text)).toEqual({ ok: false, error: 'unsupported_version' });
+  });
+
+  it('rejects an invalid setup', () => {
+    const text = JSON.stringify({ ...fullSetup(), weights: {} });
+    expect(setupFromFileText(text)).toEqual({ ok: false, error: 'invalid' });
+  });
+});
+
+describe('reconcile', () => {
+  it('drops and counts category ids that no longer exist (Review Focus 3)', () => {
+    const s = fullSetup();
+    const live = ['rent', 'dining', 'new-category'];
+    const { setup, dropped } = reconcile(s, live);
+    expect(dropped).toBe(3);
+    expect(Object.keys(setup.categories).sort()).toEqual(['dining', 'rent']);
+    expect(setup.categories.rent).toEqual(s.categories.rent);
+  });
+
+  it('keeps everything else and does not change its input', () => {
+    const s = fullSetup();
+    const { setup } = reconcile(s, []);
+    expect(setup).toEqual({ ...fullSetup(), categories: {} });
+    expect(s).toEqual(fullSetup());
+  });
+
+  it('drops nothing when every id is live', () => {
+    const s: Setup = fullSetup();
+    expect(reconcile(s, Object.keys(s.categories))).toEqual({ setup: s, dropped: 0 });
+  });
+
+  it('handles an empty setup', () => {
+    expect(reconcile(defaultSetup('p'), ['a'])).toEqual({ setup: defaultSetup('p'), dropped: 0 });
+  });
+});
