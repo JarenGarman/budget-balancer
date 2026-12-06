@@ -8,6 +8,7 @@ interface RawBody {
     category_groups: {
       name: string;
       deleted: boolean;
+      internal: boolean;
       categories: (Record<string, unknown> & { name: string })[];
     }[];
   };
@@ -56,6 +57,7 @@ describe('createYnabClient', () => {
       expect(url).toBe('https://api.ynab.com/v1/plans');
       expect(init?.method).toBe('GET');
       expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer t');
+      expect(new Headers(init?.headers).get('Accept')).toBe('application/json');
     });
 
     it('requests the categories of the given plan with GET', async () => {
@@ -110,6 +112,19 @@ describe('createYnabClient', () => {
       expect(result.value.map((c) => c.name)).not.toContain('Vacation (TBD)');
     });
 
+    it('drops internal groups', async () => {
+      const body = categoriesBody();
+      const savings = body.data.category_groups.find((g) => g.name === 'Savings');
+      if (savings === undefined) throw new Error('fixture has no Savings group');
+      savings.internal = true;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const names = result.value.map((c) => c.name);
+      expect(names).not.toContain('Vacation (TBD)');
+      expect(names).not.toContain('Emergency fund (TB, no date)');
+    });
+
     it('drops internal categories in a visible group', async () => {
       const body = categoriesBody();
       categoryNamed(body, 'Rent (monthly, NEED)').internal = true;
@@ -157,9 +172,10 @@ describe('createYnabClient', () => {
     it('maps a body that is not JSON to invalid_response', async () => {
       const fetchFn = vi.fn(() => Promise.resolve(new Response('<html>', { status: 200 })));
       const result = await createYnabClient('t', fetchFn).listPlans();
-      expect(result.ok).toBe(false);
-      if (result.ok) return;
-      expect(result.error.kind).toBe('invalid_response');
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'body is not JSON' },
+      });
     });
 
     it('maps a 200 with the wrong shape to invalid_response', async () => {
@@ -172,7 +188,9 @@ describe('createYnabClient', () => {
 
     it('names the category and field when one category is invalid, without amounts', async () => {
       const body = categoriesBody();
-      categoryNamed(body, 'Groceries (weekly, cadence 2)').goal_type = 'XYZ';
+      const groceries = categoryNamed(body, 'Groceries (weekly, cadence 2)');
+      groceries.goal_type = 'XYZ';
+      const amounts = [groceries.budgeted, groceries.goal_target].map(String);
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       expect(result).toEqual({
@@ -183,7 +201,7 @@ describe('createYnabClient', () => {
         },
       });
       if (result.ok || result.error.kind !== 'invalid_response') return;
-      expect(result.error.detail).not.toMatch(/\d{3,}/);
+      for (const amount of amounts) expect(result.error.detail).not.toContain(amount);
       expect(result.error.detail).not.toContain('XYZ');
     });
 
@@ -192,7 +210,10 @@ describe('createYnabClient', () => {
       categoryNamed(body, 'Rent (monthly, NEED)').budgeted = 1.5;
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
-      expect(result.ok).toBe(false);
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'Category "Rent (monthly, NEED)": budgeted' },
+      });
     });
 
     it('maps a connection that drops while reading the body to network', async () => {

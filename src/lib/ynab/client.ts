@@ -2,7 +2,7 @@
  * Read-only client for the YNAB API.
  *
  * It sends only `GET` requests and has no method that writes, so no code path here can modify
- * YNAB data (spec §2). Every response is validated against the schemas in `./schemas`; a response
+ * YNAB data (spec §2). Every successful response is validated against the schemas in `./schemas`; a response
  * that fails validation fails the whole call, so no goal drops silently out of the math.
  */
 import * as v from 'valibot';
@@ -17,7 +17,11 @@ import {
 
 const BASE_URL = 'https://api.ynab.com/v1';
 
-/** The group YNAB creates for credit card payment categories; these are not spending goals. */
+/**
+ * The group YNAB creates for credit card payment categories; these are not spending goals.
+ * YNAB sends this group with `internal: false`, so it can only be matched by name. If YNAB renames
+ * or localizes it, its categories would enter the split; the client test pins the current name.
+ */
 const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
 
 /**
@@ -32,10 +36,12 @@ const BEARER_TOKEN = /^[A-Za-z0-9\-._~+/]+=*$/;
  * - `unauthorized`: 401, or a token that is not a valid bearer token; either way the user must
  *   reconnect.
  * - `rate_limited`: 429; YNAB allows 200 requests per hour per token.
- * - `network`: the request did not complete (offline, DNS, CORS, aborted).
+ * - `network`: `fetch` rejected or the body could not be read (offline, DNS, CORS, connection
+ *   dropped).
  * - `invalid_response`: the body was not JSON or did not match the schema. `detail` says where,
- *   for example `Category "Groceries": goal_type`; it never holds amounts or the token.
- * - `http`: any other non-2xx status.
+ *   for example `Category "Groceries": goal_type`. It never holds the failing value or the token,
+ *   but it can hold a category name, which is the user's own text: do not log it.
+ * - `http`: any other non-2xx status (never 401 or 429, which have their own kinds).
  */
 export type YnabError =
   | { kind: 'unauthorized' }
@@ -92,7 +98,7 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
       if (error instanceof SyntaxError) {
         return { ok: false, error: { kind: 'invalid_response', detail: 'body is not JSON' } };
       }
-      // The connection dropped while the body was being read.
+      // Not a parse error, so the body stream itself failed (for example the connection dropped).
       return { ok: false, error: { kind: 'network' } };
     }
 
@@ -140,11 +146,15 @@ function budgetCategories(groups: YnabCategoryGroup[]): YnabCategory[] {
 
 /**
  * Says where a response failed validation, without the failing value (it may be an amount).
- * Inside a category it names the category and the field, for example
- * `Category "Groceries": goal_type`; elsewhere it gives the dot path, for example `data.plans`.
+ * Only the first issue is described. Inside a category it names the category and the field, for
+ * example `Category "Groceries": goal_type`. If that category has no usable name, or the issue is
+ * outside a category, it gives the dot path, for example `data.plans`; with no path at all (the
+ * body is not an object) it says `response body`.
  */
 function describeIssue(issue: v.BaseIssue<unknown> | undefined): string {
   const path = issue?.path ?? [];
+  // Valibot records an array element as a path item of type `array` whose `value` is the element,
+  // so the item after the `categories` key holds the raw category.
   const index = path.findIndex(
     (item, i) => item.type === 'array' && path[i - 1]?.key === 'categories',
   );
