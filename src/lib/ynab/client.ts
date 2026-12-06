@@ -31,13 +31,21 @@ const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
 const BEARER_TOKEN = /^[A-Za-z0-9\-._~+/]+=*$/;
 
 /**
+ * How long one request may take, from sending it to reading the whole body. A stalled request
+ * (a captive portal, a weak mobile connection) would otherwise never settle.
+ */
+const REQUEST_TIMEOUT_MS = 30_000;
+
+/**
  * Why a YNAB call failed.
  *
  * - `unauthorized`: 401, or a token that is not a valid bearer token; either way the user must
  *   reconnect.
  * - `rate_limited`: 429; YNAB allows 200 requests per hour per token.
- * - `network`: `fetch` rejected or the body could not be read (offline, DNS, CORS, connection
- *   dropped).
+ * - `network`: `fetch` rejected, the body could not be read (offline, DNS, CORS, connection
+ *   dropped), or the request took longer than 30 seconds.
+ * - `aborted`: the caller cancelled the request through its `signal`. This is not a failure to
+ *   show the user: they moved on (for example to another plan), so drop the result.
  * - `invalid_response`: the body was not JSON or did not match the schema. `detail` says where,
  *   for example `Category "Groceries": goal_type`. It never holds the failing value or the token,
  *   but it can hold a category name, which is the user's own text: do not log it.
@@ -47,19 +55,32 @@ export type YnabError =
   | { kind: 'unauthorized' }
   | { kind: 'rate_limited' }
   | { kind: 'network' }
+  | { kind: 'aborted' }
   | { kind: 'invalid_response'; detail: string }
   | { kind: 'http'; status: number };
 
-/** The read-only YNAB operations the app uses. */
+/** Options for one YNAB call. */
+export interface RequestOptions {
+  /** Cancels the call; it then resolves to an `aborted` error, never rejects. */
+  signal?: AbortSignal;
+}
+
+/**
+ * The read-only YNAB operations the app uses. Every call settles within 30 seconds and never
+ * rejects: failures, timeouts and cancels are all returned as errors.
+ */
 export interface YnabClient {
   /** Lists the user's plans (formerly "budgets"). */
-  listPlans(): Promise<Result<PlanSummary[], YnabError>>;
+  listPlans(options?: RequestOptions): Promise<Result<PlanSummary[], YnabError>>;
   /**
    * Lists a plan's budget categories, flattened across groups. Hidden, deleted and internal
    * groups, the "Credit Card Payments" group, and hidden, deleted and internal categories
    * (such as "Inflow: Ready to Assign") are removed.
    */
-  listCategories(planId: string): Promise<Result<YnabCategory[], YnabError>>;
+  listCategories(
+    planId: string,
+    options?: RequestOptions,
+  ): Promise<Result<YnabCategory[], YnabError>>;
 }
 
 /**
@@ -72,19 +93,52 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
   async function get<TSchema extends v.GenericSchema>(
     path: string,
     schema: TSchema,
+    callerSignal: AbortSignal | undefined,
   ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
     if (!BEARER_TOKEN.test(token)) return { ok: false, error: { kind: 'unauthorized' } };
+    if (callerSignal?.aborted === true) return { ok: false, error: { kind: 'aborted' } };
+
+    // One controller aborts the request on a timeout or a cancel by the caller. It is combined by
+    // hand rather than with `AbortSignal.any`/`AbortSignal.timeout` so fake timers control it in
+    // tests and older WebKit needs no support for those (ADR 0005).
+    const controller = new AbortController();
+    const abort = () => {
+      controller.abort();
+    };
+    callerSignal?.addEventListener('abort', abort);
+    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    try {
+      return await send(path, schema, controller.signal, callerSignal);
+    } finally {
+      clearTimeout(timer);
+      callerSignal?.removeEventListener('abort', abort);
+    }
+  }
+
+  async function send<TSchema extends v.GenericSchema>(
+    path: string,
+    schema: TSchema,
+    signal: AbortSignal,
+    callerSignal: AbortSignal | undefined,
+  ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
+    // A rejection after the caller cancelled is that cancel, whatever error `fetch` reports.
+    const failed = (): Result<never, YnabError> =>
+      callerSignal?.aborted === true
+        ? { ok: false, error: { kind: 'aborted' } }
+        : { ok: false, error: { kind: 'network' } };
 
     let response: Response;
     try {
       response = await fetchFn(`${BASE_URL}${path}`, {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+        signal,
       });
     } catch {
       // The token was checked above, so the request is well formed and a rejection means it did
-      // not complete. The error is dropped, not logged: its message could echo the request.
-      return { ok: false, error: { kind: 'network' } };
+      // not complete (or was aborted). The error is dropped, not logged: its message could echo
+      // the request.
+      return failed();
     }
 
     if (response.status === 401) return { ok: false, error: { kind: 'unauthorized' } };
@@ -95,11 +149,12 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     try {
       body = await response.json();
     } catch (error) {
-      if (error instanceof SyntaxError) {
+      if (callerSignal?.aborted !== true && error instanceof SyntaxError) {
         return { ok: false, error: { kind: 'invalid_response', detail: 'body is not JSON' } };
       }
-      // Not a parse error, so the body stream itself failed (for example the connection dropped).
-      return { ok: false, error: { kind: 'network' } };
+      // Not a parse error, so the body stream itself failed (the connection dropped, the request
+      // timed out, or the caller cancelled it).
+      return failed();
     }
 
     const parsed = v.safeParse(schema, body);
@@ -113,15 +168,16 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
   }
 
   return {
-    async listPlans() {
-      const result = await get('/plans', PlansResponseSchema);
+    async listPlans(options) {
+      const result = await get('/plans', PlansResponseSchema, options?.signal);
       return result.ok ? { ok: true, value: result.value.data.plans } : result;
     },
 
-    async listCategories(planId) {
+    async listCategories(planId, options) {
       const result = await get(
         `/plans/${encodeURIComponent(planId)}/categories`,
         CategoriesResponseSchema,
+        options?.signal,
       );
       return result.ok
         ? { ok: true, value: budgetCategories(result.value.data.category_groups) }
