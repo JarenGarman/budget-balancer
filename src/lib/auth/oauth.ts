@@ -73,8 +73,10 @@ export function parseAuthCallback(
   const expiresIn = params.get('expires_in');
   let lifetimeS = DEFAULT_LIFETIME_S;
   if (expiresIn !== null) {
-    if (!/^[1-9]\d*$/.test(expiresIn)) return { ok: false, error: 'malformed' };
-    lifetimeS = Number(expiresIn);
+    const seconds = /^[1-9]\d*$/.test(expiresIn) ? Number(expiresIn) : NaN;
+    if (!Number.isSafeInteger(seconds)) return { ok: false, error: 'malformed' };
+    // Never trust a lifetime past the documented one: a 401 would arrive first anyway.
+    lifetimeS = Math.min(seconds, DEFAULT_LIFETIME_S);
   }
 
   return { ok: true, value: { token, expiresAt: nowMs + lifetimeS * 1000 } };

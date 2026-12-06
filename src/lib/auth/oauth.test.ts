@@ -77,6 +77,13 @@ describe('parseAuthCallback', () => {
     });
   });
 
+  it('caps a lifetime longer than the documented 2 hours', () => {
+    expect(parseAuthCallback('#access_token=abc&expires_in=86400&state=xyz', 'xyz', 1000)).toEqual({
+      ok: true,
+      value: { token: 'abc', expiresAt: 7_201_000 },
+    });
+  });
+
   it.each([
     ['a different state', '#access_token=abc&state=evil', 'xyz'],
     ['no state in the fragment', '#access_token=abc', 'xyz'],
@@ -107,6 +114,13 @@ describe('parseAuthCallback', () => {
     ['a non-numeric expires_in', '#access_token=abc&expires_in=soon&state=xyz'],
     ['a zero expires_in', '#access_token=abc&expires_in=0&state=xyz'],
     ['a fractional expires_in', '#access_token=abc&expires_in=1.5&state=xyz'],
+    ['an empty expires_in', '#access_token=abc&expires_in=&state=xyz'],
+    ['a negative expires_in', '#access_token=abc&expires_in=-60&state=xyz'],
+    ['an expires_in with trailing text', '#access_token=abc&expires_in=60abc&state=xyz'],
+    [
+      'an expires_in too large for a safe integer',
+      `#access_token=abc&expires_in=${'9'.repeat(400)}&state=xyz`,
+    ],
   ])('reports %s as malformed', (_label, hash) => {
     expect(parseAuthCallback(hash, 'xyz', 0)).toEqual({ ok: false, error: 'malformed' });
   });
