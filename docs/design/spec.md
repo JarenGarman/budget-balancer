@@ -155,7 +155,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Monthly planning income = Σ over sources of (net − set-aside + retirement) × paychecks
   ÷ 12.
 - Planning income is the 100% for the split. The summary also shows the unplanned
-  remainder (income − all tagged goals), or the overcommitment.
+  remainder (income − all goals except Excluded ones; Untagged goals count, so they
+  never drop out of the math), or the overcommitment.
 
 ### 5.5 Split and targets
 

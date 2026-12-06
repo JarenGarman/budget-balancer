@@ -14,6 +14,20 @@ function assertMilli(name: string, value: number): void {
 }
 
 /**
+ * Throws unless `value` is a non-negative safe integer: an amount in milliunits or a count.
+ * One shared check, so every domain module rejects bad input the same way.
+ *
+ * @param name - The field name, used in the error message.
+ * @param value - The value to check.
+ * @throws RangeError if `value` is not a non-negative safe integer.
+ */
+export function assertNonNegativeInteger(name: string, value: number): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(`${name} must be a non-negative safe integer, got ${String(value)}`);
+  }
+}
+
+/**
  * Formats milliunits as a currency string in US English, for example `$123.93`.
  * Amounts that round to zero show without a minus sign.
  *
