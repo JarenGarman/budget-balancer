@@ -6,3 +6,9 @@ coverage/
 .env
 test-results/
 playwright-report/
+
+# Local AI tool setup (per-machine, not part of the project)
+.agents/
+.claude/
+.hermes/
+skills-lock.json
