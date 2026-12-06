@@ -27,26 +27,28 @@ function assertSafeTotal(value: number): void {
  * Yearly totals are summed exactly and divided once, so the result is off by at most half a
  * milliunit however many sources there are.
  *
- * @param sources - Income sources with non-negative integer amounts and paycheck counts.
+ * @param sources - Income sources with non-negative safe integer amounts and paycheck counts.
+ * @returns The monthly income; `retirementMonthly` is never more than `monthly`.
  * @throws RangeError if an amount or paycheck count is not a non-negative safe integer, a
- * source's set-aside is larger than its net pay plus retirement, or a total leaves the safe
- * integer range.
+ * source's set-aside is larger than its net pay, or a total leaves the safe integer range.
  */
 export function planningIncome(sources: readonly IncomeSource[]): PlanningIncome {
   let yearly = 0;
   let retirementYearly = 0;
   for (const s of sources) {
-    assertNonNegativeInteger('netPerPaycheck', s.netPerPaycheck);
-    assertNonNegativeInteger('smoothingSetAsidePerPaycheck', s.smoothingSetAsidePerPaycheck);
-    assertNonNegativeInteger('retirementPerPaycheck', s.retirementPerPaycheck);
-    assertNonNegativeInteger('paychecksPerYear', s.paychecksPerYear);
-    const perPaycheck = s.netPerPaycheck - s.smoothingSetAsidePerPaycheck + s.retirementPerPaycheck;
-    // A negative paycheck would quietly lower the other sources' income; it is a data error.
-    if (perPaycheck < 0) {
-      throw new RangeError(
-        `income source ${s.id}: set-aside is larger than net pay plus retirement`,
-      );
+    assertNonNegativeInteger(`${s.id}.netPerPaycheck`, s.netPerPaycheck);
+    assertNonNegativeInteger(
+      `${s.id}.smoothingSetAsidePerPaycheck`,
+      s.smoothingSetAsidePerPaycheck,
+    );
+    assertNonNegativeInteger(`${s.id}.retirementPerPaycheck`, s.retirementPerPaycheck);
+    assertNonNegativeInteger(`${s.id}.paychecksPerYear`, s.paychecksPerYear);
+    // The set-aside comes out of the paycheck; retirement is withheld before it, so it cannot
+    // fund a set-aside. Allowing that would make retirement larger than the income it is part of.
+    if (s.smoothingSetAsidePerPaycheck > s.netPerPaycheck) {
+      throw new RangeError(`income source ${s.id}: set-aside is larger than net pay`);
     }
+    const perPaycheck = s.netPerPaycheck - s.smoothingSetAsidePerPaycheck + s.retirementPerPaycheck;
     yearly += perPaycheck * s.paychecksPerYear;
     retirementYearly += s.retirementPerPaycheck * s.paychecksPerYear;
     assertSafeTotal(yearly);

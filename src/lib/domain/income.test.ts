@@ -55,9 +55,35 @@ describe('planningIncome', () => {
     expect(() => planningIncome([source(overrides)])).toThrow(RangeError);
   });
 
-  it('rejects a set-aside larger than the paycheck plus retirement', () => {
+  it('rejects a set-aside larger than net pay', () => {
     const s = source({ netPerPaycheck: 100_000, smoothingSetAsidePerPaycheck: 200_000 });
     expect(() => planningIncome([s])).toThrow(RangeError);
+  });
+
+  it('rejects a set-aside larger than net pay even when retirement would cover it', () => {
+    // Retirement is withheld before the paycheck, so it cannot fund a set-aside.
+    const s = source({
+      netPerPaycheck: 100_000,
+      smoothingSetAsidePerPaycheck: 150_000,
+      retirementPerPaycheck: 100_000,
+    });
+    expect(() => planningIncome([s])).toThrow(RangeError);
+  });
+
+  it('accepts a set-aside equal to net pay, leaving only retirement', () => {
+    const s = source({
+      netPerPaycheck: 100_000,
+      smoothingSetAsidePerPaycheck: 100_000,
+      retirementPerPaycheck: 60_000,
+      paychecksPerYear: 12,
+    });
+    expect(planningIncome([s])).toEqual({ monthly: 60_000, retirementMonthly: 60_000 });
+  });
+
+  it('names the source in validation errors', () => {
+    expect(() => planningIncome([source({ id: 'job-b', netPerPaycheck: -1 })])).toThrow(
+      /^job-b\.netPerPaycheck /,
+    );
   });
 
   it('rejects totals past the safe integer range', () => {
