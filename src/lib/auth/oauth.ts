@@ -1,0 +1,141 @@
+/**
+ * YNAB OAuth implicit grant with the `read-only` scope (see ADR 0002).
+ *
+ * Checked against the YNAB API docs, "OAuth Applications" (https://api.ynab.com/, 2026-12-05):
+ * the authorize URL takes `client_id`, `redirect_uri`, `response_type=token`, and optional
+ * `scope` and `state`; YNAB returns `access_token` (and the `state` it was given) in the URL
+ * fragment; tokens expire 2 hours after they are granted.
+ *
+ * The app passes `sessionStorage` wherever a `Storage` is taken; tests pass a fake. Nothing here
+ * logs, and no error carries the token.
+ */
+import * as v from 'valibot';
+import type { Result } from '../result';
+
+const AUTHORIZE_URL = 'https://app.ynab.com/oauth/authorize';
+const STATE_KEY = 'bb.oauth.state';
+const TOKEN_KEY = 'bb.oauth.token';
+/** YNAB documents a 2-hour lifetime but does not promise `expires_in` in the fragment. */
+const DEFAULT_LIFETIME_S = 7200;
+
+/** Why a callback was rejected. */
+export type AuthError = 'state_mismatch' | 'access_denied' | 'malformed';
+
+/** An access token and the epoch milliseconds at which it stops working. */
+export interface StoredToken {
+  token: string;
+  expiresAt: number;
+}
+
+const StoredTokenSchema = v.object({
+  token: v.pipe(v.string(), v.minLength(1)),
+  expiresAt: v.pipe(v.number(), v.finite()),
+});
+
+/** The YNAB authorize URL for a read-only implicit grant. */
+export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: string): string {
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'token',
+    scope: 'read-only',
+    state,
+  });
+  return `${AUTHORIZE_URL}?${params.toString()}`;
+}
+
+/**
+ * Reads the fragment YNAB redirects back with.
+ *
+ * State is checked first, before an error or token is trusted, so a forged redirect is always a
+ * `state_mismatch`. A missing saved state (no login was started in this tab) also fails.
+ */
+export function parseAuthCallback(
+  hash: string,
+  expectedState: string | null,
+  nowMs: number,
+): Result<StoredToken, AuthError> {
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+
+  const state = params.get('state');
+  if (expectedState === null || expectedState === '' || state !== expectedState) {
+    return { ok: false, error: 'state_mismatch' };
+  }
+
+  const error = params.get('error');
+  if (error !== null) {
+    return { ok: false, error: error === 'access_denied' ? 'access_denied' : 'malformed' };
+  }
+
+  const token = params.get('access_token');
+  if (token === null || token === '') return { ok: false, error: 'malformed' };
+
+  const expiresIn = params.get('expires_in');
+  let lifetimeS = DEFAULT_LIFETIME_S;
+  if (expiresIn !== null) {
+    if (!/^[1-9]\d*$/.test(expiresIn)) return { ok: false, error: 'malformed' };
+    lifetimeS = Number(expiresIn);
+  }
+
+  return { ok: true, value: { token, expiresAt: nowMs + lifetimeS * 1000 } };
+}
+
+/**
+ * Starts login: saves a fresh `state` in `storage`, then sends the browser to YNAB. YNAB
+ * redirects back to this page (`origin` + `pathname`), which must be a registered redirect URI.
+ */
+export function beginLogin(
+  storage: Storage,
+  location: Pick<Location, 'assign' | 'origin' | 'pathname'>,
+  clientId: string,
+  randomState: () => string = () => crypto.randomUUID(),
+): void {
+  const state = randomState();
+  storage.setItem(STATE_KEY, state);
+  location.assign(buildAuthorizeUrl(clientId, `${location.origin}${location.pathname}`, state));
+}
+
+/**
+ * Returns the `state` saved by {@link beginLogin} and removes it, so one state is accepted at
+ * most once. Returns `null` when none is saved.
+ */
+export function consumeLoginState(storage: Storage): string | null {
+  const state = storage.getItem(STATE_KEY);
+  storage.removeItem(STATE_KEY);
+  return state;
+}
+
+/** Saves the token for this tab's session. */
+export function saveToken(storage: Storage, t: StoredToken): void {
+  storage.setItem(TOKEN_KEY, JSON.stringify({ token: t.token, expiresAt: t.expiresAt }));
+}
+
+/**
+ * The saved token, or `null` if none is saved or it has expired (`nowMs >= expiresAt`). A
+ * saved entry that is not a valid token is removed and treated as none.
+ */
+export function loadToken(storage: Storage, nowMs: number): StoredToken | null {
+  const raw = storage.getItem(TOKEN_KEY);
+  if (raw === null) return null;
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    // A corrupt entry is the same as no token: the user connects again. Removed so it cannot
+    // linger; nothing is logged because the entry may hold a token.
+    clearToken(storage);
+    return null;
+  }
+  const result = v.safeParse(StoredTokenSchema, parsed);
+  if (!result.success) {
+    clearToken(storage);
+    return null;
+  }
+  return nowMs >= result.output.expiresAt ? null : result.output;
+}
+
+/** Removes the saved token. */
+export function clearToken(storage: Storage): void {
+  storage.removeItem(TOKEN_KEY);
+}
