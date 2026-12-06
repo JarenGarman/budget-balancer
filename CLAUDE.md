@@ -48,7 +48,10 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 
 - The PR description includes `Closes #<N>`, plus the list of lint bypasses required by my
   global rules.
-- Opening, pushing and merging still need my go-ahead.
+- Pushing to a feature branch needs no go-ahead. Pushing to `main`, opening a PR and merging
+  still do.
+- When addressing PR review comments, reply in each comment's thread, then mark the thread
+  resolved.
 - Once the PR is open, stop. Do not review your own PR; the two reviews below run in other
   sessions.
 
@@ -133,3 +136,4 @@ First e2e run on a machine: `pnpm exec playwright install webkit chromium`.
 ## Approved differences from global rules
 
 - `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
+- Pushing to any branch other than `main` needs no go-ahead (global rule: ask before pushing).
