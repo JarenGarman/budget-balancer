@@ -5,8 +5,13 @@
  * `setup=` + base64url(deflate-raw(JSON)). A setup file holds the same JSON, pretty-printed.
  * Both are validated with {@link parseSetup} on the way in.
  *
- * Neither carries the token or the preview. Whether to import a setup for another plan, and
- * whether to replace this device's setup, is the caller's question to ask the user.
+ * Both write only the setup's own fields (they go through the schema first), so the token, the
+ * preview or any other property of the object passed in is never shared. Whether to import a
+ * setup made on another plan, and whether to replace this device's setup, is the caller's
+ * question to ask the user.
+ *
+ * Callers should check that `location.hash` starts with `#setup=` before calling
+ * {@link decodeShareFragment}, so an ordinary anchor is not reported as a corrupt link.
  */
 import type { Setup } from '../domain/types';
 import type { Result } from '../result';
@@ -86,7 +91,7 @@ async function inflateText(bytes: Uint8Array<ArrayBuffer>): Promise<string | nul
   }
 }
 
-/** Parses JSON text into a setup. */
+/** Text that is not JSON is `corrupt`; otherwise what {@link parseSetup} returns. */
 function parseSetupText(text: string): Result<Setup, ShareError> {
   let json: unknown;
   try {
@@ -110,8 +115,9 @@ export async function encodeShareFragment(s: Setup): Promise<string> {
 /**
  * Reads a setup from a share link's fragment, with or without its leading `#`.
  *
- * @returns `corrupt` if the fragment is not `setup=` followed by base64url deflate-raw JSON (or
- * inflates past 1 MiB); otherwise what {@link parseSetup} returns.
+ * @returns `corrupt` if the fragment is anything but `setup=` followed by base64url
+ * deflate-raw UTF-8 JSON, or inflates past {@link MAX_INFLATED_BYTES}; otherwise what
+ * {@link parseSetup} returns.
  */
 export async function decodeShareFragment(hash: string): Promise<Result<Setup, ShareError>> {
   const fragment = hash.startsWith('#') ? hash.slice(1) : hash;

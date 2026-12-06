@@ -434,6 +434,8 @@ Keys: `bb:setup:<planId>`, `bb:preview:<planId>`. `CompressionStream('deflate-ra
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: persist and share setup`.
 
+_As built (PR #28):_ `loadSetup` and `loadPreview` return `{ value, problem }`: the default value plus why a saved entry was not used (`corrupt`, `invalid`, `unsupported_version`, or `other_plan` when the entry holds another plan's setup); the entry is kept, and the store must warn before saving over it. `reconcile(s, planId, liveIds)` also sets the plan ID it imports into. `saveSetup`, `savePreview`, `encodeShareFragment` and `setupToFile` validate first and throw `RangeError` naming the bad fields; they write only the schema's fields. The schema requires whole-number shares totalling 100, a set-aside no larger than net pay, non-empty unique income source IDs, and upper bounds (amounts ≤ 100 million units, paychecks ≤ 366, weights ≤ 1,000,000; income checked with `planningIncome`), so no valid setup makes the domain functions throw. Unknown keys are dropped. Only a whole-number version above 1 is `unsupported_version`. A link may inflate to at most 1 MiB. Extra exports: `parseSetup`, `setupToJson`, `validOrThrow`, `emptyPreview`. `share.test.ts` runs in the `node` environment (jsdom's `Blob` has no `stream()`). Callers check for `#setup=` before decoding.
+
 ---
 
 ### Task 10: App shell — connect, plan picker, store
