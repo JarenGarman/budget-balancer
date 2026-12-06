@@ -12,7 +12,6 @@ export default defineConfig(
       'coverage/',
       'test-results/',
       'playwright-report/',
-      '.design/',
       '.agents/',
       '.claude/',
       '.hermes/',

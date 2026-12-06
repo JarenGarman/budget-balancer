@@ -1,0 +1,566 @@
+# Budget Balancer 50/30/20 Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** A static, read-only YNAB companion site that shows how goal targets split across Needs/Wants/Savings against 50/30/20, suggests tier-weighted goal changes, and produces a hand-applied change list.
+
+**Architecture:** Svelte 5 single-page app built by Vite into static files served from Cloudflare Workers static assets. All domain logic (goal normalization, income, split, suggestion engine, change list, setup sharing) lives in framework-free TypeScript modules under `src/lib/` with unit tests; Svelte components only render state held in one runes-based store. The browser talks only to `api.ynab.com` with a read-only OAuth implicit-grant token.
+
+**Tech Stack:** pnpm 12, TypeScript 6.0.3, Svelte 5.60, Vite 8.4, @sveltejs/vite-plugin-svelte 7.3, Valibot 1.6, Vitest 5.1 + @vitest/coverage-v8, @testing-library/svelte 5.4 + jsdom 31, Playwright 1.65 (WebKit), ESLint 10 + typescript-eslint 8.74 + eslint-plugin-svelte 3.24, Prettier 3.10 + prettier-plugin-svelte 4.2, svelte-check 4.7, wrangler 4.171. All MIT or Apache-2.0 (checked on npm 2026-12-05).
+
+**Spec:** `docs/design/spec.md` (read it with this plan).
+
+## Global Constraints
+
+- Runtime dependencies are only `svelte` and `valibot` (owner approval needed before adding any other).
+- TypeScript pinned to `~6.0.3`: typescript-eslint 8.74 supports `>=4.8.4 <6.1.0`, so not TypeScript 7.
+- `strict`, `noUncheckedIndexedAccess`; ESLint `strictTypeChecked`, `reportUnusedDisableDirectives: "error"`, `--max-warnings 0`.
+- Scripts: `typecheck`, `lint`, `format:check`, `test`, `coverage`, `check` (as in owner's CLAUDE.md); `check` also runs `svelte-check`.
+- Coverage: `lines: 80` threshold, `coverage.include: ["src/**/*.{ts,svelte}"]`.
+- Money is integer milliunits (1000 = 1 unit) everywhere; distribution uses largest-remainder so totals stay exact.
+- Only GET requests to `https://api.ynab.com/v1`; OAuth `scope=read-only`. No other network hosts. No analytics, cookies, remote fonts or CDNs.
+- Token only in memory + `sessionStorage`; setup and preview in `localStorage` per plan. Never log tokens or amounts.
+- Default tier weights S=1, A=2, B=4, C=8, D=16; default tier B; default minimum 0; default target shares 50/30/20; default paychecks/year 26.
+- Viewports: iPhone 17 = 402×874, iPhone 17 Pro Max = 440×956 (CSS px; confirm against Apple specs in Task 15), desktop 1440×900.
+- WCAG 2.2 AA: colour never the only signal, visible focus, targets ≥ 24×24 px.
+- Workflow: Task 1 commits on `main`; every later task on its own branch `feat/<task-slug>`, merged by PR. Pushing and opening PRs need the owner's go-ahead.
+- Conventional Commits, ending with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## Review Focus
+
+1. **Token expires mid-session (401):** user keeps tags, preview and change list; sees "Reconnect"; after reconnecting the same plan reloads. → test in Task 4 (client maps 401) and Task 10 (store keeps preview).
+2. **Planning income is 0 or not entered:** no `NaN`/`Infinity` percentages; summary says "Enter your income" and suggestions are disabled. → test in Task 7 and Task 11.
+3. **Share link or file carries category IDs that no longer exist / plan mismatch:** unknown IDs are dropped and counted ("3 categories no longer exist"); a link for another plan asks before importing. → test in Task 9.
+4. **Suggestion can't be met (everything locked, total weight 0, all at minimum):** no division by zero; shortfall equals the unmet amount. → test in Task 8.
+5. **Rounding round-trip makes a no-op change:** a suggestion that rounds back to the current YNAB amount does not appear in the change list. → test in Task 6 and Task 13.
+
+---
+
+## File Structure
+
+```
+src/
+  main.ts                       mount App
+  App.svelte                    routes between Connect / PlanPicker / Workspace
+  app.css                       tokens, layout breakpoints
+  lib/
+    money.ts                    milliunit helpers
+    domain/types.ts             shared domain types (no logic)
+    domain/goals.ts             YNAB category → Goal; monthly equivalent; back-conversion
+    domain/income.ts            planning income
+    domain/split.ts             group totals vs targets
+    domain/suggest.ts           weighted suggestion engine
+    domain/changes.ts           change list + auto-done
+    ynab/schemas.ts             Valibot schemas for API responses
+    ynab/client.ts              GET-only API client, typed errors
+    auth/oauth.ts               implicit-grant URL, callback parsing, token storage
+    setup/setup-schema.ts       Valibot schema + defaults for Setup
+    setup/storage.ts            localStorage persistence per plan
+    setup/share.ts              share link + file encode/decode
+    state/app.svelte.ts         runes store wiring everything
+  components/                   Svelte UI (Tasks 10–14)
+tests/e2e/                      Playwright specs + YNAB fixtures
+public/_headers                 CSP and security headers
+wrangler.jsonc                  Workers static assets config
+docs/adr/                       ADRs
+```
+
+Unit tests sit beside sources as `*.test.ts`.
+
+---
+
+### Task 1: Scaffold, tooling, CI, license
+
+Priority P0 · Depends on: none · Branch: `main` (initial scaffold)
+
+**Files:** Create `package.json`, `pnpm-lock.yaml`, `tsconfig.json`, `vite.config.ts`, `svelte.config.js`, `eslint.config.js`, `.prettierrc`, `.prettierignore`, `playwright.config.ts`, `index.html`, `src/main.ts`, `src/App.svelte`, `src/lib/domain/types.ts`, `.env.example`, `.github/workflows/ci.yml`, `LICENSE` (MIT, 2026, Jaren Garman), `README.md`, `CLAUDE.md`, `docs/adr/0001-stack.md`, `src/App.test.ts`, `tests/e2e/smoke.spec.ts`. Modify `.gitignore` (add `node_modules/`, `dist/`, `coverage/`, `.env`, `test-results/`, `playwright-report/`).
+
+**Interfaces — Produces `src/lib/domain/types.ts`:**
+
+```ts
+export type Milli = number; // integer milliunits
+export type Group = 'need' | 'want' | 'savings';
+export type Tag = Group | 'excluded';
+export type Tier = 'S' | 'A' | 'B' | 'C' | 'D';
+export type TierWeights = Record<Tier, number>;
+export interface CategorySetup {
+  tag?: Tag;
+  tier: Tier;
+  locked: boolean;
+  minimumPerPeriod: Milli;
+  planningMonthly?: Milli;
+}
+export interface IncomeSource {
+  id: string;
+  name: string;
+  netPerPaycheck: Milli;
+  paychecksPerYear: number;
+  smoothingSetAsidePerPaycheck: Milli;
+  retirementPerPaycheck: Milli;
+}
+export interface TargetShares {
+  need: number;
+  want: number;
+  savings: number;
+} // percents, sum 100
+export interface Setup {
+  version: 1;
+  planId: string;
+  categories: Record<string, CategorySetup>;
+  incomeSources: IncomeSource[];
+  weights: TierWeights;
+  shares: TargetShares;
+}
+export const DEFAULT_WEIGHTS: TierWeights; // { S:1, A:2, B:4, C:8, D:16 }
+export const DEFAULT_SHARES: TargetShares; // { need:50, want:30, savings:20 }
+```
+
+- [ ] **Step 1:** `pnpm init`; set `"license": "MIT"`, `"private": true`, `"type": "module"`, `"packageManager": "pnpm@12.26.0"`. Add runtime deps `svelte@^5.60.2 valibot@^1.6.0`; dev deps at the versions in Tech Stack plus `@eslint/js`, `globals`, `@types/node`, `@playwright/test`. Run `pnpm licenses list` and confirm only MIT/Apache-2.0/ISC/BSD/0BSD/BlueOak appear.
+- [ ] **Step 2:** Configs: tsconfig strict + `noUncheckedIndexedAccess`; Vitest in `vite.config.ts` with `environment: 'jsdom'`, coverage v8 `thresholds.lines: 80`, include `src/**/*.{ts,svelte}`, exclude `src/main.ts`; Playwright projects `webkit-iphone-17` (402×874, `isMobile`, `hasTouch`), `webkit-iphone-17-pro-max` (440×956), `chromium-desktop` (1440×900), `webServer: pnpm build && pnpm preview`.
+- [ ] **Step 3: Write failing tests.** `src/App.test.ts`: `renders the app heading` — `render(App)`; expect heading "Budget Balancer". `tests/e2e/smoke.spec.ts`: `home page loads` — `page.goto('/')`; heading visible. Run `pnpm test` → FAIL (App has no heading).
+- [ ] **Step 4:** `App.svelte` renders `<h1>Budget Balancer</h1>`; add `types.ts` with the constants above.
+- [ ] **Step 5:** Scripts per Global Constraints; `check` = `pnpm typecheck && svelte-check && pnpm lint && pnpm format:check && pnpm coverage && pnpm build`. Run `pnpm check` and `pnpm exec playwright install webkit chromium && pnpm exec playwright test` → all green.
+- [ ] **Step 6:** CI workflow: on push/PR and `schedule: cron '0 13 * * 1'`; steps checkout, pnpm setup, `pnpm install --frozen-lockfile`, `pnpm check`, Playwright, `pnpm audit --audit-level=high`.
+- [ ] **Step 7:** README (purpose, setup incl. registering a YNAB OAuth app with redirect URIs `http://localhost:5173/` and production URL, `VITE_YNAB_CLIENT_ID` in `.env`, run, test, config). `.env.example`: `VITE_YNAB_CLIENT_ID=your-ynab-oauth-client-id`. `CLAUDE.md`: commands only + approved differences (spec/plan live in `docs/design/`). ADR 0001: Svelte + Valibot + plain fetch.
+- [ ] **Step 8: Commit** `chore: scaffold Svelte + TypeScript project with CI`.
+
+---
+
+### Task 2: Money helpers
+
+Priority P1 · Depends on: 1 · Branch: `feat/money`
+
+**Files:** Create `src/lib/money.ts`, `src/lib/money.test.ts`.
+
+**Produces:**
+
+```ts
+export function formatMoney(milli: Milli, currency?: string): string; // Intl, en-US, default 'USD'
+export function roundToUnit(milli: Milli, unit?: Milli): Milli; // default 1000, half away from zero
+export function distribute(total: Milli, weights: readonly number[]): Milli[]; // largest remainder, sums exactly to total; all-zero weights → all 0
+```
+
+- [ ] **Step 1: Failing tests:** `formatMoney(123930) === '$123.93'`; `formatMoney(-220) === '-$0.22'`; `roundToUnit(1500) === 2000`; `roundToUnit(-1500) === -2000`; `distribute(200000, [1,16,4])` sums to 200000 and equals `[9524, 152381, 38095]`; `distribute(100, [0,0])` equals `[0,0]`; `distribute(1, [1,1,1])` sums to 1.
+- [ ] **Step 2:** `pnpm test src/lib/money.test.ts` → FAIL (module missing).
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Tests pass; `pnpm check` green.
+- [ ] **Step 5: Commit** `feat: add milliunit money helpers`.
+
+---
+
+### Task 3: YNAB response schemas
+
+Priority P1 · Depends on: 1 · Branch: `feat/ynab-schemas`
+
+**Files:** Create `src/lib/ynab/schemas.ts`, `src/lib/ynab/schemas.test.ts`, `tests/fixtures/categories.json` (hand-written, fake data, covers every goal type and cadence in spec §5.3, a hidden, a deleted, the "Credit Card Payments" group, "Inflow: Ready to Assign").
+
+**Produces:**
+
+```ts
+export const PlanSummarySchema;
+export type PlanSummary = { id: string; name: string; last_modified_on: string | null };
+export const PlansResponseSchema; // { data: { plans: PlanSummary[] } }
+export const YnabCategorySchema;
+export type YnabCategory = {
+  id: string;
+  category_group_id: string;
+  category_group_name?: string;
+  name: string;
+  hidden: boolean;
+  internal: boolean;
+  deleted: boolean;
+  budgeted: number;
+  goal_type: 'TB' | 'TBD' | 'MF' | 'NEED' | 'DEBT' | null;
+  goal_target: number | null;
+  goal_target_date: string | null;
+  goal_cadence: number | null;
+  goal_cadence_frequency: number | null;
+  goal_months_to_budget: number | null;
+  goal_overall_funded: number | null;
+  goal_overall_left: number | null;
+  goal_snoozed_at: string | null;
+};
+export const CategoriesResponseSchema; // { data: { category_groups: { id, name, hidden, internal, deleted, categories: YnabCategory[] }[] } }
+```
+
+Unknown extra fields are allowed and dropped (`v.object`, not `strictObject`).
+_As built (PR #19):_ `internal` added (required in spec v1.95.0); `category_group_name` is optional as in the spec, so never filter on it; `goal_cadence_frequency` has no bound (YNAB ignores it for cadences 3–12 and 14), so Task 6 must check it before dividing. _Decided 2026-12-05:_ absent goal fields stay `v.nullish(…, null)` as the spec allows (not required keys); a renamed field would show every goal as $0, which is visible at once.
+
+- [ ] **Step 0:** Check the field names and the plans/categories paths against https://api.ynab.com/papi/open_api_spec.yaml; adjust the type above if they differ, and note the spec version in a comment.
+- [ ] **Step 1: Failing tests:** fixture parses; a category with `goal_type: 'XYZ'` fails with a Valibot issue whose path includes `goal_type`; missing `id` fails.
+- [ ] **Step 2–4:** run → FAIL; implement; run → PASS.
+- [ ] **Step 5: Commit** `feat: validate YNAB plan and category responses`.
+
+---
+
+### Task 4: GET-only YNAB client
+
+Priority P1 · Depends on: 3 · Branch: `feat/ynab-client`
+
+**Files:** Create `src/lib/ynab/client.ts`, `src/lib/ynab/client.test.ts`.
+
+**Produces:**
+
+```ts
+export type YnabError =
+  | { kind: 'unauthorized' }
+  | { kind: 'rate_limited' }
+  | { kind: 'network' }
+  | { kind: 'invalid_response'; detail: string }
+  | { kind: 'http'; status: number };
+export type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };
+export interface YnabClient {
+  listPlans(): Promise<Result<PlanSummary[], YnabError>>;
+  listCategories(planId: string): Promise<Result<YnabCategory[], YnabError>>; // flattened, hidden/deleted/CC-payment/internal removed
+}
+export function createYnabClient(token: string, fetchFn?: typeof fetch): YnabClient;
+```
+
+`Result` lives in `src/lib/result.ts` (create it here). The client exposes no method that writes, and every request uses `method: 'GET'`.
+_Decided 2026-12-05:_ a response that fails the schema fails the whole call (no per-category parsing), so no goal drops silently out of the math. The `invalid_response` `detail` names where it failed: the category's `name` when the issue is inside one, plus the field (for example `Category "Groceries": goal_type`), built from the Valibot issue path. It never includes amounts or the token.
+
+- [ ] **Step 1: Failing tests** (inject a fake `fetchFn`, no network): sends `Authorization: Bearer t` to `https://api.ynab.com/v1/plans`; every call's `init.method === 'GET'`; 401 → `{kind:'unauthorized'}`; 429 → `rate_limited`; `fetchFn` throws → `network`; 200 with bad body → `invalid_response`; a bad `goal_type` in one category → `invalid_response` whose `detail` names that category and `goal_type`, and contains no amounts; 500 → `{kind:'http', status:500}`; `listCategories` drops hidden, deleted, the "Credit Card Payments" group and "Inflow: Ready to Assign". Filter groups before flattening (drop hidden, deleted, `internal` groups and the group named "Credit Card Payments"), then drop hidden, deleted and `internal` categories. Do not use `category_group_name`: it is optional in the spec.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: add read-only YNAB API client`.
+
+---
+
+### Task 5: OAuth implicit grant
+
+Priority P1 · Depends on: 1 · Branch: `feat/oauth`
+
+**Files:** Create `src/lib/auth/oauth.ts`, `src/lib/auth/oauth.test.ts`, `docs/adr/0002-oauth-implicit-read-only.md`.
+
+**Produces:**
+
+```ts
+export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: string): string;
+export type AuthError = 'state_mismatch' | 'access_denied' | 'malformed';
+export function parseAuthCallback(
+  hash: string,
+  expectedState: string | null,
+  nowMs: number,
+): Result<{ token: string; expiresAt: number }, AuthError>;
+export function beginLogin(
+  storage: Storage,
+  location: Pick<Location, 'assign' | 'origin' | 'pathname'>,
+  clientId: string,
+  randomState?: () => string,
+): void; // saves state, redirects
+export function saveToken(storage: Storage, t: { token: string; expiresAt: number }): void;
+export function loadToken(
+  storage: Storage,
+  nowMs: number,
+): { token: string; expiresAt: number } | null; // null if expired
+export function clearToken(storage: Storage): void;
+```
+
+Storage is always `sessionStorage` in the app; tests pass a fake.
+
+- [ ] **Step 0:** Confirm the authorize URL and parameters at https://api.ynab.com/#oauth-applications (expected `https://app.ynab.com/oauth/authorize?client_id=…&redirect_uri=…&response_type=token&scope=read-only&state=…`).
+- [ ] **Step 1: Failing tests:** URL has `response_type=token`, `scope=read-only`, encoded `redirect_uri`, the given `state`; `parseAuthCallback('#access_token=abc&token_type=bearer&expires_in=7200&state=xyz','xyz',1000)` → `{token:'abc', expiresAt: 7201000}`; wrong state → `state_mismatch`; `#error=access_denied` → `access_denied`; missing token → `malformed`; `loadToken` returns null when `nowMs >= expiresAt`.
+- [ ] **Step 2–4:** FAIL → implement (`crypto.randomUUID` default state) → PASS.
+- [ ] **Step 5:** ADR 0002: why implicit grant + read-only over a personal token.
+- [ ] **Step 6: Commit** `feat: add read-only YNAB OAuth implicit grant`.
+
+---
+
+### Task 6: Goal normalization and back-conversion
+
+Priority P1 · Depends on: 2, 3 · Branch: `feat/goals`
+
+**Files:** Create `src/lib/domain/goals.ts`, `src/lib/domain/goals.test.ts`.
+
+**Produces:**
+
+```ts
+export type Goal =
+  | {
+      kind: 'repeating';
+      amount: Milli;
+      unit: 'week' | 'month' | 'year';
+      every: number;
+      snoozed: boolean;
+    } // amount per period
+  | {
+      kind: 'dated';
+      target: Milli;
+      targetDate: string;
+      monthsLeft: number;
+      fundedBefore: Milli;
+      snoozed: boolean;
+    }
+  | { kind: 'balance'; target: Milli; snoozed: boolean }
+  | { kind: 'none' };
+export function toGoal(c: YnabCategory): Goal;
+export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli; // balance → planningMonthly ?? 0; none → 0
+export function withMonthly(g: Goal, monthly: Milli, unit?: Milli): Goal; // rounds amount/target with roundToUnit; balance/none returned unchanged
+export function sameYnabGoal(a: Goal, b: Goal): boolean; // used for auto-done
+export function describeGoal(g: Goal): string; // "$60/week", "$1,200 by Jun 2027"
+```
+
+Mapping (spec §5.3): cadence 1 → month every `frequency`; 2 → week every `frequency`; 13 → year every `frequency`; 3–12 → month every `cadence − 1`; 14 → year every 2; MF/DEBT with cadence null/0 → month every 1; TBD, or NEED with cadence 0 and a date → `dated` with `fundedBefore = goal_overall_funded − budgeted`; TB, or NEED with cadence 0 and no date → `balance`.
+Monthly: week → `amount × 52 / (12 × every)`; month → `amount / every`; year → `amount / (12 × every)`; dated → `(target − fundedBefore) / monthsLeft` (monthsLeft 0 → treat as 1). Round to integer milli with `Math.round`.
+Back-conversion inverts these; dated → `target = monthly × monthsLeft + fundedBefore`, date kept.
+
+- [ ] **Step 1: Failing tests** (all milli): weekly $60 → 260000; yearly $1,200 → 100000; cadence 4 $300 → 100000; cadence 1 freq 2 $200 → 100000; cadence 14 $2,400 → 100000; DEBT $250 → 250000; TBD target 1,200,000, overall_funded 600,000, budgeted 100,000, months 7 → fundedBefore 500,000, monthly 100,000; TB with no planning amount → 0, with 50000 → 50000; snoozed flag carried; `withMonthly(weekly60, 216667)` → `$50/week`; `withMonthly(dated, 50000)` → target 850,000, same date; `describeGoal` for dated → `"$1,200 by Jun 2027"`; **Review Focus 5:** `sameYnabGoal(weekly60, withMonthly(weekly60, monthlyEquivalent(weekly60)))` is true.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: normalize YNAB goals to monthly amounts`.
+
+---
+
+### Task 7: Income and split
+
+Priority P1 · Depends on: 1 · Branch: `feat/income-split`
+
+**Files:** Create `src/lib/domain/income.ts`, `src/lib/domain/split.ts`, and their tests.
+
+**Produces:**
+
+```ts
+export function planningIncome(sources: readonly IncomeSource[]): {
+  monthly: Milli;
+  retirementMonthly: Milli;
+};
+export interface SplitRow {
+  categoryId: string;
+  group: Group | 'untagged';
+  monthly: Milli;
+}
+export interface GroupSummary {
+  group: Group;
+  monthly: Milli;
+  percent: number | null;
+  target: Milli;
+  gap: Milli;
+} // gap = target − monthly
+export interface Split {
+  income: Milli;
+  groups: Record<Group, GroupSummary>;
+  untagged: Milli;
+  excluded: Milli;
+  unplanned: Milli;
+} // unplanned = income − need − want − savings − untagged
+export function computeSplit(
+  rows: readonly SplitRow[],
+  excludedMonthly: Milli,
+  income: { monthly: Milli; retirementMonthly: Milli },
+  shares: TargetShares,
+): Split;
+```
+
+Retirement monthly is added to `savings.monthly` as a locked row (the UI shows it as "Retirement (pre-paycheck)").
+
+- [ ] **Step 1: Failing tests:** sources A $2,400 × 26 and B ($2,000 − $300 set-aside + $150 retirement) × 20 → `monthly 8_283_333`, `retirementMonthly 250_000`; empty sources → 0; split with income 0 → every `percent === null` (**Review Focus 2**), no `NaN`; a known split computes percents to one decimal and gaps; untagged rows counted in `untagged` and in `unplanned`; excluded not in percents.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: compute planning income and 50/30/20 split`.
+
+---
+
+### Task 8: Suggestion engine
+
+Priority P1 · Depends on: 2 · Branch: `feat/suggest`
+
+**Files:** Create `src/lib/domain/suggest.ts`, `src/lib/domain/suggest.test.ts`, `docs/adr/0003-tier-weighted-suggestions.md`.
+
+**Produces:**
+
+```ts
+export interface SuggestItem {
+  id: string;
+  monthly: Milli;
+  tier: Tier;
+  locked: boolean;
+  minimumMonthly: Milli;
+}
+export interface Suggestion {
+  amounts: Record<string, Milli>;
+  shortfall: Milli;
+} // amounts for every item, locked unchanged
+export function suggestForGroup(
+  items: readonly SuggestItem[],
+  target: Milli,
+  weights: TierWeights,
+): Suggestion;
+export function boostWeights(w: TierWeights): TierWeights; // mirror: S↔D, A↔C, B↔B
+```
+
+Algorithm (water-filling): delta = target − Σmonthly. Cut (delta < 0): eligible = unlocked items with headroom `monthly − minimumMonthly > 0`; loop: `distribute(|remaining|, weights of eligible)`; any item whose share exceeds headroom is set to its floor, removed, and its overflow stays in `remaining`; repeat until no item overflows or none remain; leftover is `shortfall`. Boost (delta > 0): unlocked items, `boostWeights`, no cap. Total weight 0 or no eligible items → amounts unchanged, `shortfall = |delta|`.
+
+- [ ] **Step 1: Failing tests** (weights default): items A(S)400k, B(D)400k, C(B)400k, target 1,000,000 → A 390,476, B 247,619, C 361,905, shortfall 0; same with B minimum 300k → A 380,000, B 300,000, C 320,000; boost: same items, target 1,410,000 → A 560,000, B 410,000, C 440,000; locked item never changes; **Review Focus 4:** all locked, target 0 → amounts unchanged, shortfall 1,200,000; all at minimum → shortfall equals the cut; delta 0 → unchanged; sum of amounts equals target whenever shortfall is 0.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** ADR 0003: tiers over head-to-head; weighted spread over bottom-up.
+- [ ] **Step 6: Commit** `feat: add tier-weighted suggestion engine`.
+
+---
+
+### Task 9: Setup schema, storage, sharing
+
+Priority P2 · Depends on: 1 · Branch: `feat/setup-sharing`
+
+**Files:** Create `src/lib/setup/setup-schema.ts`, `src/lib/setup/storage.ts`, `src/lib/setup/share.ts`, tests for each.
+
+**Produces:**
+
+```ts
+export const SetupSchema;
+export function defaultSetup(planId: string): Setup;
+export interface Preview {
+  amounts: Record<string, Milli>;
+  handEdited: string[];
+  done: string[];
+} // monthly per category id
+export function loadSetup(storage: Storage, planId: string): Setup; // invalid/missing → defaultSetup
+export function saveSetup(storage: Storage, s: Setup): void;
+export function loadPreview(storage: Storage, planId: string): Preview;
+export function savePreview(storage: Storage, planId: string, p: Preview): void;
+export type ShareError = 'corrupt' | 'unsupported_version' | 'invalid';
+export function encodeShareFragment(s: Setup): Promise<string>; // "setup=" + base64url(deflate-raw(JSON))
+export function decodeShareFragment(hash: string): Promise<Result<Setup, ShareError>>;
+export function setupToFile(s: Setup): Blob; // application/json, pretty JSON
+export function setupFromFileText(text: string): Result<Setup, ShareError>;
+export function reconcile(
+  s: Setup,
+  liveCategoryIds: readonly string[],
+): { setup: Setup; dropped: number };
+```
+
+Keys: `bb:setup:<planId>`, `bb:preview:<planId>`. `CompressionStream('deflate-raw')`.
+
+- [ ] **Step 1: Failing tests:** encode → decode round-trips a full setup; random text → `corrupt`; `version: 2` → `unsupported_version`; negative paychecks → `invalid`; storage round-trip; corrupt localStorage → default; **Review Focus 3:** `reconcile` with 3 stale IDs → `dropped === 3`, those keys removed. (Confirm `CompressionStream` exists in jsdom/Node 22+; if not, set the Vitest environment of `share.test.ts` to `node`.)
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: persist and share setup`.
+
+---
+
+### Task 10: App shell — connect, plan picker, store
+
+Priority P2 · Depends on: 4, 5, 9 · Branch: `feat/app-shell`
+
+**Files:** Create `src/lib/state/app.svelte.ts`, `src/components/ConnectScreen.svelte`, `src/components/PlanPicker.svelte`, `src/components/Workspace.svelte` (layout only), `src/app.css`, `tests/e2e/fixtures.ts` (Playwright `page.route('https://api.ynab.com/**')` returning `tests/fixtures/*.json`; sets `sessionStorage` state and navigates to `/#access_token=t&expires_in=7200&state=s`), `tests/e2e/connect.spec.ts`, component tests. Modify `src/App.svelte`.
+
+**Produces (`app.svelte.ts`):** `createAppStore(deps: { storage: Storage; session: Storage; client: (token: string) => YnabClient; now: () => number })` with runes state `phase: 'signed-out' | 'choosing-plan' | 'loading' | 'ready' | 'expired' | 'error'`, `plans`, `planId`, `categories: YnabCategory[]`, `setup: Setup`, `preview: Preview`, and methods `handleCallback(hash)`, `choosePlan(id)`, `reload()`, `updateSetup(fn: (s: Setup) => Setup)`, `updatePreview(fn)`. Setup and preview save on every change.
+
+- [ ] **Step 1: Failing tests:** store — callback stores token and lists plans; one plan → skips picker; 401 during `reload()` → phase `expired` and `preview` unchanged (**Review Focus 1**); after reconnect the last plan reloads. e2e — connect → plan picker → workspace shows plan name; the token is removed from the URL.
+- [ ] **Step 2–4:** FAIL → implement → PASS (all three Playwright projects).
+- [ ] **Step 5:** Layout: below 768 px one column with Needs/Wants/Savings tabs and a sticky summary slot; ≥ 1024 px three columns plus a side panel. Use `env(safe-area-inset-*)`.
+- [ ] **Step 6: Commit** `feat: connect to YNAB and choose a plan`.
+
+---
+
+### Task 11: Categorize and current split
+
+Priority P2 · Depends on: 6, 7, 10 · Branch: `feat/categorize`
+
+**Files:** Create `src/components/GoalRow.svelte`, `GroupPanel.svelte`, `SummaryBar.svelte`, `UntaggedList.svelte`, their tests, `tests/e2e/categorize.spec.ts`. Modify `Workspace.svelte`.
+
+- GoalRow: name, `describeGoal`, monthly equivalent, snoozed badge, tag select (Need/Want/Savings/Excluded), tier segmented control S–D (arrow keys), lock toggle, minimum input in the goal's own unit, planning-amount input for `balance` goals only.
+- SummaryBar: per group bar with label, `percent`, target and gap in text (not colour alone); untagged and unplanned/overcommitted lines; "Enter your income" when income is 0.
+
+- [ ] **Step 1: Failing tests:** tagging a category moves it to that group and updates the summary; arrow keys change tier; locked row shows lock state to screen readers (`aria-pressed`); income 0 → "Enter your income" (**Review Focus 2**); e2e on iPhone 17 viewport: tag three categories, summary percents update; axe check (`@axe-core/playwright` is a dev dep — add it here) reports no violations.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: tag categories and show current split`.
+
+---
+
+### Task 12: Income calculator UI
+
+Priority P2 · Depends on: 7, 10 · Branch: `feat/income-ui`
+
+**Files:** Create `src/components/IncomeCalculator.svelte`, test, `tests/e2e/income.spec.ts`. Modify `Workspace.svelte` (an "Income" section/tab).
+
+- Rows per source: name, net per paycheck, paychecks/year (default 26), smoothing set-aside, retirement. Add/remove source. Shows monthly planning income and retirement monthly live.
+
+- [ ] **Step 1: Failing tests:** entering the Task 7 example values shows `$8,283.33`; non-numeric or negative input shows an inline error and is not saved; removing a source updates the total.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: add income calculator`.
+
+---
+
+### Task 13: Preview, suggestions, change list
+
+Priority P2 · Depends on: 6, 8, 11 · Branch: `feat/preview`
+
+**Files:** Create `src/lib/domain/changes.ts` + test, `src/components/PreviewControls.svelte`, `ChangeList.svelte`, tests, `tests/e2e/preview.spec.ts`. Modify `GoalRow.svelte` (preview amount input), `SummaryBar.svelte` (current vs preview).
+
+**Produces (`changes.ts`):**
+
+```ts
+export interface Change {
+  categoryId: string;
+  name: string;
+  from: string;
+  to: string;
+  done: boolean;
+}
+export function buildChangeList(
+  cats: readonly YnabCategory[],
+  preview: Preview,
+  unit: Milli,
+): Change[]; // skips no-ops (sameYnabGoal) and balance/none goals
+export function autoDone(
+  changes: readonly Change[],
+  preview: Preview,
+  fresh: readonly YnabCategory[],
+): string[]; // ids whose YNAB goal now matches preview
+```
+
+- [ ] **Step 1: Failing tests:** change list shows `"$60/week" → "$50/week"`; a preview amount that rounds back to the current goal yields no entry (**Review Focus 5**); balance goals never listed; after reload with fresh categories matching the preview, the item is done; "Apply suggestions" fills preview from `suggestForGroup` for each group but keeps hand-edited rows; "Reset" clears hand edits; shortfall message text matches spec §5.7.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: preview goal changes with suggestions and change list`.
+
+---
+
+### Task 14: Setup sharing UI and settings
+
+Priority P3 · Depends on: 9, 10 · Branch: `feat/share-ui`
+
+**Files:** Create `src/components/ShareSetup.svelte`, `ImportPrompt.svelte`, `Settings.svelte` (tier weights, target shares that must total 100, rounding unit), tests, `tests/e2e/share.spec.ts`.
+
+- "Send setup" uses `navigator.share({ url })` when available, else copies the link. "Export file" downloads `budget-balancer-setup.json`; "Import file" uses `<input type=file accept="application/json">`. Opening a share link shows the summary and asks "Replace this device's setup?"; a different `planId` adds a warning; the fragment is stripped after the decision.
+
+- [ ] **Step 1: Failing tests:** share link opened in a fresh browser context imports after confirm; cancel leaves setup unchanged; stale IDs report "N categories no longer exist"; shares not totalling 100 block saving with an inline error.
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: share setup by link or file`.
+
+---
+
+### Task 15: Hardening and Cloudflare deployment config
+
+Priority P3 · Depends on: 11, 12, 13, 14 · Branch: `feat/deploy-config`
+
+**Files:** Create `public/_headers`, `wrangler.jsonc`, `tests/e2e/a11y.spec.ts`, `docs/adr/0004-cloudflare-workers-static-assets.md`. Modify `README.md` (deploy section).
+
+- [ ] **Step 0:** Confirm on Cloudflare docs that Workers static assets is the current recommendation and that it honours `_headers`; confirm iPhone 17 / 17 Pro Max CSS viewport sizes; update constants if needed.
+- [ ] **Step 1: Failing test:** `a11y.spec.ts` runs axe on every screen in all three Playwright projects; e2e asserts the preview server returns the CSP header.
+- [ ] **Step 2:** `_headers`: `Content-Security-Policy: default-src 'self'; connect-src https://api.ynab.com; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action https://app.ynab.com`, plus `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`. `wrangler.jsonc`: `assets.directory: "./dist"`, `not_found_handling: "single-page-application"`, no Worker script.
+- [ ] **Step 3:** Fix every axe finding; tests pass; `pnpm check` green.
+- [ ] **Step 4:** README deploy steps (`pnpm build && pnpm exec wrangler deploy`, custom domain route, add the production redirect URI in YNAB). **Do not deploy** — the owner runs or approves it.
+- [ ] **Step 5: Commit** `chore: add security headers and Cloudflare deploy config`.
+
+---
+
+## Work Breakdown for GitHub Projects
+
+One task = one issue = one Claude Code session = one PR.
+
+| #   | Task                              | Priority | Depends on | Can run in parallel with |
+| --- | --------------------------------- | -------- | ---------- | ------------------------ |
+| 1   | Scaffold, tooling, CI, license    | P0       | —          | —                        |
+| 2   | Money helpers                     | P1       | 1          | 3, 5, 9                  |
+| 3   | YNAB response schemas             | P1       | 1          | 2, 5, 9                  |
+| 4   | GET-only YNAB client              | P1       | 3          | 5, 6, 8, 9               |
+| 5   | OAuth implicit grant              | P1       | 1          | 2, 3, 4, 9               |
+| 6   | Goal normalization                | P1       | 2, 3       | 4, 5, 8, 9               |
+| 7   | Income and split                  | P1       | 1          | 2–6, 8, 9                |
+| 8   | Suggestion engine                 | P1       | 2          | 4–7, 9                   |
+| 9   | Setup schema, storage, sharing    | P2       | 1          | 2–8                      |
+| 10  | App shell                         | P2       | 4, 5, 9    | 7, 8                     |
+| 11  | Categorize + current split        | P2       | 6, 7, 10   | 12, 14                   |
+| 12  | Income calculator UI              | P2       | 7, 10      | 11, 14                   |
+| 13  | Preview, suggestions, change list | P2       | 6, 8, 11   | 12, 14                   |
+| 14  | Sharing UI + settings             | P3       | 9, 10      | 11–13                    |
+| 15  | Hardening + deploy config         | P3       | 11–14      | —                        |
+
+Critical path: 1 → 3 → 4 → 10 → 11 → 13 → 15 (10 also waits on 5 and 9; 11 on 6 and 7; 13 on 8).
+P0 = blocks everything; P1 = core logic; P2 = usable app; P3 = sharing, polish, deploy.
