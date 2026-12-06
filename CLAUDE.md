@@ -44,11 +44,34 @@ gh project item-edit --project-id PVT_kwHOCy3yoc4BuxeF --id "$ITEM" \
 
 Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits on `main`).
 
-### 3. Finish it: mark Done
+### 3. Open the PR, then stop for review
 
 - The PR description includes `Closes #<N>`, plus the list of lint bypasses required by my
   global rules.
 - Opening, pushing and merging still need my go-ahead.
+- Once the PR is open, stop. Do not review your own PR; the two reviews below run in other
+  sessions.
+
+### 4. Two independent reviews
+
+Every PR gets two reviews, each in its **own fresh session**. Neither runs in the session
+that wrote the code, and neither sees the other's results. Start both at the same time.
+
+- **Review A (correctness and rule breaks):** run `/code-review high <PR#> --comment`.
+  Findings are posted as inline PR comments.
+- **Review B (tests, silent failures, types, comments):** check out the PR branch in a
+  separate worktree, then run `/pr-review-toolkit:review-pr`. Post its summary as one PR
+  comment with `gh pr comment <PR#> --body-file <file>`.
+- **Optional, billed:** `/code-review ultra <PR#>` for high-risk PRs, such as OAuth (#5)
+  and the suggestion engine (#8). It runs only when I trigger it.
+- Reviewers do not push fixes. They only comment.
+
+### 5. Address feedback, merge, mark Done
+
+- The author session works through both reviews with `superpowers:receiving-code-review`.
+  It verifies each finding before changing code, fixes the real ones test-first, and replies
+  on the PR to any finding it rejects, with the reason.
+- Re-run `pnpm check` and `pnpm e2e`, then push the fixes (with my go-ahead).
 - After the PR merges (or, for Task 1, after its commits are pushed to `main`), close the
   issue if it is still open and set Status to Done:
 
