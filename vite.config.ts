@@ -10,8 +10,8 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,svelte}'],
-      // main.ts only mounts the app; the e2e smoke test covers it.
-      exclude: ['src/main.ts', 'src/**/*.test.ts'],
+      // main.ts only mounts the app; the e2e smoke test covers it. Test fixtures are not app code.
+      exclude: ['src/main.ts', 'src/**/*.test.ts', 'src/**/test-fixtures.ts'],
       thresholds: { lines: 80 },
     },
   },
