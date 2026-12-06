@@ -1,7 +1,16 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SHARES, DEFAULT_WEIGHTS, type Setup } from '../domain/types';
-import { SetupSchema, defaultSetup, parseSetup } from './setup-schema';
+import { planningIncome } from '../domain/income';
+import { suggestForGroup } from '../domain/suggest';
+import {
+  MAX_MILLI,
+  MAX_PAYCHECKS_PER_YEAR,
+  MAX_WEIGHT,
+  SetupSchema,
+  defaultSetup,
+  parseSetup,
+} from './setup-schema';
 import { fullIncomeSource, fullSetup } from './test-fixtures';
 
 /** `s` with its one income source changed by `patch`. */
@@ -101,12 +110,79 @@ describe('parseSetup', () => {
       'shares that do not total 100',
       (s) => ({ ...s, shares: { need: 50, want: 30, savings: 30 } }),
     ],
-    ['a negative share', (s) => ({ ...s, shares: { need: 110, want: -10, savings: 0 } })],
+    // Totals 100, so only the non-negative rule rejects it.
+    ['a negative share', (s) => ({ ...s, shares: { need: 60, want: -10, savings: 50 } })],
+    ['too many paychecks', (s) => withSource(s, { paychecksPerYear: MAX_PAYCHECKS_PER_YEAR + 1 })],
+    ['net pay above the limit', (s) => withSource(s, { netPerPaycheck: MAX_MILLI + 1 })],
+    ['a weight above the limit', (s) => ({ ...s, weights: { ...s.weights, D: MAX_WEIGHT + 1 } })],
+    [
+      'a minimum above the limit',
+      (s) => ({
+        ...s,
+        categories: { x: { tier: 'B', locked: false, minimumPerPeriod: MAX_MILLI + 1 } },
+      }),
+    ],
+    [
+      'a planning amount above the limit',
+      (s) => ({
+        ...s,
+        categories: {
+          x: { tier: 'B', locked: false, minimumPerPeriod: 0, planningMonthly: MAX_MILLI + 1 },
+        },
+      }),
+    ],
+    ['an empty income source id', (s) => withSource(s, { id: '' })],
+    [
+      'two income sources with the same id',
+      (s) => ({ ...s, incomeSources: [fullIncomeSource(), fullIncomeSource()] }),
+    ],
+    [
+      'income that totals past the safe integer range',
+      (s) => ({
+        ...s,
+        incomeSources: Array.from({ length: 300 }, (_, i) => ({
+          ...fullIncomeSource(),
+          id: `s${String(i)}`,
+          netPerPaycheck: MAX_MILLI,
+          smoothingSetAsidePerPaycheck: 0,
+          paychecksPerYear: MAX_PAYCHECKS_PER_YEAR,
+        })),
+      }),
+    ],
     ['a fractional share', (s) => ({ ...s, shares: { need: 49.5, want: 30.5, savings: 20 } })],
   ];
 
   it.each(broken)('rejects %s as invalid', (_, breakIt) => {
     expect(parseSetup(breakIt(fullSetup()))).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it('accepts a set-aside equal to net pay', () => {
+    const s = withSource(fullSetup(), { smoothingSetAsidePerPaycheck: 2_100_000 });
+    expect(parseSetup(s).ok).toBe(true);
+  });
+
+  it('accepts every value at its upper bound, and the domain functions then do not throw', () => {
+    const source = {
+      ...fullIncomeSource(),
+      netPerPaycheck: MAX_MILLI,
+      smoothingSetAsidePerPaycheck: 0,
+      retirementPerPaycheck: MAX_MILLI,
+      paychecksPerYear: MAX_PAYCHECKS_PER_YEAR,
+    };
+    const weights = { S: MAX_WEIGHT, A: MAX_WEIGHT, B: MAX_WEIGHT, C: MAX_WEIGHT, D: MAX_WEIGHT };
+    const result = parseSetup({ ...fullSetup(), incomeSources: [source], weights });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(() => planningIncome(result.value.incomeSources)).not.toThrow();
+    const items = Array.from({ length: 1000 }, (_, i) => ({
+      id: `g${String(i)}`,
+      monthly: MAX_MILLI,
+      tier: 'D' as const,
+      locked: false,
+      minimumMonthly: 0,
+    }));
+    expect(() => suggestForGroup(items, 0, result.value.weights)).not.toThrow();
   });
 
   it('does not let a "__proto__" category id reach the prototype', () => {
