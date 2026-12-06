@@ -22,9 +22,11 @@ export const SETUP_VERSION = 1;
 /**
  * Why setup data was rejected.
  *
- * - `corrupt`: not readable at all (bad encoding, bad compression, or not JSON).
- * - `unsupported_version`: readable, but written with a schema version this build does not know.
- * - `invalid`: the right version, but a field is missing or out of range.
+ * - `corrupt`: not readable at all (bad encoding, bad compression, too large once inflated, not
+ *   UTF-8, or not JSON).
+ * - `unsupported_version`: readable, but written by a newer build (a higher schema version).
+ * - `invalid`: anything else that fails: not an object, a missing or malformed version, or a
+ *   field that is missing or out of range.
  */
 export type SetupError = 'corrupt' | 'unsupported_version' | 'invalid';
 
@@ -85,7 +87,10 @@ const IncomeSourcesSchema = v.pipe(
 
 const ShareSchema = boundedInteger(100);
 
-/** Validates a version-1 setup. Prefer {@link parseSetup}, which also reports the version. */
+/**
+ * Validates a version-1 setup. Prefer {@link parseSetup}, which tells a newer version apart from
+ * invalid data.
+ */
 export const SetupSchema: v.GenericSchema<unknown, Setup> = v.object({
   version: v.literal(SETUP_VERSION),
   planId: v.pipe(v.string(), v.minLength(1)),
@@ -117,18 +122,21 @@ export function defaultSetup(planId: string): Setup {
 }
 
 /**
- * Checks parsed JSON against the setup schema.
+ * Checks parsed JSON against the setup schema. Never returns `corrupt`: the JSON has already been
+ * read.
  *
- * An object whose `version` is present but is not {@link SETUP_VERSION} is
- * `unsupported_version`, so a newer device's setup gets a clear message rather than a list of
- * field errors. Anything else that fails, including no `version`, is `invalid`.
+ * An object whose `version` is a whole number above {@link SETUP_VERSION} is
+ * `unsupported_version`: a newer build wrote it, and updating the app is the fix. Anything else
+ * that fails, including a missing or malformed `version`, is `invalid`.
  */
 export function parseSetup(input: unknown): Result<Setup, SetupError> {
   if (
     typeof input === 'object' &&
     input !== null &&
     'version' in input &&
-    input.version !== SETUP_VERSION
+    typeof input.version === 'number' &&
+    Number.isInteger(input.version) &&
+    input.version > SETUP_VERSION
   ) {
     return { ok: false, error: 'unsupported_version' };
   }

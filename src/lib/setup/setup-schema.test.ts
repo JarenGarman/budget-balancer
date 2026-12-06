@@ -53,7 +53,11 @@ describe('parseSetup', () => {
     expect(result.ok && 'token' in result.value).toBe(false);
   });
 
-  it.each([2, 0, '1'])('rejects version %j as unsupported', (version) => {
+  it.each([0, -1, 1.5, '1', '2', null, undefined])('rejects version %j as invalid', (version) => {
+    expect(parseSetup({ ...fullSetup(), version })).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it.each([2, 99])('rejects version %j as unsupported', (version) => {
     expect(parseSetup({ ...fullSetup(), version })).toEqual({
       ok: false,
       error: 'unsupported_version',
