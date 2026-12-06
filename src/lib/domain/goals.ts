@@ -23,20 +23,47 @@ export type Goal =
       target: Milli;
       /** ISO date, for example `2027-06-30`. */
       targetDate: string;
-      /** Months left including this one, as YNAB reports it; 0 is treated as 1. */
+      /**
+       * Months left in the goal period, including this one (`goal_months_to_budget`), so the
+       * target month itself reports 1. A goal past its date may report 0, which is treated as 1.
+       */
       monthsLeft: number;
-      /** Funded before this month, so the monthly amount does not depend on what is assigned now. */
+      /**
+       * Funded before this month, never below 0, so the monthly amount does not depend on what is
+       * assigned now.
+       */
       fundedBefore: Milli;
       snoozed: boolean;
     }
   | {
-      /** Keep a balance of `target`, with no date: there is no natural monthly rate. */
+      /**
+       * A goal with no monthly rate the app can work out. It counts only through a planning amount
+       * the user enters, stays out of suggestions and the change list, and is flagged in the UI
+       * with its `reason`.
+       */
       kind: 'balance';
+      /** YNAB's `goal_target`, or 0 when it has none. */
       target: Milli;
       snoozed: boolean;
+      reason: BalanceReason;
     }
   | { kind: 'none' };
 
+/**
+ * Why a goal is a balance goal:
+ * - `target-balance`: TB, or NEED with no repeat and no date. YNAB's goal has no rate (spec §5.3).
+ * - `no-date`: a TBD goal with no target date.
+ * - `no-months`: a dated goal with no `goal_months_to_budget`.
+ * - `no-target`: a goal with no `goal_target`.
+ * - `negative-target`: a goal with a negative `goal_target`.
+ *
+ * All but the first are data the app cannot read. They are flagged rather than guessed at, so a
+ * goal never drops out of the math or gets a made-up amount without the user seeing it.
+ */
+export type BalanceReason =
+  'target-balance' | 'no-date' | 'no-months' | 'no-target' | 'negative-target';
+
+const MILLI_PER_UNIT = 1000;
 const WEEKS_PER_YEAR = 52;
 const MONTHS_PER_YEAR = 12;
 
@@ -50,8 +77,7 @@ function frequency(c: YnabCategory): number {
 }
 
 /** Maps a goal with a repeating cadence (1–14). Cadence 0 or none is handled by the caller. */
-function repeating(c: YnabCategory, cadence: number, snoozed: boolean): Goal {
-  const amount = c.goal_target ?? 0;
+function repeating(c: YnabCategory, amount: Milli, cadence: number, snoozed: boolean): Goal {
   if (cadence === 2) {
     return { kind: 'repeating', amount, unit: 'week', every: frequency(c), snoozed };
   }
@@ -67,47 +93,67 @@ function repeating(c: YnabCategory, cadence: number, snoozed: boolean): Goal {
 }
 
 /**
+ * Maps a goal with a target date and no repeat. Funding before this month is clamped at 0: YNAB
+ * may leave `goal_overall_funded` empty, or report less than this month's assignment, and a
+ * negative value would overstate the monthly amount and could propose a negative target.
+ */
+function datedGoal(c: YnabCategory, target: Milli, targetDate: string, snoozed: boolean): Goal {
+  if (c.goal_months_to_budget === null) {
+    return { kind: 'balance', target, snoozed, reason: 'no-months' };
+  }
+  return {
+    kind: 'dated',
+    target,
+    targetDate,
+    monthsLeft: c.goal_months_to_budget,
+    fundedBefore: Math.max(0, (c.goal_overall_funded ?? 0) - c.budgeted),
+    snoozed,
+  };
+}
+
+/**
  * Maps a YNAB category's goal fields to a {@link Goal}.
  *
- * - Any goal type with cadence 1–14 is repeating (TB aside). MF and DEBT with no cadence repeat
- *   monthly.
- * - TBD, or NEED with no repeat and a date, is dated. A TBD with no date has no rate, so it is
- *   treated as a balance goal.
- * - TB, or NEED with no repeat and no date, is a balance goal.
+ * - MF, DEBT and NEED with cadence 1–14 are repeating; MF and DEBT with no cadence repeat
+ *   monthly. TBD and TB never repeat, whatever their cadence.
+ * - TBD, or NEED with no repeat and a date, is dated.
+ * - TB, or NEED with no repeat and no date, is a balance goal. So is any goal whose data the app
+ *   cannot read; see {@link BalanceReason}.
  */
 export function toGoal(c: YnabCategory): Goal {
   if (c.goal_type === null) {
     return { kind: 'none' };
   }
   const snoozed = c.goal_snoozed_at !== null;
+  const target = c.goal_target;
+  if (target === null) {
+    return { kind: 'balance', target: 0, snoozed, reason: 'no-target' };
+  }
+  if (target < 0) {
+    return { kind: 'balance', target, snoozed, reason: 'negative-target' };
+  }
   const cadence = c.goal_cadence ?? 0;
-  const target = c.goal_target ?? 0;
+  const date = c.goal_target_date;
 
+  // Every case returns, so a new goal type in the schema fails the type check here.
   switch (c.goal_type) {
     case 'MF':
     case 'DEBT':
-      return repeating(c, cadence === 0 ? 1 : cadence, snoozed);
+      return repeating(c, target, cadence === 0 ? 1 : cadence, snoozed);
     case 'NEED':
       if (cadence !== 0) {
-        return repeating(c, cadence, snoozed);
+        return repeating(c, target, cadence, snoozed);
       }
-      break;
+      return date === null
+        ? { kind: 'balance', target, snoozed, reason: 'target-balance' }
+        : datedGoal(c, target, date, snoozed);
     case 'TBD':
+      return date === null
+        ? { kind: 'balance', target, snoozed, reason: 'no-date' }
+        : datedGoal(c, target, date, snoozed);
     case 'TB':
-      break;
+      return { kind: 'balance', target, snoozed, reason: 'target-balance' };
   }
-
-  if (c.goal_type !== 'TB' && c.goal_target_date !== null) {
-    return {
-      kind: 'dated',
-      target,
-      targetDate: c.goal_target_date,
-      monthsLeft: c.goal_months_to_budget ?? 0,
-      fundedBefore: (c.goal_overall_funded ?? 0) - c.budgeted,
-      snoozed,
-    };
-  }
-  return { kind: 'balance', target, snoozed };
 }
 
 /**
@@ -128,7 +174,7 @@ function periodLength(
   }
 }
 
-/** YNAB reports 0 months left in the target month itself; the remainder is due that month. */
+/** A goal past its date may report 0 months left; what is left is then due this month. */
 function monthsToSpread(monthsLeft: number): number {
   return Math.max(monthsLeft, 1);
 }
@@ -138,8 +184,9 @@ function monthsToSpread(monthsLeft: number): number {
  *
  * @param g - The goal.
  * @param planningMonthly - The user's planning amount; used only for balance goals.
- * @returns For a dated goal, what is left after the funding before this month, spread over the
- * months left (never negative). For a balance goal, `planningMonthly` or 0. For no goal, 0.
+ * @returns For a repeating goal, its amount scaled to one month. For a dated goal, the target
+ * less the funding before this month, spread over the months left (never negative). For a balance
+ * goal, `planningMonthly` or 0. For no goal, 0.
  */
 export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
   switch (g.kind) {
@@ -161,20 +208,25 @@ export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
  * dated goal keeps its date while its target total changes. The new amount or target is rounded
  * to `unit`.
  *
- * If `monthly` equals the goal's current monthly equivalent, the goal is returned unchanged, so an
- * unchanged suggestion never shows up as a change (for example because of rounding, or a dated
- * goal funded past its target).
+ * If `monthly` equals the goal's current monthly equivalent, the same goal object is returned.
+ * Converting back and rounding again could otherwise change an amount nobody changed (a goal of
+ * $60.50/week would become $61/week, and a dated goal funded past its target would get a new
+ * target), and that no-op would show up in the change list.
  *
  * @param g - The goal to convert into.
  * @param monthly - New monthly amount in milliunits; a non-negative safe integer.
  * @param unit - Rounding step in milliunits. Defaults to one whole currency unit.
- * @returns A new goal; balance and no-goal goals are returned unchanged.
+ * @returns A new goal; or `g` itself for a balance or no-goal goal, or when `monthly` is unchanged.
  * @throws RangeError if `monthly` is not a non-negative safe integer, or `unit` is not a positive
  * integer.
  */
-export function withMonthly(g: Goal, monthly: Milli, unit?: Milli): Goal {
+export function withMonthly(g: Goal, monthly: Milli, unit: Milli = MILLI_PER_UNIT): Goal {
   if (!Number.isSafeInteger(monthly) || monthly < 0) {
     throw new RangeError(`monthly must be a non-negative safe integer, got ${String(monthly)}`);
+  }
+  // Checked here, not only in the rounding below, so a bad setting fails on every path.
+  if (!Number.isSafeInteger(unit) || unit <= 0) {
+    throw new RangeError(`unit must be a positive integer, got ${String(unit)}`);
   }
   if (g.kind === 'balance' || g.kind === 'none' || monthly === monthlyEquivalent(g)) {
     return g;
@@ -184,7 +236,10 @@ export function withMonthly(g: Goal, monthly: Milli, unit?: Milli): Goal {
     return { ...g, target: roundToUnit(target, unit) };
   }
   const { months, periods } = periodLength(g.unit, g.every);
-  return { ...g, amount: roundToUnit(Math.round((monthly * months) / periods), unit) };
+  // One rounding step, straight to `unit`: rounding to whole milliunits first can turn 0.4997 of
+  // a unit into exactly a half, which then rounds the wrong way. Both operands are non-negative,
+  // so Math.round rounds halves away from zero, as roundToUnit does.
+  return { ...g, amount: Math.round((monthly * months) / (periods * unit)) * unit };
 }
 
 /**
@@ -209,7 +264,7 @@ export function sameYnabGoal(a: Goal, b: Goal): boolean {
 
 /** Money for goal text: whole amounts without cents (`$60`), others with them (`$60.50`). */
 function formatAmount(milli: Milli): string {
-  // formatMoney always shows two decimals in en-US; drop them only when they are zero.
+  // formatMoney always shows two decimals for USD; drop them only when they are zero.
   return formatMoney(milli).replace(/\.00$/, '');
 }
 
@@ -239,7 +294,7 @@ export function describeGoal(g: Goal): string {
     case 'dated':
       return `${formatAmount(g.target)} by ${formatMonth(g.targetDate)}`;
     case 'balance':
-      return `${formatAmount(g.target)} balance`;
+      return g.reason === 'no-target' ? 'Goal with no target' : `${formatAmount(g.target)} balance`;
     case 'none':
       return 'No goal';
   }

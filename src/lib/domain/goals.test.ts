@@ -34,7 +34,11 @@ function category(overrides: Partial<YnabCategory> = {}): YnabCategory {
   };
 }
 
-const weekly60: Goal = {
+type Repeating = Extract<Goal, { kind: 'repeating' }>;
+type Dated = Extract<Goal, { kind: 'dated' }>;
+type Balance = Extract<Goal, { kind: 'balance' }>;
+
+const weekly60: Repeating = {
   kind: 'repeating',
   amount: 60_000,
   unit: 'week',
@@ -42,7 +46,7 @@ const weekly60: Goal = {
   snoozed: false,
 };
 
-const dated: Goal = {
+const dated: Dated = {
   kind: 'dated',
   target: 1_200_000,
   targetDate: '2027-06-30',
@@ -110,8 +114,8 @@ describe('toGoal', () => {
     },
   );
 
-  it.each(['MF', 'DEBT'] as const)('maps %s with no cadence to every 1 month', (type) => {
-    for (const cadence of [null, 0]) {
+  describe.each(['MF', 'DEBT'] as const)('%s', (type) => {
+    it.each([null, 0])('maps cadence %s to every 1 month', (cadence) => {
       expect(
         toGoal(category({ goal_type: type, goal_target: 250_000, goal_cadence: cadence })),
       ).toEqual({
@@ -121,7 +125,26 @@ describe('toGoal', () => {
         every: 1,
         snoozed: false,
       });
-    }
+    });
+  });
+
+  it('ignores the cadence of a TBD goal', () => {
+    const goal = toGoal(
+      category({
+        goal_type: 'TBD',
+        goal_target: 1_200_000,
+        goal_target_date: '2027-06-30',
+        goal_cadence: 1,
+        goal_cadence_frequency: 1,
+        goal_months_to_budget: 7,
+      }),
+    );
+    expect(goal.kind).toBe('dated');
+  });
+
+  it('ignores the cadence of a TB goal', () => {
+    const goal = toGoal(category({ goal_type: 'TB', goal_target: 10_000_000, goal_cadence: 1 }));
+    expect(goal).toMatchObject({ kind: 'balance', reason: 'target-balance' });
   });
 
   it('maps TBD to dated and works out what was funded before this month', () => {
@@ -154,43 +177,115 @@ describe('toGoal', () => {
     expect(goal).toMatchObject({ kind: 'dated', fundedBefore: 300_000, monthsLeft: 7 });
   });
 
-  it('treats missing funding and months left on a dated goal as 0', () => {
+  it('treats missing funding on a dated goal as 0', () => {
     const goal = toGoal(
-      category({ goal_type: 'TBD', goal_target: 300_000, goal_target_date: '2027-01-31' }),
+      category({
+        goal_type: 'TBD',
+        goal_target: 300_000,
+        goal_target_date: '2027-01-31',
+        goal_months_to_budget: 3,
+      }),
     );
     expect(goal).toEqual({
       kind: 'dated',
       target: 300_000,
       targetDate: '2027-01-31',
-      monthsLeft: 0,
+      monthsLeft: 3,
       fundedBefore: 0,
       snoozed: false,
     });
   });
 
+  it('never counts more assigned this month than was funded in all (funding before is 0 or more)', () => {
+    const base = {
+      goal_type: 'TBD',
+      goal_target: 300_000,
+      goal_target_date: '2027-01-31',
+      goal_months_to_budget: 3,
+      budgeted: 100_000,
+    } as const;
+    expect(toGoal(category({ ...base, goal_overall_funded: null }))).toMatchObject({
+      fundedBefore: 0,
+    });
+    expect(toGoal(category({ ...base, goal_overall_funded: 40_000 }))).toMatchObject({
+      fundedBefore: 0,
+    });
+  });
+
   it.each([
-    { type: 'TB', cadence: 0, date: null },
-    { type: 'TB', cadence: null, date: '2027-01-01' },
-    { type: 'NEED', cadence: 0, date: null },
-    { type: 'NEED', cadence: null, date: null },
-    { type: 'TBD', cadence: 0, date: null },
+    { type: 'TB', cadence: 0, date: null, reason: 'target-balance' },
+    { type: 'TB', cadence: null, date: '2027-01-01', reason: 'target-balance' },
+    { type: 'NEED', cadence: 0, date: null, reason: 'target-balance' },
+    { type: 'NEED', cadence: null, date: null, reason: 'target-balance' },
+    { type: 'TBD', cadence: 0, date: null, reason: 'no-date' },
   ] as const)(
-    'maps $type with cadence $cadence and date $date to balance',
-    ({ type, cadence, date }) => {
+    'maps $type with cadence $cadence and date $date to balance ($reason)',
+    ({ type, cadence, date, reason }) => {
       const goal = toGoal(
         category({
           goal_type: type,
           goal_target: 10_000_000,
           goal_cadence: cadence,
           goal_target_date: date,
+          goal_months_to_budget: 5,
         }),
       );
-      expect(goal).toEqual({ kind: 'balance', target: 10_000_000, snoozed: false });
+      expect(goal).toEqual({ kind: 'balance', target: 10_000_000, snoozed: false, reason });
     },
   );
 
-  it('treats a goal with no target amount as a target of 0', () => {
-    expect(toGoal(category({ goal_type: 'MF', goal_cadence: 1 }))).toMatchObject({ amount: 0 });
+  it.each(['TBD', 'NEED'] as const)(
+    'flags a dated %s goal with no months-left count instead of guessing one',
+    (type) => {
+      const goal = toGoal(
+        category({
+          goal_type: type,
+          goal_target: 12_000_000,
+          goal_target_date: '2028-06-30',
+          goal_cadence: 0,
+          goal_months_to_budget: null,
+        }),
+      );
+      expect(goal).toEqual({
+        kind: 'balance',
+        target: 12_000_000,
+        snoozed: false,
+        reason: 'no-months',
+      });
+    },
+  );
+
+  it.each(['MF', 'NEED', 'DEBT', 'TBD', 'TB'] as const)(
+    'flags a %s goal with no target amount instead of treating it as zero',
+    (type) => {
+      const goal = toGoal(
+        category({
+          goal_type: type,
+          goal_cadence: 1,
+          goal_target_date: '2027-06-30',
+          goal_months_to_budget: 7,
+        }),
+      );
+      expect(goal).toEqual({ kind: 'balance', target: 0, snoozed: false, reason: 'no-target' });
+    },
+  );
+
+  it('flags a goal with a negative target, which no rate can be worked out from', () => {
+    const goal = toGoal(category({ goal_type: 'MF', goal_target: -50_000, goal_cadence: 1 }));
+    expect(goal).toEqual({
+      kind: 'balance',
+      target: -50_000,
+      snoozed: false,
+      reason: 'negative-target',
+    });
+    expect(withMonthly(goal, monthlyEquivalent(goal))).toBe(goal);
+  });
+
+  it('carries the snoozed flag on a flagged goal', () => {
+    const goal = toGoal(
+      category({ goal_type: 'MF', goal_cadence: 1, goal_snoozed_at: '2026-11-28T17:04:12.000Z' }),
+    );
+    expect(goal).toMatchObject({ kind: 'balance', snoozed: true });
   });
 
   it('carries the snoozed flag', () => {
@@ -271,8 +366,29 @@ describe('monthlyEquivalent', () => {
     expect(monthlyEquivalent({ ...dated, fundedBefore: 1_500_000 })).toBe(0);
   });
 
+  it("ignores this month's assignment for a goal funded past its target", () => {
+    // target 1,000,000; funded 1,200,000 in all, 300,000 of it this month; 2 months left.
+    const goal = toGoal(
+      category({
+        goal_type: 'TBD',
+        goal_target: 1_000_000,
+        goal_target_date: '2027-01-31',
+        goal_months_to_budget: 2,
+        goal_overall_funded: 1_200_000,
+        goal_overall_left: 0,
+        budgeted: 300_000,
+      }),
+    );
+    expect(monthlyEquivalent(goal)).toBe(50_000);
+  });
+
   it('uses the planning amount for a balance goal, or 0 without one', () => {
-    const balance: Goal = { kind: 'balance', target: 10_000_000, snoozed: false };
+    const balance: Balance = {
+      kind: 'balance',
+      target: 10_000_000,
+      snoozed: false,
+      reason: 'target-balance',
+    };
     expect(monthlyEquivalent(balance)).toBe(0);
     expect(monthlyEquivalent(balance, 50_000)).toBe(50_000);
   });
@@ -281,10 +397,12 @@ describe('monthlyEquivalent', () => {
     expect(monthlyEquivalent({ kind: 'none' }, 50_000)).toBe(0);
   });
 
-  it("matches the spec's formula for every dated goal in the fixture", () => {
+  it("agrees with YNAB's goal_overall_left for fixture goals not funded past their target", () => {
     const response = v.parse(CategoriesResponseSchema, fixture);
     const categories = response.data.category_groups.flatMap((g) => g.categories);
-    const datedCategories = categories.filter((c) => toGoal(c).kind === 'dated');
+    const datedCategories = categories.filter(
+      (c) => toGoal(c).kind === 'dated' && (c.goal_overall_funded ?? 0) <= (c.goal_target ?? 0),
+    );
     expect(datedCategories.length).toBeGreaterThanOrEqual(2);
     for (const c of datedCategories) {
       const left = (c.goal_overall_left ?? 0) + c.budgeted;
@@ -313,6 +431,15 @@ describe('withMonthly', () => {
     },
   );
 
+  it('rounds once, so an amount just under a half unit rounds down', () => {
+    // 218,832 × 12 / 52 = 50,499.69 milli: $50, not $51 (rounding to milli first gives 50,500).
+    expect(withMonthly(weekly60, 218_832)).toMatchObject({ amount: 50_000 });
+  });
+
+  it('can round a small suggestion down to a $0 goal', () => {
+    expect(withMonthly(weekly60, 1_000)).toMatchObject({ amount: 0 });
+  });
+
   it('rounds to the given unit', () => {
     expect(withMonthly(weekly60, 216_667, 10_000)).toMatchObject({ amount: 50_000 });
     expect(withMonthly(weekly60, 216_667, 1)).toMatchObject({ amount: 50_000 });
@@ -323,12 +450,38 @@ describe('withMonthly', () => {
     expect(withMonthly(dated, 50_000)).toEqual({ ...dated, target: 850_000 });
   });
 
+  it('never proposes a negative target, even when cut to 0', () => {
+    const goal = toGoal(
+      category({
+        goal_type: 'TBD',
+        goal_target: 300_000,
+        goal_target_date: '2027-01-31',
+        goal_months_to_budget: 3,
+        budgeted: 100_000,
+      }),
+    );
+    expect(monthlyEquivalent(goal)).toBe(100_000);
+    expect(withMonthly(goal, 0)).toMatchObject({ target: 0 });
+  });
+
+  it('keeps the rounding error of a dated target within one unit spread over the months left', () => {
+    const goal: Dated = { ...dated, target: 1_000_000, monthsLeft: 3, fundedBefore: 333_333 };
+    const result = withMonthly(goal, 100_000);
+    expect(result).toMatchObject({ target: 633_000 });
+    expect(Math.abs(monthlyEquivalent(result) - 100_000)).toBeLessThanOrEqual(1_000 / 3);
+  });
+
   it('treats 0 months left as 1 when converting a dated goal back', () => {
     expect(withMonthly({ ...dated, monthsLeft: 0 }, 50_000)).toMatchObject({ target: 550_000 });
   });
 
   it('returns balance and no-goal goals unchanged', () => {
-    const balance: Goal = { kind: 'balance', target: 10_000_000, snoozed: false };
+    const balance: Balance = {
+      kind: 'balance',
+      target: 10_000_000,
+      snoozed: false,
+      reason: 'target-balance',
+    };
     expect(withMonthly(balance, 50_000)).toBe(balance);
     const none: Goal = { kind: 'none' };
     expect(withMonthly(none, 50_000)).toBe(none);
@@ -343,6 +496,12 @@ describe('withMonthly', () => {
 
   it.each([-1, 0.5, Number.NaN])('rejects a monthly amount of %s', (monthly) => {
     expect(() => withMonthly(weekly60, monthly)).toThrow(RangeError);
+  });
+
+  it.each([0, -1, 0.5])('rejects a rounding unit of %s on every path', (unit) => {
+    expect(() => withMonthly(weekly60, 100_000, unit)).toThrow(RangeError);
+    expect(() => withMonthly(weekly60, monthlyEquivalent(weekly60), unit)).toThrow(RangeError);
+    expect(() => withMonthly({ kind: 'none' }, 100_000, unit)).toThrow(RangeError);
   });
 });
 
@@ -364,19 +523,25 @@ describe('sameYnabGoal', () => {
     expect(sameYnabGoal(weekly60, { ...weekly60, snoozed: true })).toBe(true);
   });
 
-  it.each([
+  const balance1: Balance = {
+    kind: 'balance',
+    target: 1_200_000,
+    snoozed: false,
+    reason: 'no-date',
+  };
+  const different: [Goal, Goal][] = [
     [weekly60, { ...weekly60, amount: 50_000 }],
     [weekly60, { ...weekly60, unit: 'month' }],
     [weekly60, { ...weekly60, every: 2 }],
     [dated, { ...dated, target: 850_000 }],
     [dated, { ...dated, targetDate: '2027-07-31' }],
-    [
-      { kind: 'balance', target: 1, snoozed: false },
-      { kind: 'balance', target: 2, snoozed: false },
-    ],
+    [balance1, { ...balance1, target: 2 }],
+    [balance1, dated],
+    [dated, balance1],
     [weekly60, { kind: 'none' }],
     [{ kind: 'none' }, dated],
-  ] as [Goal, Goal][])('is false when the goals differ (%#)', (a, b) => {
+  ];
+  it.each(different)('is false when the goals differ (%#)', (a, b) => {
     expect(sameYnabGoal(a, b)).toBe(false);
   });
 
@@ -386,7 +551,7 @@ describe('sameYnabGoal', () => {
 });
 
 describe('describeGoal', () => {
-  it.each([
+  const cases: [Goal, string][] = [
     [weekly60, '$60/week'],
     [{ ...weekly60, every: 2 }, '$60 every 2 weeks'],
     [{ ...weekly60, unit: 'month' }, '$60/month'],
@@ -394,11 +559,18 @@ describe('describeGoal', () => {
     [{ ...weekly60, amount: 1_200_000, unit: 'year' }, '$1,200/year'],
     [{ ...weekly60, amount: 2_400_000, unit: 'year', every: 2 }, '$2,400 every 2 years'],
     [{ ...weekly60, amount: 60_500 }, '$60.50/week'],
+    [{ ...weekly60, amount: 0 }, '$0/week'],
+    [{ ...weekly60, amount: 10 }, '$0.01/week'],
     [dated, '$1,200 by Jun 2027'],
     [{ ...dated, targetDate: '2027-01-01' }, '$1,200 by Jan 2027'],
-    [{ kind: 'balance', target: 10_000_000, snoozed: false }, '$10,000 balance'],
+    [
+      { kind: 'balance', target: 10_000_000, snoozed: false, reason: 'target-balance' },
+      '$10,000 balance',
+    ],
+    [{ kind: 'balance', target: 0, snoozed: false, reason: 'no-target' }, 'Goal with no target'],
     [{ kind: 'none' }, 'No goal'],
-  ] as [Goal, string][])('describes goal %# as %s', (goal, text) => {
+  ];
+  it.each(cases)('describes goal %# as %s', (goal, text) => {
     expect(describeGoal(goal)).toBe(text);
   });
 });

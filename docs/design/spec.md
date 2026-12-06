@@ -127,18 +127,21 @@ YNAB category notes (more manual, and the income setup would still need a file).
 
 Every goal is converted to a **monthly equivalent** in milliunits:
 
-| YNAB goal                                                                | Monthly equivalent                                                                                                                    |
-| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| NEED / MF / DEBT, monthly every N months (`goal_cadence` 1, frequency N) | target ÷ N                                                                                                                            |
-| Weekly every N weeks (cadence 2)                                         | target × 52 ÷ 12 ÷ N                                                                                                                  |
-| Yearly every N years (cadence 13)                                        | target ÷ 12 ÷ N                                                                                                                       |
-| Every 2–11 months (cadence 3–12)                                         | target ÷ (cadence − 1)                                                                                                                |
-| Every 2 years (cadence 14)                                               | target ÷ 24                                                                                                                           |
-| TBD, or NEED with a target date and no repeat                            | (`goal_overall_left` + this month's `budgeted`) ÷ `goal_months_to_budget` — this month's requirement, independent of what is assigned |
-| TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                        |
-| No goal                                                                  | $0, listed                                                                                                                            |
+| YNAB goal                                                                | Monthly equivalent                                                                                                                                                                                                                               |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| NEED / MF / DEBT, monthly every N months (`goal_cadence` 1, frequency N) | target ÷ N                                                                                                                                                                                                                                       |
+| Weekly every N weeks (cadence 2)                                         | target × 52 ÷ 12 ÷ N                                                                                                                                                                                                                             |
+| Yearly every N years (cadence 13)                                        | target ÷ 12 ÷ N                                                                                                                                                                                                                                  |
+| Every 2–11 months (cadence 3–12)                                         | target ÷ (cadence − 1)                                                                                                                                                                                                                           |
+| Every 2 years (cadence 14)                                               | target ÷ 24                                                                                                                                                                                                                                      |
+| TBD, or NEED with a target date and no repeat                            | (`goal_target` − funded before this month) ÷ `goal_months_to_budget`, never below 0, where funded before this month = `goal_overall_funded` − this month's `budgeted`, never below 0 — this month's requirement, independent of what is assigned |
+| TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                                                                                                                                   |
+| No goal                                                                  | $0, listed                                                                                                                                                                                                                                       |
 
 - Snoozed goals count normally and show a "snoozed" badge.
+- A goal whose data cannot be read (no target amount, a negative target, a TBD with no date,
+  or a dated goal with no months left) is treated like a TB goal and flagged with the reason.
+  It is never given a guessed amount.
 - Rounding happens only at display and in the change list.
 
 ### 5.4 Income calculator
