@@ -1,0 +1,156 @@
+/**
+ * Read-only client for the YNAB API.
+ *
+ * It sends only `GET` requests and has no method that writes, so no code path here can modify
+ * YNAB data (spec §2). Every response is validated against the schemas in `./schemas`; a response
+ * that fails validation fails the whole call, so no goal drops silently out of the math.
+ */
+import * as v from 'valibot';
+import type { Result } from '../result';
+import {
+  CategoriesResponseSchema,
+  PlansResponseSchema,
+  type PlanSummary,
+  type YnabCategory,
+  type YnabCategoryGroup,
+} from './schemas';
+
+const BASE_URL = 'https://api.ynab.com/v1';
+
+/** The group YNAB creates for credit card payment categories; these are not spending goals. */
+const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
+
+/**
+ * Why a YNAB call failed.
+ *
+ * - `unauthorized`: 401; the token expired or was revoked, so the user must reconnect.
+ * - `rate_limited`: 429; YNAB allows 200 requests per hour per token.
+ * - `network`: the request did not complete (offline, DNS, CORS, aborted).
+ * - `invalid_response`: the body was not JSON or did not match the schema. `detail` says where,
+ *   for example `Category "Groceries": goal_type`; it never holds amounts or the token.
+ * - `http`: any other non-2xx status.
+ */
+export type YnabError =
+  | { kind: 'unauthorized' }
+  | { kind: 'rate_limited' }
+  | { kind: 'network' }
+  | { kind: 'invalid_response'; detail: string }
+  | { kind: 'http'; status: number };
+
+/** The read-only YNAB operations the app uses. */
+export interface YnabClient {
+  /** Lists the user's plans (formerly "budgets"). */
+  listPlans(): Promise<Result<PlanSummary[], YnabError>>;
+  /**
+   * Lists a plan's budget categories, flattened across groups. Hidden, deleted and internal
+   * groups, the "Credit Card Payments" group, and hidden, deleted and internal categories
+   * (such as "Inflow: Ready to Assign") are removed.
+   */
+  listCategories(planId: string): Promise<Result<YnabCategory[], YnabError>>;
+}
+
+/**
+ * Creates a YNAB client that authenticates with `token`.
+ *
+ * @param token - OAuth access token with read-only scope.
+ * @param fetchFn - `fetch` to use; inject a fake in tests. Defaults to the global `fetch`.
+ */
+export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): YnabClient {
+  async function get<TSchema extends v.GenericSchema>(
+    path: string,
+    schema: TSchema,
+  ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
+    let response: Response;
+    try {
+      response = await fetchFn(`${BASE_URL}${path}`, {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+      });
+    } catch {
+      // fetch rejects only when the request did not complete; the reason has nothing to add.
+      return { ok: false, error: { kind: 'network' } };
+    }
+
+    if (response.status === 401) return { ok: false, error: { kind: 'unauthorized' } };
+    if (response.status === 429) return { ok: false, error: { kind: 'rate_limited' } };
+    if (!response.ok) return { ok: false, error: { kind: 'http', status: response.status } };
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (error) {
+      if (error instanceof SyntaxError) {
+        return { ok: false, error: { kind: 'invalid_response', detail: 'body is not JSON' } };
+      }
+      // The connection dropped while the body was being read.
+      return { ok: false, error: { kind: 'network' } };
+    }
+
+    const parsed = v.safeParse(schema, body);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: { kind: 'invalid_response', detail: describeIssue(parsed.issues[0]) },
+      };
+    }
+    return { ok: true, value: parsed.output };
+  }
+
+  return {
+    async listPlans() {
+      const result = await get('/plans', PlansResponseSchema);
+      return result.ok ? { ok: true, value: result.value.data.plans } : result;
+    },
+
+    async listCategories(planId) {
+      const result = await get(
+        `/plans/${encodeURIComponent(planId)}/categories`,
+        CategoriesResponseSchema,
+      );
+      return result.ok
+        ? { ok: true, value: budgetCategories(result.value.data.category_groups) }
+        : result;
+    },
+  };
+}
+
+/** Keeps the categories a user budgets for, flattened across groups. */
+function budgetCategories(groups: YnabCategoryGroup[]): YnabCategory[] {
+  return groups
+    .filter(
+      (group) =>
+        !group.hidden &&
+        !group.deleted &&
+        !group.internal &&
+        group.name !== CREDIT_CARD_PAYMENTS_GROUP,
+    )
+    .flatMap((group) => group.categories)
+    .filter((category) => !category.hidden && !category.deleted && !category.internal);
+}
+
+/**
+ * Says where a response failed validation, without the failing value (it may be an amount).
+ * Inside a category it names the category and the field, for example
+ * `Category "Groceries": goal_type`; elsewhere it gives the dot path, for example `data.plans`.
+ */
+function describeIssue(issue: v.BaseIssue<unknown> | undefined): string {
+  const path = issue?.path ?? [];
+  const index = path.findIndex(
+    (item, i) => item.type === 'array' && path[i - 1]?.key === 'categories',
+  );
+  const category = path[index]?.value;
+  if (index !== -1 && isNamed(category)) {
+    const field = path
+      .slice(index + 1)
+      .map((item) => String(item.key))
+      .join('.');
+    return `Category "${category.name}": ${field}`;
+  }
+  return path.length === 0 ? 'response body' : path.map((item) => String(item.key)).join('.');
+}
+
+function isNamed(value: unknown): value is { name: string } {
+  return (
+    typeof value === 'object' && value !== null && 'name' in value && typeof value.name === 'string'
+  );
+}
