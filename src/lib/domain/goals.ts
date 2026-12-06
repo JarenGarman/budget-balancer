@@ -3,7 +3,7 @@
  * monthly equivalent for the 50/30/20 math, and convert a monthly amount back into the goal's own
  * cadence for the change list. Spec §5.3 and §5.7.
  */
-import { formatMoney, roundToUnit } from '../money';
+import { assertNonNegativeInteger, formatMoney, roundToUnit } from '../money';
 import type { YnabCategory } from '../ynab/schemas';
 import type { Milli } from './types';
 
@@ -221,9 +221,7 @@ export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
  * integer.
  */
 export function withMonthly(g: Goal, monthly: Milli, unit: Milli = MILLI_PER_UNIT): Goal {
-  if (!Number.isSafeInteger(monthly) || monthly < 0) {
-    throw new RangeError(`monthly must be a non-negative safe integer, got ${String(monthly)}`);
-  }
+  assertNonNegativeInteger('monthly', monthly);
   // Checked here, not only in the rounding below, so a bad setting fails on every path.
   if (!Number.isSafeInteger(unit) || unit <= 0) {
     throw new RangeError(`unit must be a positive integer, got ${String(unit)}`);

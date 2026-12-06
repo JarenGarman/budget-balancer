@@ -2,7 +2,7 @@
  * The 50/30/20 split: each group's monthly goal total against its share of planning income
  * (spec §5.5).
  */
-import { distribute } from '../money';
+import { assertNonNegativeInteger, distribute } from '../money';
 import type { PlanningIncome } from './income';
 import type { Group, Milli, TargetShares } from './types';
 
@@ -38,12 +38,6 @@ export interface Split {
 }
 
 const GROUPS: readonly Group[] = ['need', 'want', 'savings'];
-
-function assertNonNegativeInteger(name: string, value: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative safe integer, got ${String(value)}`);
-  }
-}
 
 function assertShares(shares: TargetShares): void {
   for (const g of GROUPS) assertNonNegativeInteger(`shares.${g}`, shares[g]);

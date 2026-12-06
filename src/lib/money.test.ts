@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { distribute, formatMoney, roundToUnit } from './money';
+import { assertNonNegativeInteger, distribute, formatMoney, roundToUnit } from './money';
 
 const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
+
+describe('assertNonNegativeInteger', () => {
+  it('accepts zero and positive safe integers', () => {
+    expect(() => {
+      assertNonNegativeInteger('x', 0);
+      assertNonNegativeInteger('x', Number.MAX_SAFE_INTEGER);
+    }).not.toThrow();
+  });
+
+  it.each([-1, 1.5, Number.NaN, 2 ** 53])('rejects %s and names the field', (value) => {
+    expect(() => {
+      assertNonNegativeInteger('netPerPaycheck', value);
+    }).toThrow(/^netPerPaycheck must be a non-negative safe integer/);
+  });
+});
 
 describe('formatMoney', () => {
   it('formats milliunits as US dollars by default', () => {

@@ -1,6 +1,7 @@
 /**
  * Monthly planning income: the 100% that the 50/30/20 split is measured against (spec §5.4).
  */
+import { assertNonNegativeInteger } from '../money';
 import type { IncomeSource, Milli } from './types';
 
 /** Planning income per month, in milliunits. */
@@ -12,12 +13,6 @@ export interface PlanningIncome {
 }
 
 const MONTHS_PER_YEAR = 12;
-
-function assertNonNegativeInteger(name: string, value: number): void {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative safe integer, got ${String(value)}`);
-  }
-}
 
 function assertSafeTotal(value: number): void {
   if (!Number.isSafeInteger(value)) {
