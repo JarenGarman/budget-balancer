@@ -14,11 +14,14 @@ limited to read-only. With the `read-only` scope, YNAB answers every write with 
 
 - Use the **OAuth implicit grant** (`response_type=token`) with **`scope=read-only`**.
 - Send a random `state` (from `crypto.randomUUID`), keep it in `sessionStorage`, and use each
-  saved state at most once. A callback whose `state` is missing or different is rejected
-  before its token or error is read.
+  saved state at most once. A callback is rejected before its token or error is read when
+  its `state` is missing from the fragment, no state was saved, or the two differ. The YNAB
+  docs do not show `state` or `error` in the implicit redirect, so the app follows RFC 6749
+  §4.2.2; a real login must confirm this.
 - Keep the token in memory and `sessionStorage` only, never `localStorage`, with its expiry.
   YNAB documents a 2-hour lifetime but does not promise `expires_in` in the fragment, so the
-  app uses `expires_in` when present and 2 hours when absent.
+  app uses `expires_in` when present and 2 hours when absent. It never trusts more than 2
+  hours, and an `expires_in` that is not a positive whole number rejects the callback.
 - Personal access tokens are not supported.
 
 ## Alternatives
@@ -33,8 +36,11 @@ limited to read-only. With the `read-only` scope, YNAB answers every write with 
 - No code path can change the user's budget, even with a bug: YNAB enforces the scope.
 - Users reconnect every 2 hours; there is no refresh token. The app keeps the preview across
   reconnects.
-- The token is in the URL fragment on return. The app removes it with
-  `history.replaceState` (Task 10), and the fragment is never sent to a server.
+- The token is in the URL fragment on return. The fragment is never sent to a server, and
+  the app must remove it from the address bar with `history.replaceState` as soon as it is
+  read.
 - The client ID is public. It comes from `VITE_YNAB_CLIENT_ID` at build time.
-- A new YNAB OAuth app starts in restricted mode (25 tokens for users other than the owner),
-  which is enough for this app's two users.
+- **Risk:** a new YNAB OAuth app starts in restricted mode, limited to 25 access tokens for
+  users other than the app's owner. The limit counts tokens, not users, and YNAB does not say
+  whether it resets. Every 2-hour reconnect issues a new token, so the second user may reach it
+  within days. Lifting the limit needs YNAB to review the app.

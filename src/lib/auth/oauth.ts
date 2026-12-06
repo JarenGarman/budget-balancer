@@ -1,12 +1,15 @@
 /**
  * YNAB OAuth implicit grant with the `read-only` scope (see ADR 0002).
  *
- * Checked against the YNAB API docs, "OAuth Applications" (https://api.ynab.com/, 2026-12-05):
- * the authorize URL takes `client_id`, `redirect_uri`, `response_type=token`, and optional
- * `scope` and `state`; YNAB returns `access_token` (and the `state` it was given) in the URL
- * fragment; tokens expire 2 hours after they are granted.
+ * From the YNAB API docs, "OAuth Applications" (https://api.ynab.com/, 2026-12-05): the
+ * authorize URL takes `client_id`, `redirect_uri`, `response_type=token`, and optional `scope`
+ * and `state`; YNAB returns `access_token` in the URL fragment; tokens expire 2 hours after
+ * they are granted. The YNAB docs do not show the rest of the redirect, so it follows RFC 6749
+ * §4.2.2 and §4.2.2.1: `state` is returned as sent, and a refusal comes back as
+ * `error=access_denied`. A real login has not yet confirmed either.
  *
- * The app passes `sessionStorage` wherever a `Storage` is taken; tests pass a fake. Nothing here
+ * The app passes `sessionStorage` wherever a `Storage` is taken; tests pass a fake. Functions
+ * that write to it throw what `Storage` throws (for example `QuotaExceededError`). Nothing here
  * logs, and no error carries the token.
  */
 import * as v from 'valibot';
@@ -18,7 +21,15 @@ const TOKEN_KEY = 'bb.oauth.token';
 /** YNAB documents a 2-hour lifetime but does not promise `expires_in` in the fragment. */
 const DEFAULT_LIFETIME_S = 7200;
 
-/** Why a callback was rejected. */
+/**
+ * Why a callback was rejected.
+ *
+ * - `state_mismatch`: no login was started in this tab, or the fragment's `state` is missing or
+ *   different (possibly a forged redirect).
+ * - `access_denied`: the user refused access on YNAB.
+ * - `malformed`: any other OAuth `error` (such as `server_error`), or no usable `access_token` or
+ *   `expires_in`.
+ */
 export type AuthError = 'state_mismatch' | 'access_denied' | 'malformed';
 
 const StoredTokenSchema = v.object({
@@ -26,7 +37,10 @@ const StoredTokenSchema = v.object({
   expiresAt: v.pipe(v.number(), v.finite()),
 });
 
-/** An access token and the epoch milliseconds at which it stops working. */
+/**
+ * An access token and the epoch milliseconds at which the app expects it to stop working. That
+ * is a local estimate: YNAB can still answer 401 sooner.
+ */
 export type StoredToken = Readonly<v.InferOutput<typeof StoredTokenSchema>>;
 
 /** The YNAB authorize URL for a read-only implicit grant. */
@@ -44,8 +58,13 @@ export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: 
 /**
  * Reads the fragment YNAB redirects back with.
  *
- * State is checked first, before an error or token is trusted, so a forged redirect is always a
- * `state_mismatch`. A missing saved state (no login was started in this tab) also fails.
+ * `expectedState` is what {@link consumeLoginState} returned. State is checked first, before an
+ * error or token is read, so a redirect without that state is always a `state_mismatch`. A
+ * missing saved state (no login was started in this tab) also fails.
+ *
+ * `expires_in`, when present, must be a positive whole number of seconds; it is capped at the
+ * documented 2 hours, which is also the lifetime when it is absent. `expiresAt` is `nowMs` plus
+ * that lifetime.
  */
 export function parseAuthCallback(
   hash: string,
@@ -97,6 +116,10 @@ export function beginLogin(
 /**
  * Returns the `state` saved by {@link beginLogin} and removes it, so one state is accepted at
  * most once. Returns `null` when none is saved.
+ *
+ * Call it only when the URL fragment holds an OAuth response (`access_token`, `error` or
+ * `state`). Called on an ordinary page load, it would throw away the state of a login still in
+ * progress in this tab.
  */
 export function consumeLoginState(storage: Storage): string | null {
   const state = storage.getItem(STATE_KEY);

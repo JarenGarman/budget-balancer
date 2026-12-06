@@ -53,7 +53,8 @@ It deliberately ignores what is assigned this month.
   access tokens are not used: they cannot be limited to read-only.
 - **OAuth app:** registered once by the owner in YNAB developer settings. Redirect URIs:
   the production URL and the local dev URL. A new OAuth app is in YNAB's "restricted
-  mode" until reviewed; that is fine for a two-person household. The client ID is public
+  mode" until reviewed, limited to 25 access tokens for users other than the owner. Each
+  2-hour reconnect uses one, so the second user may reach the limit (see ADR 0002). The client ID is public
   in an implicit grant but is still supplied by build-time env var (`.env.example`).
 - **CORS:** supported, so the browser calls `https://api.ynab.com` directly.
 - **Rate limit:** 200 requests/hour/token. One fetch of all categories per plan load;
