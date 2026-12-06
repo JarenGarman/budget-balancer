@@ -23,6 +23,21 @@ describe('formatMoney', () => {
   it('uses the given currency', () => {
     expect(formatMoney(123930, 'EUR')).toBe('€123.93');
   });
+
+  it('shows negative amounts that round to zero without a minus sign', () => {
+    expect(formatMoney(-4)).toBe('$0.00');
+    expect(formatMoney(-0)).toBe('$0.00');
+  });
+
+  it('rejects an invalid currency code', () => {
+    expect(() => formatMoney(1000, 'usd1')).toThrow(RangeError);
+  });
+
+  it('rejects an amount that is not a safe integer', () => {
+    expect(() => formatMoney(Number.NaN)).toThrow(RangeError);
+    expect(() => formatMoney(1.5)).toThrow(RangeError);
+    expect(() => formatMoney(2 ** 53)).toThrow(RangeError);
+  });
 });
 
 describe('roundToUnit', () => {
@@ -50,6 +65,12 @@ describe('roundToUnit', () => {
     expect(() => roundToUnit(1000, -10)).toThrow(RangeError);
     expect(() => roundToUnit(1000, 2.5)).toThrow(RangeError);
   });
+
+  it('rejects an amount that is not a safe integer', () => {
+    expect(() => roundToUnit(Number.NaN)).toThrow(RangeError);
+    expect(() => roundToUnit(1.5)).toThrow(RangeError);
+    expect(() => roundToUnit(2 ** 53)).toThrow(RangeError);
+  });
 });
 
 describe('distribute', () => {
@@ -69,30 +90,59 @@ describe('distribute', () => {
     expect(shares).toEqual([1, 0, 0]);
   });
 
+  it('gives ties to the earlier entries, in order', () => {
+    expect(distribute(2, [1, 1, 1])).toEqual([1, 1, 0]);
+  });
+
+  it('breaks ties by index even when the tied shares have different whole parts', () => {
+    // Exact shares are 4/3, 1/3 and 1/3: all three remainders are 1/3.
+    expect(distribute(2, [4, 1, 1])).toEqual([2, 0, 0]);
+  });
+
   it('gives nothing to zero-weight entries', () => {
     expect(distribute(999, [0, 1, 0, 2])).toEqual([0, 333, 0, 666]);
+    expect(distribute(1000, [0, 1, 0, 2])).toEqual([0, 333, 0, 667]);
+  });
+
+  it('returns the whole total for a single weight', () => {
+    expect(distribute(7, [1])).toEqual([7]);
+  });
+
+  it('splits a total of zero into zeros without negative zero', () => {
+    const shares = distribute(0, [1, 2]);
+    expect(shares).toEqual([0, 0]);
+    expect(shares.every((s) => Object.is(s, 0))).toBe(true);
   });
 
   it('distributes a negative total symmetrically', () => {
     expect(distribute(-200_000, [1, 16, 4])).toEqual([-9524, -152_381, -38_095]);
+    expect(distribute(-2, [1, 1, 1])).toEqual([-1, -1, 0]);
+  });
+
+  it('stays exact for the largest safe total', () => {
+    const shares = distribute(Number.MAX_SAFE_INTEGER, [1, 2]);
+    // Remainders are 1/3 and 2/3, so the one leftover unit goes to the second share.
+    expect(shares).toEqual([3_002_399_751_580_330, 6_004_799_503_160_661]);
   });
 
   it('returns an empty array for no weights', () => {
     expect(distribute(500, [])).toEqual([]);
   });
 
-  it('supports fractional weights', () => {
-    const shares = distribute(10, [0.5, 0.5]);
-    expect(shares).toEqual([5, 5]);
-  });
-
-  it('rejects a total that is not an integer', () => {
+  it('rejects a total that is not a safe integer', () => {
     expect(() => distribute(1.5, [1])).toThrow(RangeError);
+    expect(() => distribute(2 ** 53, [1, 1])).toThrow(RangeError);
+    expect(() => distribute(1e300, [1, 1])).toThrow(RangeError);
   });
 
-  it('rejects negative or non-finite weights', () => {
+  it('rejects weights that are not non-negative safe integers', () => {
     expect(() => distribute(100, [1, -1])).toThrow(RangeError);
+    expect(() => distribute(100, [0.5, 0.5])).toThrow(RangeError);
     expect(() => distribute(100, [Number.NaN])).toThrow(RangeError);
     expect(() => distribute(100, [Number.POSITIVE_INFINITY])).toThrow(RangeError);
+  });
+
+  it('rejects weights whose sum is not a safe integer', () => {
+    expect(() => distribute(100, [Number.MAX_SAFE_INTEGER, 1])).toThrow(RangeError);
   });
 });

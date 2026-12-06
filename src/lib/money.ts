@@ -6,27 +6,40 @@ import type { Milli } from './domain/types';
 
 const MILLI_PER_UNIT = 1000;
 
+/** Fails loudly when an upstream bug hands us a NaN, fraction or imprecise amount. */
+function assertMilli(name: string, value: number): void {
+  if (!Number.isSafeInteger(value)) {
+    throw new RangeError(`${name} must be a safe integer, got ${String(value)}`);
+  }
+}
+
 /**
  * Formats milliunits as a currency string in US English, for example `$123.93`.
+ * Amounts that round to zero show without a minus sign.
  *
- * @param milli - Amount in milliunits.
+ * @param milli - Amount in milliunits; a safe integer.
  * @param currency - ISO 4217 currency code. Defaults to `USD`.
+ * @throws RangeError if `milli` is not a safe integer or `currency` is not a valid ISO 4217 code.
  */
 export function formatMoney(milli: Milli, currency = 'USD'): string {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(
-    milli / MILLI_PER_UNIT,
-  );
+  assertMilli('milli', milli);
+  return new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency,
+    signDisplay: 'negative',
+  }).format(milli / MILLI_PER_UNIT);
 }
 
 /**
  * Rounds milliunits to the nearest multiple of `unit`, halves away from zero.
  *
- * @param milli - Amount in milliunits.
+ * @param milli - Amount in milliunits; a safe integer.
  * @param unit - Rounding step in milliunits; a positive integer. Defaults to one whole unit.
- * @throws RangeError if `unit` is not a positive integer.
+ * @throws RangeError if `milli` is not a safe integer or `unit` is not a positive integer.
  */
 export function roundToUnit(milli: Milli, unit: Milli = MILLI_PER_UNIT): Milli {
-  if (!Number.isInteger(unit) || unit <= 0) {
+  assertMilli('milli', milli);
+  if (!Number.isSafeInteger(unit) || unit <= 0) {
     throw new RangeError(`unit must be a positive integer, got ${String(unit)}`);
   }
   const rounded = Math.round(Math.abs(milli) / unit) * unit;
@@ -36,41 +49,51 @@ export function roundToUnit(milli: Milli, unit: Milli = MILLI_PER_UNIT): Milli {
 
 /**
  * Splits `total` into integer shares in proportion to `weights`, using the largest-remainder
- * method so the shares always sum exactly to `total`. Ties go to the earlier entry.
- * A negative total is split as its absolute value and negated.
+ * method. Ties go to the earlier entry. A negative total is split as its absolute value and
+ * negated. Arithmetic is exact (BigInt), so ties and very large totals are never misjudged.
  *
- * @param total - Integer amount in milliunits.
- * @param weights - Non-negative, finite weights; one share is returned per weight.
- * @returns One share per weight. All zeros if every weight is zero.
- * @throws RangeError if `total` is not an integer or a weight is negative or not finite.
+ * When at least one weight is positive, the shares sum exactly to `total`. Otherwise (every
+ * weight is zero, or `weights` is empty) every share is 0 and the caller must treat the whole
+ * total as unallocated.
+ *
+ * @param total - Amount in milliunits; a safe integer.
+ * @param weights - Non-negative safe integers whose sum is a safe integer; one share per weight.
+ * @returns One share per weight.
+ * @throws RangeError if `total` is not a safe integer, a weight is not a non-negative safe
+ * integer, or the weights sum past `Number.MAX_SAFE_INTEGER`.
  */
 export function distribute(total: Milli, weights: readonly number[]): Milli[] {
-  if (!Number.isInteger(total)) {
-    throw new RangeError(`total must be an integer, got ${String(total)}`);
+  assertMilli('total', total);
+  if (weights.some((w) => !Number.isSafeInteger(w) || w < 0)) {
+    throw new RangeError('weights must be non-negative safe integers');
   }
-  if (weights.some((w) => !Number.isFinite(w) || w < 0)) {
-    throw new RangeError('weights must be finite and non-negative');
-  }
-
   const totalWeight = weights.reduce((a, b) => a + b, 0);
+  if (!Number.isSafeInteger(totalWeight)) {
+    throw new RangeError('the sum of weights must be a safe integer');
+  }
   if (totalWeight === 0) {
     return weights.map(() => 0);
   }
 
-  const magnitude = Math.abs(total);
-  const exact = weights.map((w) => (magnitude * w) / totalWeight);
-  const shares = exact.map(Math.floor);
-  let left = magnitude - shares.reduce((a, b) => a + b, 0);
+  const magnitude = BigInt(Math.abs(total));
+  const divisor = BigInt(totalWeight);
+  const parts = weights.map((w, index) => {
+    const scaled = magnitude * BigInt(w);
+    return { index, share: scaled / divisor, remainder: scaled % divisor };
+  });
 
-  // Hand the leftover units to the largest fractional parts; a stable sort keeps ties in order.
-  const byRemainder = exact
-    .map((value, index) => ({ index, remainder: value - Math.floor(value) }))
-    .sort((a, b) => b.remainder - a.remainder);
-  for (const { index } of byRemainder) {
-    if (left === 0) break;
-    shares[index] = (shares[index] ?? 0) + 1;
-    left -= 1;
+  // Each floored share loses less than one unit, so fewer units are left than there are shares.
+  let left = magnitude - parts.reduce((sum, p) => sum + p.share, 0n);
+  // Largest remainder first; Array.prototype.sort is stable, so ties keep index order.
+  const byRemainder = [...parts].sort((a, b) =>
+    a.remainder === b.remainder ? 0 : a.remainder > b.remainder ? -1 : 1,
+  );
+  for (const part of byRemainder) {
+    if (left === 0n) break;
+    part.share += 1n;
+    left -= 1n;
   }
 
-  return total < 0 ? shares.map((s) => -s + 0) : shares;
+  // Shares never exceed `total`, so converting back to number is exact.
+  return parts.map((p) => (total < 0 ? -Number(p.share) + 0 : Number(p.share)));
 }
