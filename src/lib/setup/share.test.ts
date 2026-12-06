@@ -89,6 +89,22 @@ describe('share link', () => {
   });
 });
 
+describe('writing a setup', () => {
+  const invalid = { ...fullSetup(), shares: { need: 100, want: 100, savings: 100 } };
+  const withExtra = { ...fullSetup(), token: 'secret' } as never;
+
+  it('refuses an invalid setup', async () => {
+    await expect(encodeShareFragment(invalid)).rejects.toThrow(RangeError);
+    expect(() => setupToFile(invalid)).toThrow(RangeError);
+  });
+
+  it('carries only the fields of a setup', async () => {
+    const decoded = await decodeShareFragment(await encodeShareFragment(withExtra));
+    expect(decoded).toEqual({ ok: true, value: fullSetup() });
+    expect(await setupToFile(withExtra).text()).not.toContain('secret');
+  });
+});
+
 describe('setup file', () => {
   it('is pretty-printed JSON', async () => {
     const file = setupToFile(fullSetup());

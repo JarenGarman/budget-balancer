@@ -10,7 +10,7 @@
  */
 import type { Setup } from '../domain/types';
 import type { Result } from '../result';
-import { parseSetup, type SetupError } from './setup-schema';
+import { parseSetup, setupToJson, type SetupError } from './setup-schema';
 
 /** Why a share link or setup file was rejected. See {@link SetupError}. */
 export type ShareError = SetupError;
@@ -97,9 +97,13 @@ function parseSetupText(text: string): Result<Setup, ShareError> {
   return parseSetup(json);
 }
 
-/** The URL fragment (without `#`) that carries `s` in a share link. */
+/**
+ * The URL fragment (without `#`) that carries `s` in a share link.
+ *
+ * @throws RangeError (as a rejected promise) if `s` is not a valid setup.
+ */
 export async function encodeShareFragment(s: Setup): Promise<string> {
-  const packed = await deflate(new TextEncoder().encode(JSON.stringify(s)));
+  const packed = await deflate(new TextEncoder().encode(setupToJson(s)));
   return `${PREFIX}${toBase64Url(packed)}`;
 }
 
@@ -119,9 +123,13 @@ export async function decodeShareFragment(hash: string): Promise<Result<Setup, S
   return parseSetupText(text);
 }
 
-/** The setup as a pretty-printed JSON file, for export and backup. */
+/**
+ * The setup as a pretty-printed JSON file, for export and backup.
+ *
+ * @throws RangeError if `s` is not a valid setup.
+ */
 export function setupToFile(s: Setup): Blob {
-  return new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' });
+  return new Blob([setupToJson(s, 2)], { type: 'application/json' });
 }
 
 /**

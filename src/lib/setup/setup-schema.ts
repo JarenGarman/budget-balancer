@@ -135,3 +135,32 @@ export function parseSetup(input: unknown): Result<Setup, SetupError> {
   const result = v.safeParse(SetupSchema, input);
   return result.success ? { ok: true, value: result.output } : { ok: false, error: 'invalid' };
 }
+
+/**
+ * Checks `value` against `schema` and returns the parsed output, which has only the schema's
+ * fields, so nothing extra (such as a token) is ever written or shared.
+ *
+ * @throws RangeError naming the paths of the invalid fields, never their values (they may be
+ * amounts).
+ */
+export function validOrThrow<T>(
+  schema: v.GenericSchema<unknown, T>,
+  value: unknown,
+  what: string,
+): T {
+  const result = v.safeParse(schema, value);
+  if (result.success) return result.output;
+  const paths = result.issues.map((i) => v.getDotPath(i) ?? '(root)');
+  throw new RangeError(`${what} is not valid at ${[...new Set(paths)].join(', ')}`);
+}
+
+/**
+ * The setup as JSON, for storage, a share link or a file.
+ *
+ * @param space - Indentation for `JSON.stringify`; omit for compact JSON.
+ * @throws RangeError if `s` is not a valid setup, so an invalid setup is caught when it is
+ * written rather than when it is next read.
+ */
+export function setupToJson(s: Setup, space?: number): string {
+  return JSON.stringify(validOrThrow(SetupSchema, s, 'setup'), null, space);
+}
