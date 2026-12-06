@@ -97,7 +97,8 @@ function boost(
     amount,
     items.map((i) => weightOf(weights, i)),
   );
-  // `distribute` places everything unless every weight is 0, when it places nothing.
+  // `distribute` places everything unless there are no items or every weight is 0, when it
+  // places nothing.
   if (shares.every((s) => s === 0)) return amount;
   items.forEach((i, k) => {
     amounts[i.id] = i.monthly + (shares[k] ?? 0);
@@ -146,7 +147,7 @@ function cut(
  *
  * A cut spreads over unlocked goals by `weights` (higher weight, bigger cut) and holds each
  * goal at its minimum. A boost spreads over unlocked goals by `boostWeights(weights)` with no
- * cap. Whatever cannot be placed (every goal locked, at its minimum, or weighted 0) is the
+ * cap. Whatever cannot be placed because of locks, minimums or zero weights is the
  * shortfall, so `Σ amounts − shortfall = target` on a cut and `Σ amounts + shortfall = target`
  * on a boost.
  *

@@ -39,8 +39,11 @@ has about 15 goals per group and sets this up once, on a phone.
 
 ## Consequences
 
-- Ties are honest: two goals in the same tier move by the same amount.
-- Every unlocked goal with weight above 0 moves on every suggestion run; the user locks a
-  goal, or sets its tier weight to 0, to keep it still.
+- Ties are honest: two goals in the same tier move by the same amount, to within one
+  milliunit of rounding (largest-remainder gives the spare unit to the earlier goal), unless
+  a minimum holds one of them back.
+- When a group is off target, every unlocked goal whose tier weighs more than 0 moves, except
+  a goal a cut cannot take lower (at or below its minimum) and a goal whose rounded share
+  is 0. The user locks a goal, or sets its tier weight to 0, to keep it still.
 - A weight of 0 means "never move this tier"; if every movable goal has weight 0, the whole
   gap is a shortfall.
