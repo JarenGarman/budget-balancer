@@ -121,7 +121,7 @@ describe('reconcile', () => {
   it('drops and counts category ids that no longer exist (Review Focus 3)', () => {
     const s = fullSetup();
     const live = ['rent', 'dining', 'new-category'];
-    const { setup, dropped } = reconcile(s, live);
+    const { setup, dropped } = reconcile(s, 'plan-1', live);
     expect(dropped).toBe(3);
     expect(Object.keys(setup.categories).sort()).toEqual(['dining', 'rent']);
     expect(setup.categories.rent).toEqual(s.categories.rent);
@@ -129,17 +129,26 @@ describe('reconcile', () => {
 
   it('keeps everything else and does not change its input', () => {
     const s = fullSetup();
-    const { setup } = reconcile(s, []);
+    const { setup } = reconcile(s, 'plan-1', []);
     expect(setup).toEqual({ ...fullSetup(), categories: {} });
     expect(s).toEqual(fullSetup());
   });
 
   it('drops nothing when every id is live', () => {
     const s: Setup = fullSetup();
-    expect(reconcile(s, Object.keys(s.categories))).toEqual({ setup: s, dropped: 0 });
+    expect(reconcile(s, 'plan-1', Object.keys(s.categories))).toEqual({ setup: s, dropped: 0 });
+  });
+
+  it('moves a setup made on another plan to the current plan', () => {
+    const { setup } = reconcile(fullSetup('plan-a'), 'plan-b', ['rent']);
+    expect(setup.planId).toBe('plan-b');
+    expect(Object.keys(setup.categories)).toEqual(['rent']);
   });
 
   it('handles an empty setup', () => {
-    expect(reconcile(defaultSetup('p'), ['a'])).toEqual({ setup: defaultSetup('p'), dropped: 0 });
+    expect(reconcile(defaultSetup('p'), 'p', ['a'])).toEqual({
+      setup: defaultSetup('p'),
+      dropped: 0,
+    });
   });
 });

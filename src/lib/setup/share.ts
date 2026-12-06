@@ -134,16 +134,19 @@ export function setupFromFileText(text: string): Result<Setup, ShareError> {
 }
 
 /**
- * Drops category settings whose IDs are not in `liveCategoryIds` (deleted in YNAB, or from a
- * setup made on another plan) and counts them, so the UI can say "3 categories no longer exist".
- * Returns a new setup; `s` is not changed.
+ * Prepares an imported setup for the plan it is imported into: sets its `planId` to `planId`, and
+ * drops category settings whose IDs are not in `liveCategoryIds` (deleted in YNAB, or from a setup
+ * made on another plan), counting them so the UI can say how many no longer apply.
+ *
+ * Returns a shallow copy; `s` is not changed.
  */
 export function reconcile(
   s: Setup,
+  planId: string,
   liveCategoryIds: readonly string[],
 ): { setup: Setup; dropped: number } {
   const live = new Set(liveCategoryIds);
   const kept = Object.entries(s.categories).filter(([id]) => live.has(id));
   const dropped = Object.keys(s.categories).length - kept.length;
-  return { setup: { ...s, categories: Object.fromEntries(kept) }, dropped };
+  return { setup: { ...s, planId, categories: Object.fromEntries(kept) }, dropped };
 }
