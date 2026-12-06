@@ -21,16 +21,13 @@ const DEFAULT_LIFETIME_S = 7200;
 /** Why a callback was rejected. */
 export type AuthError = 'state_mismatch' | 'access_denied' | 'malformed';
 
-/** An access token and the epoch milliseconds at which it stops working. */
-export interface StoredToken {
-  token: string;
-  expiresAt: number;
-}
-
 const StoredTokenSchema = v.object({
   token: v.pipe(v.string(), v.minLength(1)),
   expiresAt: v.pipe(v.number(), v.finite()),
 });
+
+/** An access token and the epoch milliseconds at which it stops working. */
+export type StoredToken = Readonly<v.InferOutput<typeof StoredTokenSchema>>;
 
 /** The YNAB authorize URL for a read-only implicit grant. */
 export function buildAuthorizeUrl(clientId: string, redirectUri: string, state: string): string {
