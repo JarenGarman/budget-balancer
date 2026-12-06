@@ -189,12 +189,15 @@ describe('parseSetup', () => {
     expect(() => suggestForGroup(items, 0, result.value.weights)).not.toThrow();
   });
 
-  it('does not let a "__proto__" category id reach the prototype', () => {
-    const json = `{"version":1,"planId":"p","categories":{"__proto__":{"tier":"B","locked":true,"minimumPerPeriod":0}},"incomeSources":[],"weights":{"S":1,"A":2,"B":4,"C":8,"D":16},"shares":{"need":50,"want":30,"savings":20}}`;
-    const result = parseSetup(JSON.parse(json));
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(Object.getPrototypeOf(result.value.categories)).toBe(Object.prototype);
-    expect(Object.keys(result.value.categories)).toEqual([]);
-  });
+  it.each(['__proto__', 'constructor', 'prototype'])(
+    'drops a %j category id, so it cannot reach the prototype',
+    (id) => {
+      const json = `{"version":1,"planId":"p","categories":{"${id}":{"tier":"B","locked":true,"minimumPerPeriod":0}},"incomeSources":[],"weights":{"S":1,"A":2,"B":4,"C":8,"D":16},"shares":{"need":50,"want":30,"savings":20}}`;
+      const result = parseSetup(JSON.parse(json));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(Object.getPrototypeOf(result.value.categories)).toBe(Object.prototype);
+      expect(Object.keys(result.value.categories)).toEqual([]);
+    },
+  );
 });

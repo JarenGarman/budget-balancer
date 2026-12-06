@@ -1,5 +1,6 @@
 // @vitest-environment node
-// jsdom's Blob has no stream(), which CompressionStream needs; browsers and Node have it.
+// share.ts feeds CompressionStream from Blob.stream(), which jsdom's Blob lacks; browsers and
+// Node have it.
 import { describe, expect, it } from 'vitest';
 import type { Setup } from '../domain/types';
 import { defaultSetup } from './setup-schema';
@@ -59,9 +60,26 @@ describe('share link', () => {
     expect(await decodeShareFragment(fragment)).toEqual({ ok: false, error: 'corrupt' });
   });
 
-  it('rejects compressed bytes that are not UTF-8 as corrupt', async () => {
-    const fragment = await fragmentForBytes(new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]));
-    expect(await decodeShareFragment(fragment)).toEqual({ ok: false, error: 'corrupt' });
+  it('rejects a valid setup with a byte that is not UTF-8 as corrupt', async () => {
+    // Without a fatal decoder the bad byte would become U+FFFD and the setup would import.
+    const bytes = new TextEncoder().encode(JSON.stringify(fullSetup()));
+    bytes[new TextDecoder().decode(bytes).indexOf('Teacher')] = 0xff;
+    expect(await decodeShareFragment(await fragmentForBytes(bytes))).toEqual({
+      ok: false,
+      error: 'corrupt',
+    });
+  });
+
+  it('rejects a link cut short, as a messaging app might, as corrupt', async () => {
+    const fragment = await encodeShareFragment(fullSetup());
+    const cut = fragment.slice(0, Math.floor(fragment.length * 0.7));
+    expect(await decodeShareFragment(cut)).toEqual({ ok: false, error: 'corrupt' });
+  });
+
+  it('round-trips text outside ASCII', async () => {
+    const s = { ...fullSetup(), incomeSources: [{ ...fullIncomeSource(), name: 'Café 💰' }] };
+    expect(await decodeShareFragment(await encodeShareFragment(s))).toEqual({ ok: true, value: s });
+    expect(setupFromFileText(await setupToFile(s).text())).toEqual({ ok: true, value: s });
   });
 
   it('rejects a payload that inflates past the size limit as corrupt', async () => {
