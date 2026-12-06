@@ -1,0 +1,157 @@
+/**
+ * The suggestion engine (spec §5.7): moves one group's goals toward its target, spreading the
+ * change by tier weight and never touching locked goals or cutting below a minimum.
+ * See ADR 0003.
+ */
+import { assertNonNegativeInteger, distribute } from '../money';
+import type { Milli, Tier, TierWeights } from './types';
+
+/** One goal of a group, with the user's tier, lock and minimum. */
+export interface SuggestItem {
+  id: string;
+  /** Current monthly equivalent of the goal. */
+  monthly: Milli;
+  tier: Tier;
+  /** Locked goals never change. */
+  locked: boolean;
+  /** Lowest monthly amount a cut may reach. A goal already below it is not cut. */
+  minimumMonthly: Milli;
+}
+
+/** The engine's answer for one group. */
+export interface Suggestion {
+  /** Suggested monthly amount for every item, keyed by id; locked items keep their amount. */
+  amounts: Record<string, Milli>;
+  /** The part of the needed change that locks, minimums or zero weights left unmet; ≥ 0. */
+  shortfall: Milli;
+}
+
+const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
+
+/**
+ * Mirrors tier weights (S↔D, A↔C, B stays), so a boost gives the most to the goals a cut
+ * spares the most.
+ *
+ * @param w - Weights used for cuts.
+ * @returns Weights for boosts.
+ */
+export function boostWeights(w: TierWeights): TierWeights {
+  return { S: w.D, A: w.C, B: w.B, C: w.A, D: w.S };
+}
+
+function weightOf(weights: TierWeights, item: SuggestItem): number {
+  // The type rules out an unknown tier, but items come from stored setup data; an unknown
+  // tier would otherwise read as `undefined` and skew every share.
+  if (!Object.hasOwn(weights, item.tier)) {
+    throw new RangeError(`item ${item.id} has unknown tier ${item.tier}`);
+  }
+  return weights[item.tier];
+}
+
+function validate(items: readonly SuggestItem[], target: Milli, weights: TierWeights): void {
+  assertNonNegativeInteger('target', target);
+  for (const t of TIERS) assertNonNegativeInteger(`weights.${t}`, weights[t]);
+  const ids = new Set<string>();
+  let total = 0;
+  for (const i of items) {
+    if (ids.has(i.id)) throw new RangeError(`duplicate item id ${i.id}`);
+    ids.add(i.id);
+    assertNonNegativeInteger(`monthly of ${i.id}`, i.monthly);
+    assertNonNegativeInteger(`minimumMonthly of ${i.id}`, i.minimumMonthly);
+    weightOf(weights, i);
+    total += i.monthly;
+    if (!Number.isSafeInteger(total)) {
+      throw new RangeError('group total is past the safe integer range');
+    }
+  }
+}
+
+/** Spreads `amount` over `items` by weight with no cap; returns what could not be placed. */
+function boost(
+  items: readonly SuggestItem[],
+  amount: Milli,
+  weights: TierWeights,
+  amounts: Record<string, Milli>,
+): Milli {
+  const shares = distribute(
+    amount,
+    items.map((i) => weightOf(weights, i)),
+  );
+  // `distribute` places everything unless every weight is 0, when it places nothing.
+  if (shares.every((s) => s === 0)) return amount;
+  items.forEach((i, k) => {
+    amounts[i.id] = i.monthly + (shares[k] ?? 0);
+  });
+  return 0;
+}
+
+/**
+ * Water-filling cut: spreads `amount` by weight; any goal whose share would take it below its
+ * minimum is held at its minimum and dropped, and the rest is spread again over the others.
+ * Returns what could not be cut.
+ */
+function cut(
+  items: readonly SuggestItem[],
+  amount: Milli,
+  weights: TierWeights,
+  amounts: Record<string, Milli>,
+): Milli {
+  let eligible = items.filter((i) => i.monthly > i.minimumMonthly);
+  let remaining = amount;
+  // Each round either finishes or drops at least one goal, so this ends.
+  while (remaining > 0 && eligible.length > 0) {
+    const shares = distribute(
+      remaining,
+      eligible.map((i) => weightOf(weights, i)),
+    );
+    if (shares.every((s) => s === 0)) break;
+    const overflowing = eligible.filter((i, k) => (shares[k] ?? 0) > i.monthly - i.minimumMonthly);
+    if (overflowing.length === 0) {
+      eligible.forEach((i, k) => {
+        amounts[i.id] = i.monthly - (shares[k] ?? 0);
+      });
+      return 0;
+    }
+    for (const i of overflowing) {
+      amounts[i.id] = i.minimumMonthly;
+      remaining -= i.monthly - i.minimumMonthly;
+    }
+    eligible = eligible.filter((i) => !overflowing.includes(i));
+  }
+  return remaining;
+}
+
+/**
+ * Suggests monthly amounts that move one group's goals to its target.
+ *
+ * A cut spreads over unlocked goals by `weights` (higher weight, bigger cut) and holds each
+ * goal at its minimum. A boost spreads over unlocked goals by `boostWeights(weights)` with no
+ * cap. Whatever cannot be placed (every goal locked, at its minimum, or weighted 0) is the
+ * shortfall, so `Σ amounts − shortfall = target` on a cut and `Σ amounts + shortfall = target`
+ * on a boost.
+ *
+ * @param items - The group's goals, with unique ids.
+ * @param target - The group's target monthly total.
+ * @param weights - Cut weights per tier, non-negative integers.
+ * @throws RangeError if an amount, minimum, target or weight is not a non-negative safe
+ * integer, an id repeats, a tier is unknown, or the group total leaves the safe integer range.
+ */
+export function suggestForGroup(
+  items: readonly SuggestItem[],
+  target: Milli,
+  weights: TierWeights,
+): Suggestion {
+  validate(items, target, weights);
+  const amounts: Record<string, Milli> = {};
+  for (const i of items) amounts[i.id] = i.monthly;
+
+  const delta = target - items.reduce((sum, i) => sum + i.monthly, 0);
+  const unlocked = items.filter((i) => !i.locked);
+  const shortfall =
+    delta < 0
+      ? cut(unlocked, -delta, weights, amounts)
+      : delta > 0
+        ? boost(unlocked, delta, boostWeights(weights), amounts)
+        : 0;
+  return { amounts, shortfall };
+}
