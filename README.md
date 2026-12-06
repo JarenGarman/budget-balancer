@@ -28,8 +28,12 @@ cp .env.example .env
 2. Add the redirect URIs `http://localhost:5173/` and your production URL.
 3. Copy the **Client ID** into `.env` as `VITE_YNAB_CLIENT_ID`.
 
-A new OAuth app stays in YNAB's "restricted mode" until reviewed. That is fine for
-personal use.
+A new OAuth app stays in YNAB's "restricted mode" until reviewed. In that mode it can
+issue only 25 access tokens to users other than you, and every 2-hour reconnect uses one
+(see [ADR 0002](docs/adr/0002-oauth-implicit-read-only.md)).
+
+Login needs a secure context (`crypto.randomUUID`): use `http://localhost:5173/` or HTTPS.
+Opening the dev server by LAN IP address, for example from a phone, will not work.
 
 ## Run
 
