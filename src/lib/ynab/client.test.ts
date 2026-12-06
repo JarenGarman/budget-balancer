@@ -1,0 +1,260 @@
+import { describe, expect, it, vi } from 'vitest';
+import fixture from '../../../tests/fixtures/categories.json';
+import { createYnabClient } from './client';
+
+/** The fixture's shape, loose enough for tests to break one field. */
+interface RawBody {
+  data: {
+    category_groups: {
+      name: string;
+      deleted: boolean;
+      internal: boolean;
+      categories: (Record<string, unknown> & { name: string })[];
+    }[];
+  };
+}
+
+/** A fake `fetch` that answers every call with `status` and `body`, and records the calls. */
+function fakeFetch(status: number, body: unknown) {
+  return vi.fn<typeof fetch>(() =>
+    Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ),
+  );
+}
+
+const plansBody = {
+  data: {
+    plans: [{ id: 'p1', name: 'Household', last_modified_on: '2026-11-28T17:04:12.000Z' }],
+  },
+};
+
+/** A deep copy of the fixture, safe to mutate per test. */
+function categoriesBody(): RawBody {
+  return structuredClone(fixture);
+}
+
+/** The category called `name` in `body`; throws if the fixture has none. */
+function categoryNamed(body: RawBody, name: string): Record<string, unknown> {
+  const category = body.data.category_groups
+    .flatMap((g) => g.categories)
+    .find((c) => c.name === name);
+  if (category === undefined) throw new Error(`fixture has no category "${name}"`);
+  return category;
+}
+
+describe('createYnabClient', () => {
+  describe('requests', () => {
+    it('sends the bearer token to the plans endpoint with GET', async () => {
+      const fetchFn = fakeFetch(200, plansBody);
+      await createYnabClient('t', fetchFn).listPlans();
+
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchFn.mock.calls[0] ?? [];
+      expect(url).toBe('https://api.ynab.com/v1/plans');
+      expect(init?.method).toBe('GET');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer t');
+      expect(new Headers(init?.headers).get('Accept')).toBe('application/json');
+    });
+
+    it('requests the categories of the given plan with GET', async () => {
+      const fetchFn = fakeFetch(200, categoriesBody());
+      await createYnabClient('t', fetchFn).listCategories('plan/1');
+
+      const [url, init] = fetchFn.mock.calls[0] ?? [];
+      expect(url).toBe('https://api.ynab.com/v1/plans/plan%2F1/categories');
+      expect(init?.method).toBe('GET');
+      expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer t');
+    });
+
+    it('exposes only the two read methods', () => {
+      const client = createYnabClient('t', fakeFetch(200, plansBody));
+      expect(Object.keys(client).sort()).toEqual(['listCategories', 'listPlans']);
+    });
+  });
+
+  describe('listPlans', () => {
+    it('returns the parsed plans', async () => {
+      const result = await createYnabClient('t', fakeFetch(200, plansBody)).listPlans();
+      expect(result).toEqual({ ok: true, value: plansBody.data.plans });
+    });
+  });
+
+  describe('listCategories', () => {
+    it('keeps only visible budget categories, flattened', async () => {
+      const result = await createYnabClient('t', fakeFetch(200, categoriesBody())).listCategories(
+        'p1',
+      );
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const names = result.value.map((c) => c.name);
+
+      expect(names).toContain('Rent (monthly, NEED)');
+      expect(names).toContain('Emergency fund (TB, no date)');
+      expect(names).not.toContain('Inflow: Ready to Assign');
+      expect(names).not.toContain('Example Card');
+      expect(names).not.toContain('Old bill (deleted)');
+      expect(names).not.toContain('Old hobby (hidden)');
+      expect(names).not.toContain('Boat fund');
+      expect(names).toHaveLength(14);
+    });
+
+    it('drops deleted groups', async () => {
+      const body = categoriesBody();
+      const savings = body.data.category_groups.find((g) => g.name === 'Savings');
+      if (savings === undefined) throw new Error('fixture has no Savings group');
+      savings.deleted = true;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.map((c) => c.name)).not.toContain('Vacation (TBD)');
+    });
+
+    it('drops internal groups', async () => {
+      const body = categoriesBody();
+      const savings = body.data.category_groups.find((g) => g.name === 'Savings');
+      if (savings === undefined) throw new Error('fixture has no Savings group');
+      savings.internal = true;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const names = result.value.map((c) => c.name);
+      expect(names).not.toContain('Vacation (TBD)');
+      expect(names).not.toContain('Emergency fund (TB, no date)');
+    });
+
+    it('drops internal categories in a visible group', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Rent (monthly, NEED)').internal = true;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.map((c) => c.name)).not.toContain('Rent (monthly, NEED)');
+    });
+  });
+
+  describe('errors', () => {
+    it('maps 401 to unauthorized', async () => {
+      const result = await createYnabClient('t', fakeFetch(401, {})).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'unauthorized' } });
+    });
+
+    it('maps 429 to rate_limited', async () => {
+      const result = await createYnabClient('t', fakeFetch(429, {})).listCategories('p1');
+      expect(result).toEqual({ ok: false, error: { kind: 'rate_limited' } });
+    });
+
+    it('maps other non-2xx statuses to http with the status', async () => {
+      const result = await createYnabClient('t', fakeFetch(500, {})).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'http', status: 500 } });
+    });
+
+    it.each([
+      ['a line break', 'abc\ndef'],
+      ['a character outside Latin-1', 'abc€'],
+      ['a space', 'abc def'],
+      ['nothing', ''],
+    ])('maps a token holding %s to unauthorized without sending it', async (_, token) => {
+      const fetchFn = fakeFetch(200, plansBody);
+      const result = await createYnabClient(token, fetchFn).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'unauthorized' } });
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('maps a thrown fetch to network', async () => {
+      const fetchFn = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+      const result = await createYnabClient('t', fetchFn).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'network' } });
+    });
+
+    it('maps a body that is not JSON to invalid_response', async () => {
+      const fetchFn = vi.fn(() => Promise.resolve(new Response('<html>', { status: 200 })));
+      const result = await createYnabClient('t', fetchFn).listPlans();
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'body is not JSON' },
+      });
+    });
+
+    it('maps a 200 with the wrong shape to invalid_response', async () => {
+      const result = await createYnabClient('t', fakeFetch(200, { data: {} })).listPlans();
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'data.plans' },
+      });
+    });
+
+    it('names the category and field when one category is invalid, without amounts', async () => {
+      const body = categoriesBody();
+      const groceries = categoryNamed(body, 'Groceries (weekly, cadence 2)');
+      groceries.goal_type = 'XYZ';
+      const amounts = [groceries.budgeted, groceries.goal_target].map(String);
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      expect(result).toEqual({
+        ok: false,
+        error: {
+          kind: 'invalid_response',
+          detail: 'Category "Groceries (weekly, cadence 2)": goal_type',
+        },
+      });
+      if (result.ok || result.error.kind !== 'invalid_response') return;
+      for (const amount of amounts) expect(result.error.detail).not.toContain(amount);
+      expect(result.error.detail).not.toContain('XYZ');
+    });
+
+    it('fails the whole call when one category is invalid', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Rent (monthly, NEED)').budgeted = 1.5;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'Category "Rent (monthly, NEED)": budgeted' },
+      });
+    });
+
+    it('maps a connection that drops while reading the body to network', async () => {
+      const body = new ReadableStream({
+        start(controller) {
+          controller.error(new TypeError('connection reset'));
+        },
+      });
+      const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(body)));
+      const result = await createYnabClient('t', fetchFn).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'network' } });
+    });
+
+    it('says "response body" when the body is not an object', async () => {
+      const result = await createYnabClient('t', fakeFetch(200, null)).listPlans();
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'response body' },
+      });
+    });
+
+    it('falls back to the path when the invalid category has no name', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Rent (monthly, NEED)').name = 42;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'data.category_groups.2.categories.0.name' },
+      });
+    });
+
+    it('never puts the token in an error', async () => {
+      const results = await Promise.all([
+        createYnabClient('secret-token', fakeFetch(401, {})).listPlans(),
+        createYnabClient('secret-token', fakeFetch(200, { data: {} })).listPlans(),
+        createYnabClient('secret-token', fakeFetch(503, {})).listPlans(),
+      ]);
+      for (const result of results) {
+        expect(JSON.stringify(result)).not.toContain('secret-token');
+      }
+    });
+  });
+});
