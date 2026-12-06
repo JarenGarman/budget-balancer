@@ -29,14 +29,22 @@ export interface Suggestion {
 const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
 
 /**
- * Mirrors tier weights (S↔D, A↔C, B stays), so a boost gives the most to the goals a cut
- * spares the most.
+ * Mirrors the positive tier weights in tier order (with all positive, S↔D, A↔C, B stays), so a
+ * boost gives the most to the goals a cut spares the most. A tier weighted 0 keeps 0: it means
+ * "never move this tier" (ADR 0003), and a plain mirror would instead move it and freeze the
+ * opposite tier.
  *
  * @param w - Weights used for cuts.
  * @returns Weights for boosts.
  */
 export function boostWeights(w: TierWeights): TierWeights {
-  return { S: w.D, A: w.C, B: w.B, C: w.A, D: w.S };
+  const movable = TIERS.filter((t) => w[t] > 0);
+  const result: TierWeights = { S: 0, A: 0, B: 0, C: 0, D: 0 };
+  movable.forEach((t, k) => {
+    // `movable` is non-empty inside this callback, so the mirrored index is in range.
+    result[t] = w[movable[movable.length - 1 - k] ?? t];
+  });
+  return result;
 }
 
 function weightOf(weights: TierWeights, item: SuggestItem): number {

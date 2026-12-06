@@ -35,6 +35,18 @@ describe('boostWeights', () => {
       D: 1,
     });
   });
+
+  it('keeps a zero weight on its own tier and mirrors only the positive weights', () => {
+    expect(boostWeights({ ...DEFAULT_WEIGHTS, S: 0 })).toEqual({ S: 0, A: 16, B: 8, C: 4, D: 2 });
+    expect(boostWeights({ ...DEFAULT_WEIGHTS, D: 0 })).toEqual({ S: 8, A: 4, B: 2, C: 1, D: 0 });
+    expect(boostWeights({ S: 0, A: 3, B: 0, C: 7, D: 0 })).toEqual({
+      S: 0,
+      A: 7,
+      B: 0,
+      C: 3,
+      D: 0,
+    });
+  });
 });
 
 describe('suggestForGroup: cut', () => {
@@ -153,6 +165,14 @@ describe('suggestForGroup: boost', () => {
     const items = [item('L', 'S', 400_000, { locked: true }), item('U', 'D', 400_000)];
     expect(suggestForGroup(items, 1_000_000, DEFAULT_WEIGHTS)).toEqual({
       amounts: { L: 400_000, U: 600_000 },
+      shortfall: 0,
+    });
+  });
+
+  it('never boosts a goal whose tier has weight 0, and still boosts the opposite tier', () => {
+    const weights: TierWeights = { ...DEFAULT_WEIGHTS, S: 0 };
+    expect(suggestForGroup(ABC, 1_500_000, weights)).toEqual({
+      amounts: { A: 400_000, B: 460_000, C: 640_000 },
       shortfall: 0,
     });
   });

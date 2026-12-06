@@ -18,7 +18,10 @@ has about 15 goals per group and sets this up once, on a phone.
 - **Spreading:** a cut is spread over every unlocked goal in proportion to its weight
   (water-filling). A goal whose share would take it below its minimum is held at its minimum,
   and what it could not give is spread again over the others, round by round. A boost uses
-  the mirrored weights (S=16 … D=1), so priority goals grow most, with no upper cap.
+  the mirrored weights (S=16 … D=1), so priority goals grow most, with no upper cap. Only
+  positive weights are mirrored: a tier weighted 0 stays 0 on a boost, and the other tiers
+  swap weights in reverse order among themselves (with S=0, a boost uses A=16, B=8, C=4,
+  D=2).
 - **Shortfall:** what locks, minimums or zero weights leave unmet is returned as a shortfall,
   never forced onto a locked goal or below a minimum. A group with no movable goal returns
   its whole gap as the shortfall; nothing divides by zero.

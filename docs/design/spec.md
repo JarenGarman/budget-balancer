@@ -182,7 +182,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   floor first, report the shortfall ("can't reach 50% without unlocking or lowering
   minimums").
 - **Under target (boost):** same, using inverted weights (S=16 … D=1), so priority goals
-  get the most. No upper cap.
+  get the most. No upper cap. Only positive weights are inverted: a tier weighted 0 is
+  never boosted, and the other tiers swap weights in reverse order among themselves.
 - Each group is solved independently against its own target. Excluded and Untagged
   categories are not changed.
 - **Only existing goals are changed.** A tagged category with no goal is never given
