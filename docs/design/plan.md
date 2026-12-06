@@ -351,6 +351,7 @@ export function computeSplit(
 ```
 
 Retirement monthly is added to `savings.monthly` as a locked row (the UI shows it as "Retirement (pre-paycheck)").
+_As built:_ `planningIncome` sums exact yearly milliunits and divides by 12 once, and throws `RangeError` on a negative or non-integer amount or paycheck count, or a source whose set-aside exceeds net pay plus retirement. `computeSplit` requires whole-number shares totalling 100 and splits targets with `distribute`, so they sum exactly to income; it throws `RangeError` on a negative or non-integer amount. `percent` is `null` only when income is 0.
 
 - [ ] **Step 1: Failing tests:** sources A $2,400 × 26 and B ($2,000 − $300 set-aside + $150 retirement) × 20 → `monthly 8_283_333`, `retirementMonthly 250_000`; empty sources → 0; split with income 0 → every `percent === null` (**Review Focus 2**), no `NaN`; a known split computes percents to one decimal and gaps; untagged rows counted in `untagged` and in `unplanned`; excluded not in percents.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
