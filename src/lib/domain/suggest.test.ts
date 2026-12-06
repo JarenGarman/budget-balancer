@@ -209,7 +209,7 @@ describe('suggestForGroup: general', () => {
     });
   });
 
-  it('makes the amounts sum to the target whenever the shortfall is 0', () => {
+  it('meets the target or reports exactly what it missed, moving goals only one way', () => {
     const items = [
       item('A', 'S', 123_457),
       item('B', 'A', 98_765, { minimumMonthly: 90_000 }),
@@ -217,16 +217,29 @@ describe('suggestForGroup: general', () => {
       item('D', 'D', 10_001, { minimumMonthly: 5_000 }),
       item('E', 'B', 250_000, { locked: true }),
     ];
-    for (const target of [0, 1, 600_000, 700_000, 815_556, 815_557, 999_999, 5_000_000]) {
-      const { amounts, shortfall } = suggestForGroup(items, target, DEFAULT_WEIGHTS);
-      if (shortfall === 0) expect(sum(amounts)).toBe(target);
-      else expect(sum(amounts) - shortfall).toBe(target);
-      for (const i of items) {
-        const amount = amounts[i.id];
-        if (i.locked) expect(amount).toBe(i.monthly);
-        else expect(amount).toBeGreaterThanOrEqual(i.minimumMonthly);
+    const current = sum(Object.fromEntries(items.map((i) => [i.id, i.monthly])));
+    // Only tier B (the locked goal) has weight, so every boost ends in a shortfall.
+    const lockedOnly: TierWeights = { S: 0, A: 0, B: 4, C: 0, D: 0 };
+    const targets = [0, 1, 600_000, 700_000, 815_556, 815_557, 999_999, 5_000_000];
+    let boostShortfalls = 0;
+    for (const weights of [DEFAULT_WEIGHTS, lockedOnly]) {
+      for (const target of targets) {
+        const { amounts, shortfall } = suggestForGroup(items, target, weights);
+        const isCut = target < current;
+        if (!isCut && shortfall > 0) boostShortfalls += 1;
+        // Cut: Σ amounts − shortfall = target. Boost: Σ amounts + shortfall = target.
+        expect(sum(amounts) + (isCut ? -shortfall : shortfall)).toBe(target);
+        for (const i of items) {
+          const amount = amounts[i.id] ?? Number.NaN;
+          if (i.locked) expect(amount).toBe(i.monthly);
+          else if (isCut) {
+            expect(amount).toBeLessThanOrEqual(i.monthly);
+            expect(amount).toBeGreaterThanOrEqual(Math.min(i.monthly, i.minimumMonthly));
+          } else expect(amount).toBeGreaterThanOrEqual(i.monthly);
+        }
       }
     }
+    expect(boostShortfalls).toBeGreaterThan(0);
   });
 
   it('keeps an item whose id is "__proto__"', () => {
