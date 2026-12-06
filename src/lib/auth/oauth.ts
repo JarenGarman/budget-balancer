@@ -113,8 +113,8 @@ export function saveToken(storage: Storage, t: StoredToken): void {
 }
 
 /**
- * The saved token, or `null` if none is saved or it has expired (`nowMs >= expiresAt`). A
- * saved entry that is not a valid token is removed and treated as none.
+ * The saved token, or `null` if none is saved or it has expired (`nowMs >= expiresAt`). An
+ * expired entry, or one that is not a valid token, is removed and treated as none.
  */
 export function loadToken(storage: Storage, nowMs: number): StoredToken | null {
   const raw = storage.getItem(TOKEN_KEY);
@@ -134,7 +134,12 @@ export function loadToken(storage: Storage, nowMs: number): StoredToken | null {
     clearToken(storage);
     return null;
   }
-  return nowMs >= result.output.expiresAt ? null : result.output;
+  if (nowMs >= result.output.expiresAt) {
+    // A dead bearer token has no use; do not leave it in storage until the tab closes.
+    clearToken(storage);
+    return null;
+  }
+  return result.output;
 }
 
 /** Removes the saved token. */

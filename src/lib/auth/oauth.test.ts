@@ -170,10 +170,11 @@ describe('token storage', () => {
     expect(loadToken(storage, 4999)).toEqual({ token: 'abc', expiresAt: 5000 });
   });
 
-  it('returns null once the token has expired', () => {
+  it('returns null and removes the token once it has expired', () => {
     const storage = new FakeStorage();
     saveToken(storage, { token: 'abc', expiresAt: 5000 });
     expect(loadToken(storage, 5000)).toBeNull();
+    expect(storage.length).toBe(0);
   });
 
   it('returns null when nothing is saved', () => {
