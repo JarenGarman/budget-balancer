@@ -10,6 +10,23 @@ commands and approved differences.
 - `docs/design/` is an approved difference from the default `docs/superpowers/` location.
   Read both before starting a task.
 
+### As-built notes
+
+When a task's PR builds something the plan did not spell out, or builds it differently,
+record it in the same PR:
+
+- **Plan:** in the task's section of `docs/design/plan.md`, after its interfaces and before
+  its steps, add one paragraph starting `_As built (PR #<n>):_`. Record only what a later
+  task or reviewer needs and cannot get from the plan: new or changed signatures and exports,
+  what throws and when, edge-case rules, and limits a later task must enforce (name that
+  task). Do not restate the plan or walk through the code.
+- **Spec:** if the change alters behaviour or a rule in `spec.md`, update that section too
+  and say so in the note ("spec §5.3 updated to match").
+- **ADR:** a choice between real alternatives goes in `docs/adr/`; link it from the note.
+- **Later decisions:** add `_Decided <YYYY-MM-DD>:_` sentences to the same paragraph.
+- Write or update the note after the review fixes, so it describes the code that merges.
+- Before starting a task, read the as-built notes of every task that blocks it.
+
 ## Task tracking: GitHub Projects
 
 All work is tracked on the **Budget Balancer** project board
