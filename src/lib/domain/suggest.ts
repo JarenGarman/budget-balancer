@@ -48,12 +48,21 @@ export function boostWeights(w: TierWeights): TierWeights {
 }
 
 function weightOf(weights: TierWeights, item: SuggestItem): number {
-  // The type rules out an unknown tier, but items come from stored setup data; an unknown
-  // tier would otherwise read as `undefined` and skew every share.
-  if (!Object.hasOwn(weights, item.tier)) {
+  // The type rules out an unknown tier, but items and weights come from stored setup data.
+  // Checked against TIERS, not the weights' keys, so a stray key in stored weights cannot
+  // admit a tier that the rest of the app does not know.
+  if (!TIERS.includes(item.tier)) {
     throw new RangeError(`item ${item.id} has unknown tier ${item.tier}`);
   }
   return weights[item.tier];
+}
+
+/** Throws unless the items' weights sum to a safe integer, as `distribute` requires. */
+function assertSafeWeightSum(items: readonly SuggestItem[], weights: TierWeights): void {
+  const total = items.reduce((sum, i) => sum + weightOf(weights, i), 0);
+  if (!Number.isSafeInteger(total)) {
+    throw new RangeError("the group's weights sum past the safe integer range");
+  }
 }
 
 function validate(items: readonly SuggestItem[], target: Milli, weights: TierWeights): void {
@@ -66,12 +75,15 @@ function validate(items: readonly SuggestItem[], target: Milli, weights: TierWei
     ids.add(i.id);
     assertNonNegativeInteger(`monthly of ${i.id}`, i.monthly);
     assertNonNegativeInteger(`minimumMonthly of ${i.id}`, i.minimumMonthly);
-    weightOf(weights, i);
     total += i.monthly;
     if (!Number.isSafeInteger(total)) {
       throw new RangeError('group total is past the safe integer range');
     }
   }
+  // Checked for both directions up front: a boost moves weights between tiers, so a sum that
+  // is safe for cuts can still overflow for boosts.
+  assertSafeWeightSum(items, weights);
+  assertSafeWeightSum(items, boostWeights(weights));
 }
 
 /** Spreads `amount` over `items` by weight with no cap; returns what could not be placed. */
@@ -142,7 +154,8 @@ function cut(
  * @param target - The group's target monthly total.
  * @param weights - Cut weights per tier, non-negative integers.
  * @throws RangeError if an amount, minimum, target or weight is not a non-negative safe
- * integer, an id repeats, a tier is unknown, or the group total leaves the safe integer range.
+ * integer, an id repeats, a tier is not one of S–D, or the group total or the items' cut or
+ * boost weights sum past the safe integer range.
  */
 export function suggestForGroup(
   items: readonly SuggestItem[],
@@ -150,7 +163,8 @@ export function suggestForGroup(
   weights: TierWeights,
 ): Suggestion {
   validate(items, target, weights);
-  const amounts: Record<string, Milli> = {};
+  // No prototype, so an id such as "__proto__" is stored as an ordinary key.
+  const amounts = Object.create(null) as Record<string, Milli>;
   for (const i of items) amounts[i.id] = i.monthly;
 
   const delta = target - items.reduce((sum, i) => sum + i.monthly, 0);

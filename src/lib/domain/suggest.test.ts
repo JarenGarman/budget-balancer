@@ -229,6 +229,15 @@ describe('suggestForGroup: general', () => {
     }
   });
 
+  it('keeps an item whose id is "__proto__"', () => {
+    const items = [item('__proto__', 'B', 100_000), item('x', 'B', 100_000)];
+    const { amounts, shortfall } = suggestForGroup(items, 100_000, DEFAULT_WEIGHTS);
+    expect(Object.hasOwn(amounts, '__proto__')).toBe(true);
+    // A computed key makes an own property, where a literal `__proto__:` would set the prototype.
+    expect(amounts).toEqual({ ['__proto__']: 50_000, x: 50_000 });
+    expect(shortfall).toBe(0);
+  });
+
   it('does not change the input items', () => {
     const items = ABC.map((i) => ({ ...i }));
     suggestForGroup(items, 1_000_000, DEFAULT_WEIGHTS);
@@ -236,21 +245,57 @@ describe('suggestForGroup: general', () => {
   });
 
   it.each([
-    ['a negative target', ABC, -1, DEFAULT_WEIGHTS],
-    ['a fractional target', ABC, 1.5, DEFAULT_WEIGHTS],
-    ['a negative monthly amount', [item('A', 'B', -1)], 0, DEFAULT_WEIGHTS],
-    ['a fractional minimum', [item('A', 'B', 10, { minimumMonthly: 0.5 })], 0, DEFAULT_WEIGHTS],
-    ['a negative weight', ABC, 0, { ...DEFAULT_WEIGHTS, B: -1 }],
-    ['a fractional weight', ABC, 0, { ...DEFAULT_WEIGHTS, B: 1.5 }],
-    ['a duplicate id', [item('A', 'B', 1), item('A', 'S', 2)], 0, DEFAULT_WEIGHTS],
-    ['an unknown tier', [item('A', 'X' as Tier, 1)], 0, DEFAULT_WEIGHTS],
+    ['a negative target', ABC, -1, DEFAULT_WEIGHTS, /^target/],
+    ['a fractional target', ABC, 1.5, DEFAULT_WEIGHTS, /^target/],
+    ['a negative monthly amount', [item('A', 'B', -1)], 0, DEFAULT_WEIGHTS, /^monthly of A/],
+    [
+      'a fractional minimum',
+      [item('A', 'B', 10, { minimumMonthly: 0.5 })],
+      0,
+      DEFAULT_WEIGHTS,
+      /^minimumMonthly of A/,
+    ],
+    // Tier A is unused by ABC, so only the weight check itself can catch these.
+    ['a negative weight', ABC, 0, { ...DEFAULT_WEIGHTS, A: -1 }, /^weights\.A/],
+    ['a fractional weight', ABC, 0, { ...DEFAULT_WEIGHTS, A: 1.5 }, /^weights\.A/],
+    [
+      'a duplicate id',
+      [item('A', 'B', 1), item('A', 'S', 2)],
+      0,
+      DEFAULT_WEIGHTS,
+      /^duplicate item id A/,
+    ],
+    ['an unknown tier', [item('A', 'X' as Tier, 1)], 0, DEFAULT_WEIGHTS, /unknown tier X/],
+    [
+      'a tier outside S to D, even when the weights carry it',
+      [item('A', 'E' as Tier, 1, { locked: true })],
+      0,
+      { ...DEFAULT_WEIGHTS, E: 4 } as TierWeights,
+      /unknown tier E/,
+    ],
     [
       'a group total past the safe integer range',
       [item('A', 'B', Number.MAX_SAFE_INTEGER), item('B', 'B', 1)],
       0,
       DEFAULT_WEIGHTS,
+      /^group total/,
     ],
-  ] as const)('throws RangeError on %s', (_label, items, target, weights) => {
+    [
+      'cut weights whose sum is past the safe integer range',
+      [item('A', 'B', 2), item('B', 'B', 2)],
+      0,
+      { ...DEFAULT_WEIGHTS, B: Number.MAX_SAFE_INTEGER },
+      /^the group's weights/,
+    ],
+    [
+      'boost weights whose sum is past the safe integer range',
+      [item('A', 'S', 1), item('B', 'S', 1)],
+      0,
+      { ...DEFAULT_WEIGHTS, D: Number.MAX_SAFE_INTEGER },
+      /^the group's weights/,
+    ],
+  ] as const)('throws RangeError on %s', (_label, items, target, weights, message) => {
     expect(() => suggestForGroup(items, target, weights)).toThrow(RangeError);
+    expect(() => suggestForGroup(items, target, weights)).toThrow(message);
   });
 });
