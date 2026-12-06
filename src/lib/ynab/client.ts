@@ -21,9 +21,16 @@ const BASE_URL = 'https://api.ynab.com/v1';
 const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
 
 /**
+ * An OAuth bearer token (RFC 6750 `b64token`). Anything else could not be sent in a header, or
+ * would make `fetch` reject before any request is made.
+ */
+const BEARER_TOKEN = /^[A-Za-z0-9\-._~+/]+=*$/;
+
+/**
  * Why a YNAB call failed.
  *
- * - `unauthorized`: 401; the token expired or was revoked, so the user must reconnect.
+ * - `unauthorized`: 401, or a token that is not a valid bearer token; either way the user must
+ *   reconnect.
  * - `rate_limited`: 429; YNAB allows 200 requests per hour per token.
  * - `network`: the request did not complete (offline, DNS, CORS, aborted).
  * - `invalid_response`: the body was not JSON or did not match the schema. `detail` says where,
@@ -60,6 +67,8 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     path: string,
     schema: TSchema,
   ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
+    if (!BEARER_TOKEN.test(token)) return { ok: false, error: { kind: 'unauthorized' } };
+
     let response: Response;
     try {
       response = await fetchFn(`${BASE_URL}${path}`, {
@@ -67,7 +76,8 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       });
     } catch {
-      // fetch rejects only when the request did not complete; the reason has nothing to add.
+      // The token was checked above, so the request is well formed and a rejection means it did
+      // not complete. The error is dropped, not logged: its message could echo the request.
       return { ok: false, error: { kind: 'network' } };
     }
 

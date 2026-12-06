@@ -136,6 +136,18 @@ describe('createYnabClient', () => {
       expect(result).toEqual({ ok: false, error: { kind: 'http', status: 500 } });
     });
 
+    it.each([
+      ['a line break', 'abc\ndef'],
+      ['a character outside Latin-1', 'abc€'],
+      ['a space', 'abc def'],
+      ['nothing', ''],
+    ])('maps a token holding %s to unauthorized without sending it', async (_, token) => {
+      const fetchFn = fakeFetch(200, plansBody);
+      const result = await createYnabClient(token, fetchFn).listPlans();
+      expect(result).toEqual({ ok: false, error: { kind: 'unauthorized' } });
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
     it('maps a thrown fetch to network', async () => {
       const fetchFn = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
       const result = await createYnabClient('t', fetchFn).listPlans();
