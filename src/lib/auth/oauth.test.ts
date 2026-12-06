@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   beginLogin,
   buildAuthorizeUrl,
@@ -88,13 +88,22 @@ describe('parseAuthCallback', () => {
     ['a different state', '#access_token=abc&state=evil', 'xyz'],
     ['no state in the fragment', '#access_token=abc', 'xyz'],
     ['no saved state', '#access_token=abc&state=xyz', null],
+    ['no state anywhere', '#access_token=abc', null],
     ['an empty saved state', '#access_token=abc&state=', ''],
+    ['an empty fragment', '', 'xyz'],
   ])('rejects %s as state_mismatch', (_label, hash, expected) => {
     expect(parseAuthCallback(hash, expected, 0)).toEqual({ ok: false, error: 'state_mismatch' });
   });
 
   it('reports a denied request as access_denied', () => {
     expect(parseAuthCallback('#error=access_denied&state=xyz', 'xyz', 0)).toEqual({
+      ok: false,
+      error: 'access_denied',
+    });
+  });
+
+  it('reports an error even when a token is also present', () => {
+    expect(parseAuthCallback('#access_token=abc&error=access_denied&state=xyz', 'xyz', 0)).toEqual({
       ok: false,
       error: 'access_denied',
     });
@@ -148,9 +157,12 @@ describe('beginLogin', () => {
   it('uses crypto.randomUUID for state by default', () => {
     const storage = new FakeStorage();
     const spy = vi.spyOn(crypto, 'randomUUID').mockReturnValue('1-2-3-4-5');
+    // Restores even if an assertion fails, so the mock cannot leak into later tests.
+    onTestFinished(() => {
+      spy.mockRestore();
+    });
     beginLogin(storage, { assign: vi.fn(), origin: 'https://bb.example', pathname: '/' }, 'cid');
     expect(consumeLoginState(storage)).toBe('1-2-3-4-5');
-    spy.mockRestore();
   });
 });
 
@@ -183,8 +195,12 @@ describe('token storage', () => {
 
   it.each([
     ['not JSON', '{'],
-    ['the wrong shape', JSON.stringify({ token: 1, expiresAt: 'x' })],
+    ['a non-object', JSON.stringify('abc')],
+    ['a non-string token', JSON.stringify({ token: 1, expiresAt: 5000 })],
     ['an empty token', JSON.stringify({ token: '', expiresAt: 5000 })],
+    ['missing expiresAt', JSON.stringify({ token: 'abc' })],
+    ['a null expiresAt', JSON.stringify({ token: 'abc', expiresAt: null })],
+    ['a string expiresAt', JSON.stringify({ token: 'abc', expiresAt: '5000' })],
   ])('returns null and clears an entry that is %s', (_label, raw) => {
     const storage = new FakeStorage();
     saveToken(storage, { token: 'abc', expiresAt: 5000 });
@@ -199,5 +215,43 @@ describe('token storage', () => {
     saveToken(storage, { token: 'abc', expiresAt: 5000 });
     clearToken(storage);
     expect(loadToken(storage, 0)).toBeNull();
+  });
+
+  describe('keeps the login state and the token apart', () => {
+    /** Storage holding a login state `s` and the token `abc`, plus the token's key. */
+    function stateAndToken() {
+      const storage = new FakeStorage();
+      beginLogin(storage, { assign: vi.fn(), origin: 'https://a', pathname: '/' }, 'c', () => 's');
+      saveToken(storage, { token: 'abc', expiresAt: 5000 });
+      const tokenKey = [0, 1]
+        .map((i) => storage.key(i))
+        .find((k) => storage.getItem(k ?? '') !== 's');
+      return { storage, tokenKey: tokenKey ?? '' };
+    }
+
+    it('clearToken leaves the login state', () => {
+      const { storage } = stateAndToken();
+      clearToken(storage);
+      expect(consumeLoginState(storage)).toBe('s');
+    });
+
+    it('clearing an expired token leaves the login state', () => {
+      const { storage } = stateAndToken();
+      expect(loadToken(storage, 5000)).toBeNull();
+      expect(consumeLoginState(storage)).toBe('s');
+    });
+
+    it('clearing a corrupt token leaves the login state', () => {
+      const { storage, tokenKey } = stateAndToken();
+      storage.setItem(tokenKey, '{');
+      expect(loadToken(storage, 0)).toBeNull();
+      expect(consumeLoginState(storage)).toBe('s');
+    });
+
+    it('consumeLoginState leaves the token', () => {
+      const { storage } = stateAndToken();
+      consumeLoginState(storage);
+      expect(loadToken(storage, 0)).toEqual({ token: 'abc', expiresAt: 5000 });
+    });
   });
 });
