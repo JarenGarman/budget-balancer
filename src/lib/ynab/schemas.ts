@@ -1,0 +1,97 @@
+/**
+ * Valibot schemas for the YNAB API responses the app reads.
+ *
+ * Checked against the YNAB API OpenAPI spec v1.95.0 (https://api.ynab.com/papi/open_api_spec.yaml,
+ * 2026-12-05): `GET /plans` and `GET /plans/{plan_id}/categories`.
+ *
+ * Objects use `v.object`, so fields YNAB adds or the app does not use are dropped rather than
+ * rejected. Optional plan and goal fields accept a value, `null` or no key, and parse to `null`
+ * when there is no value, so callers deal with one "no value" case. `category_group_name` is the
+ * exception: it stays `undefined` when absent (filter on `internal` and the group, not on it).
+ *
+ * Bounds are only those the spec states, plus `goal_months_to_budget >= 0`, which a count of
+ * months left cannot break. Code that divides by a goal field checks it there.
+ */
+import * as v from 'valibot';
+
+/** An amount in milliunits. Must be a safe integer so integer arithmetic stays exact. */
+const MilliSchema = v.pipe(v.number(), v.safeInteger());
+
+/** A date such as `2027-06-30` (OpenAPI `format: date`). */
+const DateSchema = v.pipe(v.string(), v.isoDate());
+
+/** A date and time such as `2026-11-28T17:04:12.000Z` (OpenAPI `format: date-time`). */
+const DateTimeSchema = v.pipe(v.string(), v.isoTimestamp());
+
+/** One plan (formerly "budget") in the plans list. */
+export const PlanSummarySchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  last_modified_on: v.nullish(DateTimeSchema, null),
+});
+export type PlanSummary = v.InferOutput<typeof PlanSummarySchema>;
+
+/** Response of `GET /plans`. */
+export const PlansResponseSchema = v.object({
+  data: v.object({
+    plans: v.array(PlanSummarySchema),
+  }),
+});
+export type PlansResponse = v.InferOutput<typeof PlansResponseSchema>;
+
+/**
+ * YNAB goal types. The spec describes TB (target category balance), TBD (target balance by date),
+ * MF (monthly funding) and NEED (plan your spending). DEBT is in its enum without a description.
+ */
+export const GoalTypeSchema = v.picklist(['TB', 'TBD', 'MF', 'NEED', 'DEBT']);
+export type GoalType = v.InferOutput<typeof GoalTypeSchema>;
+
+/** One category. Amounts are for the current plan month (UTC). */
+export const YnabCategorySchema = v.object({
+  id: v.string(),
+  category_group_id: v.string(),
+  /** Optional in the spec; the group's own `name` is always present. */
+  category_group_name: v.optional(v.string()),
+  name: v.string(),
+  hidden: v.boolean(),
+  /** Whether YNAB treats the category as internal ("Inflow: Ready to Assign" is, in practice). */
+  internal: v.boolean(),
+  deleted: v.boolean(),
+  /** Assigned this month, in milliunits. */
+  budgeted: MilliSchema,
+  goal_type: v.nullish(GoalTypeSchema, null),
+  goal_target: v.nullish(MilliSchema, null),
+  goal_target_date: v.nullish(DateSchema, null),
+  /**
+   * 0 = none, 1 = monthly, 2 = weekly, 13 = yearly (each repeats every `goal_cadence_frequency`
+   * periods); 3–12 = every 2–11 months, 14 = every 2 years (frequency ignored).
+   */
+  goal_cadence: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(14)), null),
+  /** Ignored by YNAB for cadences 3–12 and 14, where it may hold any value. */
+  goal_cadence_frequency: v.nullish(v.pipe(v.number(), v.integer()), null),
+  /** Months left in the current goal period, including this month. */
+  goal_months_to_budget: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(0)), null),
+  goal_overall_funded: v.nullish(MilliSchema, null),
+  goal_overall_left: v.nullish(MilliSchema, null),
+  goal_snoozed_at: v.nullish(DateTimeSchema, null),
+});
+export type YnabCategory = v.InferOutput<typeof YnabCategorySchema>;
+
+/** One category group with its categories. */
+export const YnabCategoryGroupSchema = v.object({
+  id: v.string(),
+  name: v.string(),
+  hidden: v.boolean(),
+  internal: v.boolean(),
+  deleted: v.boolean(),
+  categories: v.array(YnabCategorySchema),
+});
+export type YnabCategoryGroup = v.InferOutput<typeof YnabCategoryGroupSchema>;
+
+/** Response of `GET /plans/{plan_id}/categories`. */
+export const CategoriesResponseSchema = v.object({
+  data: v.object({
+    category_groups: v.array(YnabCategoryGroupSchema),
+  }),
+});
+export type CategoriesResponse = v.InferOutput<typeof CategoriesResponseSchema>;
