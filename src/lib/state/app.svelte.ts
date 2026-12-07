@@ -19,6 +19,13 @@ import type { Setup } from '../domain/types';
 import type { Result } from '../result';
 import { SetupSchema, validOrThrow } from '../setup/setup-schema';
 import {
+  decodeShareFragment,
+  isShareLink,
+  reconcile,
+  setupFromFileText,
+  type ShareError,
+} from '../setup/share';
+import {
   emptyPreview,
   PreviewSchema,
   loadPreview,
@@ -33,6 +40,23 @@ import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 
 /** `localStorage` key of the last plan the user opened (spec §5.1, §5.11). */
 export const LAST_PLAN_KEY = 'bb:last-plan';
+
+/**
+ * `sessionStorage` key of a share link waiting for a plan to open (spec §5.9, §5.11). Signing in
+ * leaves the page, so the link is kept here rather than in memory until the user decides.
+ */
+export const PENDING_SHARE_KEY = 'bb:pending-share';
+
+/**
+ * A setup waiting for the user to replace this device's setup with it, or to cancel (spec §5.9).
+ *
+ * When readable, `setup` is already prepared for the open plan (`reconcile`): its plan ID is the
+ * open plan's and settings of categories the plan does not have are dropped and counted in
+ * `dropped`. `otherPlan` says the setup was made on a different plan.
+ */
+export type PendingImport =
+  | { source: 'link' | 'file'; ok: true; setup: Setup; dropped: number; otherPlan: boolean }
+  | { source: 'link' | 'file'; ok: false; error: ShareError };
 
 /**
  * Where the app is.
@@ -124,6 +148,10 @@ export class AppStore {
    * each flag clears when its own entry is next saved.
    */
   unsaved = $state.raw<Unsaved>(ALL_SAVED);
+  /** A setup from a link or file, waiting for {@link confirmImport} or {@link dismissImport}. */
+  pendingImport = $state.raw<PendingImport | null>(null);
+  /** Whether the open plan's categories have loaded, so an import can be checked against them. */
+  categoriesLoaded = $state(false);
 
   /** The open plan's summary, if it is in the plan list. */
   plan = $derived(this.plans.find((p) => p.id === this.planId));
@@ -133,6 +161,11 @@ export class AppStore {
 
   constructor(deps: AppDeps) {
     this.#deps = deps;
+  }
+
+  /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
+  get canImport(): boolean {
+    return this.planId !== null && this.categoriesLoaded;
   }
 
   /** Whether this build can start a YNAB login (it has a client ID). */
@@ -164,6 +197,7 @@ export class AppStore {
    */
   async start(hash: string): Promise<void> {
     await this.#guard(async () => {
+      if (isShareLink(hash)) this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
       if (isOAuthResponse(hash)) {
         await this.#handleCallback(hash);
         return;
@@ -174,6 +208,49 @@ export class AppStore {
       }
       await this.#loadPlans();
     });
+  }
+
+  /**
+   * Takes a share link that arrives after the page has loaded (the fragment changed). It is held
+   * like one opened at load, and offered at once if the open plan's categories have loaded.
+   */
+  async openShareLink(hash: string): Promise<void> {
+    await this.#guard(async () => {
+      if (!isShareLink(hash)) return;
+      this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+      if (this.categoriesLoaded) await this.#offerHeldLink();
+    });
+  }
+
+  /**
+   * Reads a setup file's text and offers it for import. Does nothing unless {@link canImport}.
+   */
+  importFileText(text: string): void {
+    if (!this.canImport) return;
+    this.pendingImport = this.#prepareImport('file', setupFromFileText(text));
+  }
+
+  /**
+   * Replaces the open plan's setup with the pending import and saves it, over a saved setup that
+   * could not be loaded too: the user has chosen to replace it. The preview is left as it is.
+   * Does nothing unless a readable import is pending. Either way the import is then forgotten.
+   */
+  confirmImport(): void {
+    const pending = this.pendingImport;
+    if (pending?.ok !== true || this.planId === null) return;
+    this.dismissImport();
+    const { storage } = this.#deps;
+    const saved = this.#saveEntry('setup', () => {
+      saveSetup(storage, pending.setup);
+    });
+    if (saved) this.loadProblems = { ...this.loadProblems, setup: null };
+    this.setup = pending.setup;
+  }
+
+  /** Forgets the pending import, and the held share link, without changing the setup. */
+  dismissImport(): void {
+    this.pendingImport = null;
+    this.#deps.session.removeItem(PENDING_SHARE_KEY);
   }
 
   /** Reads YNAB's OAuth redirect fragment, saves the token and lists the plans. */
@@ -307,9 +384,11 @@ export class AppStore {
     if (planId === null) return;
     await this.#request(
       (client, signal) => client.listCategories(planId, { signal }),
-      (categories) => {
+      async (categories) => {
         this.categories = categories;
+        this.categoriesLoaded = true;
         this.phase = 'ready';
+        await this.#offerHeldLink();
       },
     );
   }
@@ -332,12 +411,37 @@ export class AppStore {
     );
   }
 
+  /** Decodes a held share link, if there is one, and offers it for import. */
+  async #offerHeldLink(): Promise<void> {
+    const hash = this.#deps.session.getItem(PENDING_SHARE_KEY);
+    if (hash === null) return;
+    const planId = this.planId;
+    const read = await decodeShareFragment(hash);
+    // Another plan opened while the link was read: it is offered again once that plan loads.
+    if (this.planId !== planId || !this.categoriesLoaded) return;
+    this.pendingImport = this.#prepareImport('link', read);
+  }
+
+  /** Prepares a read setup for the open plan; see {@link PendingImport}. */
+  #prepareImport(source: PendingImport['source'], read: Result<Setup, ShareError>): PendingImport {
+    if (!read.ok) return { source, ok: false, error: read.error };
+    const planId = this.planId ?? read.value.planId;
+    const { setup, dropped } = reconcile(
+      read.value,
+      planId,
+      this.categories.map((c) => c.id),
+    );
+    return { source, ok: true, setup, dropped, otherPlan: read.value.planId !== planId };
+  }
+
   /** Forgets the open plan and everything loaded for it. */
   #closePlan(): void {
     this.planId = null;
     this.setup = null;
     this.preview = emptyPreview();
     this.categories = [];
+    this.categoriesLoaded = false;
+    this.pendingImport = null;
     this.loadProblems = NO_PROBLEMS;
     this.unsaved = ALL_SAVED;
   }

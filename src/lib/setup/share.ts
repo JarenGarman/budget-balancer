@@ -10,8 +10,8 @@
  * setup made on another plan, and whether to replace this device's setup, is the caller's
  * question to ask the user.
  *
- * Callers should check that `location.hash` starts with `#setup=` before calling
- * {@link decodeShareFragment}, so an ordinary anchor is not reported as a corrupt link.
+ * Callers should check {@link isShareLink} before calling {@link decodeShareFragment}, so an
+ * ordinary anchor is not reported as a corrupt link.
  */
 import type { Setup } from '../domain/types';
 import type { Result } from '../result';
@@ -100,6 +100,11 @@ function parseSetupText(text: string): Result<Setup, ShareError> {
     return { ok: false, error: 'corrupt' };
   }
   return parseSetup(json);
+}
+
+/** Whether a URL fragment (with or without its `#`) is a share link. */
+export function isShareLink(hash: string): boolean {
+  return (hash.startsWith('#') ? hash.slice(1) : hash).startsWith(PREFIX);
 }
 
 /**

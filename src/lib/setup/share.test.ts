@@ -10,6 +10,7 @@ import {
   reconcile,
   setupFromFileText,
   setupToFile,
+  isShareLink,
 } from './share';
 import { fullIncomeSource, fullSetup } from './test-fixtures';
 
@@ -184,5 +185,15 @@ describe('reconcile', () => {
       setup: defaultSetup('p'),
       dropped: 0,
     });
+  });
+});
+
+describe('isShareLink', () => {
+  it.each(['#setup=abc', 'setup=abc', '#setup='])('is true for %j', (hash) => {
+    expect(isShareLink(hash)).toBe(true);
+  });
+
+  it.each(['', '#', '#access_token=t', '#notes', '#xsetup=abc'])('is false for %j', (hash) => {
+    expect(isShareLink(hash)).toBe(false);
   });
 });

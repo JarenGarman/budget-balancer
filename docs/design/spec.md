@@ -231,9 +231,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - **Setup** = tags, tiers, locks, minimums, weights, target shares, rounding unit, income
   sources (not the token, not the preview).
 - **Share link:** setup JSON, compressed (`CompressionStream`), base64url-encoded, in
-  the URL **fragment** (never sent to the server). Opening it shows a summary and asks
-  "Replace this device's setup?" before importing, then strips the fragment from the
-  URL.
+  the URL **fragment** (never sent to the server). Opening it strips the fragment from the
+  URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
+  (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
+  "Replace this device's setup?"; either answer forgets the link.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup.
 - The setup JSON carries a schema version and is validated on import; invalid input is
@@ -253,7 +254,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 ### 5.11 Storage and privacy
 
 - `localStorage`: setup and preview per plan, and the ID of the last used plan.
-  `sessionStorage`: token and OAuth login state. Nothing else.
+  `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
+  Nothing else.
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.

@@ -5,7 +5,7 @@ import { beginLogin } from './lib/auth/oauth';
 import { readClientId } from './lib/config/config';
 import { createAppStore } from './lib/state/app.svelte';
 import { openStorage } from './lib/state/browser';
-import { boot } from './lib/state/boot';
+import { boot, shareLinkArrived } from './lib/state/boot';
 import { createYnabClient } from './lib/ynab/client';
 
 const target = document.getElementById('app');
@@ -37,6 +37,9 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
   // The store turns every expected failure into state the user sees; a rejection here is a bug,
   // already shown as "Something went wrong", and left for the browser to report in the console.
   void boot(store, window.location, window.history);
+  window.addEventListener('hashchange', () => {
+    void shareLinkArrived(store, window.location, window.history);
+  });
   return mount(App, { target: app, props: { store } });
 }
 

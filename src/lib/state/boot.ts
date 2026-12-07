@@ -1,10 +1,11 @@
 /** What runs once when the page loads. */
 import { isOAuthResponse } from '../auth/oauth';
+import { isShareLink } from '../setup/share';
 
 /**
- * Starts the store with the URL fragment. An OAuth fragment holds the token, so it is removed
- * from the URL (and so from history and bookmarks) before anything else runs (spec §5.1). Any
- * other fragment, such as a share link, is left for its own handler.
+ * Starts the store with the URL fragment. An OAuth fragment holds the token and a share link
+ * holds the household's setup, so either is removed from the URL (and so from history and
+ * bookmarks) before anything else runs (spec §5.1, §5.9). Any other fragment is left alone.
  */
 export async function boot(
   store: { start(hash: string): Promise<void> },
@@ -12,8 +13,24 @@ export async function boot(
   history: Pick<History, 'replaceState'>,
 ): Promise<void> {
   const hash = location.hash;
-  if (isOAuthResponse(hash)) {
+  if (isOAuthResponse(hash) || isShareLink(hash)) {
     history.replaceState(null, '', `${location.pathname}${location.search}`);
   }
   await store.start(hash);
+}
+
+/**
+ * Runs when the URL fragment changes after load, as when a share link is opened in a tab that
+ * already has the app. A share link is removed from the URL and handed to the store; anything
+ * else is ignored.
+ */
+export async function shareLinkArrived(
+  store: { openShareLink(hash: string): Promise<void> },
+  location: Pick<Location, 'hash' | 'pathname' | 'search'>,
+  history: Pick<History, 'replaceState'>,
+): Promise<void> {
+  const hash = location.hash;
+  if (!isShareLink(hash)) return;
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  await store.openShareLink(hash);
 }
