@@ -162,7 +162,7 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 
 ### 5.5 Split and targets
 
-- Target shares default to 50/30/20 and are editable (must total 100%).
+- Target shares default to 50/30/20 and are editable: whole percentages that must total 100%.
 - For each group: current monthly total, % of planning income, target amount, and the
   gap.
 
@@ -234,9 +234,11 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   the URL **fragment** (never sent to the server). Opening it strips the fragment from the
   URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
   (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
-  "Replace this device's setup?"; either answer forgets the link.
+  "Replace this device's setup?"; either answer, or dismissing a link that cannot be read,
+  forgets the link.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
-  AirDrop, iCloud Drive). Also serves as the backup.
+  AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
+  and question as a link.
 - The setup JSON carries a schema version and is validated on import; invalid input is
   rejected with a clear message.
 

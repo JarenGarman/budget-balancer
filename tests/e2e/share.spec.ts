@@ -179,3 +179,21 @@ test('shares that do not total 100 are not saved', async ({ page }) => {
   await openSetup(page);
   await expect(share(page, 'Needs')).toHaveValue('50');
 });
+
+test('a share link opened in a tab that already has the app is offered and stripped', async ({
+  page,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 5_000_000);
+  await connect(page);
+  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+  const fragment = await encodeShareFragment(sharedSetup());
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragment);
+  await expect(page.getByRole('region', { name: 'Setup from a link' })).toContainText(
+    'Target shares: 60/20/20',
+  );
+  expect(page.url()).not.toContain('#');
+});
