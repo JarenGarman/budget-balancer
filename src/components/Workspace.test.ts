@@ -395,4 +395,53 @@ describe('Workspace', () => {
     expect(text).toContain('saved setup for this plan could not be read');
     expect(text).toContain('saved preview for this plan could not be read');
   });
+
+  describe('income', () => {
+    async function type(name: RegExp, text: string): Promise<void> {
+      const input = screen.getByRole('textbox', { name });
+      await fireEvent.input(input, { target: { value: text } });
+      await fireEvent.change(input);
+    }
+
+    it('opens the Income section while there is no income, and saves what is entered', async () => {
+      stubViewport(false);
+      const { store, storage } = await ready();
+      render(Workspace, { store });
+      const income = panel('Income');
+      expect(income.querySelector('details')?.open).toBe(true);
+
+      await fireEvent.click(within(income).getByRole('button', { name: 'Add income source' }));
+      await type(/^Net pay for income source 1/, '10,000');
+      await type(/^Paychecks per year for income source 1/, '12');
+
+      expect(panel('Summary').textContent).not.toContain('Enter your income');
+      expect(income.querySelector('summary')?.textContent).toContain('$10,000.00 a month');
+      const saved = JSON.parse(storage.getItem('bb:setup:p1') ?? '{}') as {
+        incomeSources?: unknown[];
+      };
+      expect(saved.incomeSources).toHaveLength(1);
+    });
+
+    it('starts the Income section closed once there is income', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      store.updateSetup((s) => ({
+        ...s,
+        incomeSources: [
+          {
+            id: 's1',
+            name: 'Pay',
+            netPerPaycheck: 3_000_000,
+            paychecksPerYear: 12,
+            smoothingSetAsidePerPaycheck: 0,
+            retirementPerPaycheck: 0,
+          },
+        ],
+      }));
+      render(Workspace, { store });
+      const income = panel('Income');
+      expect(income.querySelector('details')?.open).toBe(false);
+      expect(income.querySelector('summary')?.textContent).toContain('$3,000.00 a month');
+    });
+  });
 });

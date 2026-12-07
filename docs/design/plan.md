@@ -487,6 +487,8 @@ Priority P2 · Depends on: 7, 10 · Branch: `feat/income-ui`
 
 - Rows per source: name, net per paycheck, paychecks/year (default 26), smoothing set-aside, retirement. Add/remove source. Shows monthly planning income and retirement monthly live.
 
+_As built (PR #33):_ `IncomeCalculator` takes `sources` and `onchange(sources)` and reports the whole list after each committed edit, add or remove; `Workspace` passes it to `store.updateSetup`. It reports only lists the setup schema accepts: a set-aside above net pay (flagged on whichever field was changed) or a total past the safe integer range is shown as an inline error and not reported. New sources get the first unused `s<n>` id, 26 paychecks and $0 amounts; their name may stay empty, and fields are then labelled "income source <n>". `MoneyField` gains an optional `validate(value) → message | null` prop, and the new `WholeNumberField` (0 to `max`, same commit and live-region behaviour) has one too. In `Workspace` the calculator sits in an "Income" region (a `<details>` showing the monthly total in its summary) between the summary and the Untagged list on every width, rather than a tab; it starts open when a plan opens with no income sources.
+
 - [ ] **Step 1: Failing tests:** entering the Task 7 example values shows `$8,283.33`; non-numeric or negative input shows an inline error and is not saved; removing a source updates the total.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: add income calculator`.

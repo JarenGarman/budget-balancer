@@ -4,7 +4,7 @@ import { connect, HOUSEHOLD_ID, mockYnab } from './fixtures';
 
 /**
  * Saves a setup with $10,000 a month of income for the Household plan, and opens that plan on
- * connect. The income calculator UI comes in Task 12; until then the setup is seeded here.
+ * connect. Seeded rather than typed: `income.spec.ts` covers the income calculator.
  */
 async function seedIncome(page: Page): Promise<void> {
   await page.goto('/');

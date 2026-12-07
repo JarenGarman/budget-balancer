@@ -8,10 +8,13 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
+  import { planningIncome } from '../lib/domain/income';
   import type { Split } from '../lib/domain/split';
-  import type { Group } from '../lib/domain/types';
+  import type { Group, IncomeSource } from '../lib/domain/types';
+  import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
   import GroupPanel from './GroupPanel.svelte';
+  import IncomeCalculator from './IncomeCalculator.svelte';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
   import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
@@ -76,6 +79,27 @@
   );
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  let monthlyIncome = $derived(
+    store.setup === null ? null : planningIncome(store.setup.incomeSources).monthly,
+  );
+
+  /**
+   * The Income section starts open when a plan opens with no income yet, so the "Enter your
+   * income" notice has somewhere to point; after that it stays as the user leaves it. Set once
+   * per plan here, not derived, so adding the first source does not close it mid-edit.
+   */
+  let incomeOpen = $state(false);
+  let incomeOpenFor: string | null = null;
+  $effect(() => {
+    if (store.setup === null || incomeOpenFor === store.setup.planId) return;
+    incomeOpenFor = store.setup.planId;
+    incomeOpen = store.setup.incomeSources.length === 0;
+  });
+
+  function updateIncome(incomeSources: IncomeSource[]): void {
+    store.updateSetup((s) => ({ ...s, incomeSources }));
+  }
 
   let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
   /**
@@ -238,6 +262,18 @@
 
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
+  {#if store.setup !== null}
+    <section class="income" aria-labelledby="income-heading">
+      <details bind:open={incomeOpen}>
+        <summary>
+          <h3 id="income-heading">Income</h3>
+          <span class="income-total">{formatMoney(monthlyIncome ?? 0)} a month</span>
+        </summary>
+        <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+      </details>
+    </section>
+  {/if}
+
   {#if store.categories.length > 0}
     <div class="untagged">
       <UntaggedList rows={inPlace('untagged')} onupdate={update} />
@@ -305,7 +341,7 @@
 </div>
 
 <style>
-  /* Phone order: plan, banners, pinned summary, tabs, group, changes. */
+  /* Phone order: plan, banners, pinned summary, income, untagged, tabs, group, changes. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -356,6 +392,7 @@
 
   .group,
   .excluded,
+  .income,
   .changes {
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -366,6 +403,24 @@
   .excluded h3,
   .changes h3 {
     margin-block-start: 0;
+  }
+
+  .income summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2);
+    cursor: pointer;
+    min-block-size: 24px;
+  }
+
+  .income h3 {
+    display: inline;
+    margin: 0;
+  }
+
+  .income details[open] > summary {
+    margin-block-end: var(--space-3);
   }
 
   .empty,
@@ -393,7 +448,7 @@
   @media (min-width: 1024px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) 20rem;
-      grid-template-rows: auto auto auto auto 1fr;
+      grid-template-rows: auto auto auto auto auto 1fr;
       align-content: start;
       align-items: start;
     }
@@ -406,28 +461,32 @@
       grid-area: 2 / 1;
     }
 
-    .untagged {
+    .income {
       grid-area: 3 / 1;
     }
 
-    .groups {
+    .untagged {
       grid-area: 4 / 1;
     }
 
-    .excluded {
+    .groups {
       grid-area: 5 / 1;
     }
 
-    /* Spanning the Untagged row too, so a tall summary never stretches the plan bar. */
+    .excluded {
+      grid-area: 6 / 1;
+    }
+
+    /* Spanning the Income and Untagged rows too, so a tall summary never stretches the plan bar. */
     .summary {
-      grid-area: 1 / 2 / 4 / 3;
+      grid-area: 1 / 2 / 5 / 3;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: var(--space-3);
     }
 
     .changes {
-      grid-area: 4 / 2 / 6 / 3;
+      grid-area: 5 / 2 / 7 / 3;
     }
   }
 </style>
