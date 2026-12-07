@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Share links are decoded with CompressionStream fed from Blob.stream(), which jsdom's Blob lacks;
 // browsers and Node have it.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveToken } from '../auth/oauth';
 import type { Setup } from '../domain/types';
 import { defaultSetup } from '../setup/setup-schema';
@@ -255,5 +255,71 @@ describe('deciding on an import', () => {
     store.importFileText('nope');
     store.confirmImport();
     expect(store.setup).toBe(before);
+  });
+});
+
+describe('review fixes', () => {
+  it('keeps the link in memory when sessionStorage refuses it, without failing the app', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.phase).toBe('ready');
+    expect(store.error).toBeNull();
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+  });
+
+  it('starts normally when sessionStorage refuses a link opened at load', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.phase).toBe('ready');
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+  });
+
+  it('does not let a file import replace a link the user has not answered', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    store.importFileText(JSON.stringify(shared()));
+    expect(store.pendingImport?.source).toBe('link');
+  });
+
+  it('does not let a reload replace a pending file import with a held link', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    await store.reload();
+    expect(store.pendingImport?.source).toBe('file');
+    // The link is still held, and is offered once the file is answered.
+    store.dismissImport();
+    expect(session.getItem(PENDING_SHARE_KEY)).not.toBeNull();
+    await store.reload();
+    expect(store.pendingImport?.source).toBe('link');
+  });
+
+  it('forgets a held link whose decoding throws, so later loads are not stuck', async () => {
+    const store = await openStore();
+    vi.stubGlobal('DecompressionStream', undefined);
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    await expect(store.reload()).rejects.toThrow();
+    vi.unstubAllGlobals();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    await store.retry();
+    expect(store.phase).toBe('ready');
+  });
+
+  it('refuses to confirm an import prepared for another plan', async () => {
+    const store = await openStore();
+    const before = store.setup;
+    store.pendingImport = {
+      source: 'file',
+      ok: true,
+      setup: shared('p2'),
+      dropped: 0,
+      otherPlan: true,
+    };
+    store.confirmImport();
+    expect(store.setup).toBe(before);
+    expect(storage.getItem('bb:setup:p2')).toBeNull();
   });
 });

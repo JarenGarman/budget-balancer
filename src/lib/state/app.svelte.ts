@@ -55,8 +55,11 @@ export const PENDING_SHARE_KEY = 'bb:pending-share';
  * `dropped`. `otherPlan` says the setup was made on a different plan.
  */
 export type PendingImport =
-  | { source: 'link' | 'file'; ok: true; setup: Setup; dropped: number; otherPlan: boolean }
-  | { source: 'link' | 'file'; ok: false; error: ShareError };
+  | { source: ImportSource; ok: true; setup: Setup; dropped: number; otherPlan: boolean }
+  | { source: ImportSource; ok: false; error: ShareError };
+
+/** Where an import came from. */
+export type ImportSource = 'link' | 'file';
 
 /**
  * Where the app is.
@@ -158,6 +161,8 @@ export class AppStore {
 
   readonly #deps: AppDeps;
   #inFlight: AbortController | null = null;
+  /** A held share link that `sessionStorage` refused; kept for this page only. */
+  #heldInMemory: string | null = null;
 
   constructor(deps: AppDeps) {
     this.#deps = deps;
@@ -165,7 +170,7 @@ export class AppStore {
 
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
   get canImport(): boolean {
-    return this.planId !== null && this.categoriesLoaded;
+    return this.planId !== null && this.categoriesLoaded && this.pendingImport === null;
   }
 
   /** Whether this build can start a YNAB login (it has a client ID). */
@@ -188,16 +193,17 @@ export class AppStore {
   }
 
   /**
-   * Runs once on page load with `location.hash`. An OAuth redirect is handled as a callback; any
-   * other fragment is left alone, and a token saved earlier in this tab is used if it is still
-   * valid. `boot` removes an OAuth fragment from the URL before calling this.
+   * Runs once on page load with `location.hash`. An OAuth redirect is handled as a callback; a
+   * share link is held until a plan's categories load (ADR 0007); otherwise a token saved earlier
+   * in this tab is used if it is still valid. `boot` removes either fragment from the URL before
+   * calling this.
    *
    * Like every async method here, it resolves once the app has settled. A storage failure becomes
    * a `storage` error; any other error becomes `unexpected` and is rethrown.
    */
   async start(hash: string): Promise<void> {
     await this.#guard(async () => {
-      if (isShareLink(hash)) this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+      if (isShareLink(hash)) this.#holdLink(hash);
       if (isOAuthResponse(hash)) {
         await this.#handleCallback(hash);
         return;
@@ -212,12 +218,13 @@ export class AppStore {
 
   /**
    * Takes a share link that arrives after the page has loaded (the fragment changed). It is held
-   * like one opened at load, and offered at once if the open plan's categories have loaded.
+   * like one opened at load, and offered at once if the open plan's categories have loaded and no
+   * other import is waiting for an answer.
    */
   async openShareLink(hash: string): Promise<void> {
     await this.#guard(async () => {
       if (!isShareLink(hash)) return;
-      this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+      this.#holdLink(hash);
       if (this.categoriesLoaded) await this.#offerHeldLink();
     });
   }
@@ -227,17 +234,23 @@ export class AppStore {
    */
   importFileText(text: string): void {
     if (!this.canImport) return;
-    this.pendingImport = this.#prepareImport('file', setupFromFileText(text));
+    const planId = this.planId;
+    if (planId === null) return;
+    this.pendingImport = this.#prepareImport('file', setupFromFileText(text), planId);
   }
 
   /**
    * Replaces the open plan's setup with the pending import and saves it, over a saved setup that
-   * could not be loaded too: the user has chosen to replace it. The preview is left as it is.
-   * Does nothing unless a readable import is pending. Either way the import is then forgotten.
+   * could not be loaded too: the user has chosen to replace it, so that load problem clears once
+   * the save succeeds. The preview is left as it is. Does nothing, and forgets nothing, unless a
+   * readable import for the open plan is pending; otherwise the import is then forgotten, as
+   * {@link dismissImport} does.
    */
   confirmImport(): void {
     const pending = this.pendingImport;
-    if (pending?.ok !== true || this.planId === null) return;
+    if (pending?.ok !== true || this.planId === null || pending.setup.planId !== this.planId) {
+      return;
+    }
     this.dismissImport();
     const { storage } = this.#deps;
     const saved = this.#saveEntry('setup', () => {
@@ -247,10 +260,14 @@ export class AppStore {
     this.setup = pending.setup;
   }
 
-  /** Forgets the pending import, and the held share link, without changing the setup. */
+  /**
+   * Forgets the pending import without changing the setup. When it came from a link, the held
+   * link is forgotten too; a file import leaves a held link to be offered next.
+   */
   dismissImport(): void {
+    const source = this.pendingImport?.source;
     this.pendingImport = null;
-    this.#deps.session.removeItem(PENDING_SHARE_KEY);
+    if (source === 'link') this.#forgetLink();
   }
 
   /** Reads YNAB's OAuth redirect fragment, saves the token and lists the plans. */
@@ -411,21 +428,68 @@ export class AppStore {
     );
   }
 
-  /** Decodes a held share link, if there is one, and offers it for import. */
-  async #offerHeldLink(): Promise<void> {
-    const hash = this.#deps.session.getItem(PENDING_SHARE_KEY);
-    if (hash === null) return;
-    const planId = this.planId;
-    const read = await decodeShareFragment(hash);
-    // Another plan opened while the link was read: it is offered again once that plan loads.
-    if (this.planId !== planId || !this.categoriesLoaded) return;
-    this.pendingImport = this.#prepareImport('link', read);
+  /**
+   * Holds a share link in `sessionStorage` so it survives signing in. If storage refuses it, the
+   * link is kept in memory instead: it still works unless the page is left, and holding a link
+   * never fails the app.
+   */
+  #holdLink(hash: string): void {
+    this.#heldInMemory = hash;
+    try {
+      this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+    } catch (error) {
+      if (!(error instanceof DOMException)) throw error;
+    }
   }
 
-  /** Prepares a read setup for the open plan; see {@link PendingImport}. */
-  #prepareImport(source: PendingImport['source'], read: Result<Setup, ShareError>): PendingImport {
+  /**
+   * Whether an import is waiting for the user's answer. A method rather than an inline check, so
+   * TypeScript does not carry a narrowing of the field across an `await`.
+   */
+  #importWaiting(): boolean {
+    return this.pendingImport !== null;
+  }
+
+  /** The held share link, if any. */
+  #heldLink(): string | null {
+    const stored = this.#deps.session.getItem(PENDING_SHARE_KEY);
+    return stored !== null && isShareLink(stored) ? stored : this.#heldInMemory;
+  }
+
+  #forgetLink(): void {
+    this.#heldInMemory = null;
+    this.#deps.session.removeItem(PENDING_SHARE_KEY);
+  }
+
+  /**
+   * Decodes a held share link, if there is one, and offers it for import, unless another import
+   * is already waiting for an answer.
+   */
+  async #offerHeldLink(): Promise<void> {
+    const hash = this.#heldLink();
+    const planId = this.planId;
+    if (hash === null || planId === null || this.#importWaiting()) return;
+    let read: Result<Setup, ShareError>;
+    try {
+      read = await decodeShareFragment(hash);
+    } catch (error) {
+      // Decoding returns a Result for any bad link, so a throw is a bug (or a browser without
+      // DecompressionStream). Forget the link so every later plan load is not stuck on it.
+      this.#forgetLink();
+      throw error;
+    }
+    // Another plan opened while the link was read: it is offered once that plan loads.
+    if (this.planId !== planId || !this.categoriesLoaded || this.#importWaiting()) return;
+    this.pendingImport = this.#prepareImport('link', read, planId);
+  }
+
+  /** Prepares a read setup for the plan `planId`; see {@link PendingImport}. */
+  #prepareImport(
+    source: ImportSource,
+    read: Result<Setup, ShareError>,
+    planId: string,
+  ): PendingImport {
     if (!read.ok) return { source, ok: false, error: read.error };
-    const planId = this.planId ?? read.value.planId;
     const { setup, dropped } = reconcile(
       read.value,
       planId,
