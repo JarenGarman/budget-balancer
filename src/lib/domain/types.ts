@@ -68,14 +68,14 @@ export interface Setup {
   weights: TierWeights;
   shares: TargetShares;
   /**
-   * Proposed goals are rounded to a whole number of this many milliunits (spec §5.7). One of
-   * {@link ROUNDING_UNITS}; absent means {@link DEFAULT_ROUNDING_UNIT}. Optional so that a setup
-   * saved or shared before it was a setting stays valid version 1.
+   * Proposed goals are rounded to a whole number of this many milliunits (spec §5.7). Stored and
+   * shared data may leave it out (it was added within version 1); the setup schema then fills in
+   * {@link DEFAULT_ROUNDING_UNIT}, so a parsed setup always has it.
    */
-  roundingUnit?: RoundingUnit;
+  roundingUnit: RoundingUnit;
 }
 
-/** The rounding units Settings offers, in milliunits: $0.01, $1, $5 and $10. */
+/** The only rounding units the setup schema allows, in milliunits: $0.01, $1, $5 and $10. */
 export const ROUNDING_UNITS = [10, 1000, 5000, 10_000] as const;
 
 /** A rounding unit Settings offers. */

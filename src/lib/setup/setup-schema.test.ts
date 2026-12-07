@@ -16,7 +16,6 @@ import {
   SetupSchema,
   defaultSetup,
   parseSetup,
-  roundingUnitOf,
 } from './setup-schema';
 import { fullIncomeSource, fullSetup } from './test-fixtures';
 
@@ -34,6 +33,7 @@ describe('defaultSetup', () => {
       incomeSources: [],
       weights: DEFAULT_WEIGHTS,
       shares: DEFAULT_SHARES,
+      roundingUnit: DEFAULT_ROUNDING_UNIT,
     });
   });
 
@@ -47,17 +47,6 @@ describe('defaultSetup', () => {
 
   it('passes its own schema', () => {
     expect(v.is(SetupSchema, defaultSetup('p'))).toBe(true);
-  });
-});
-
-describe('roundingUnitOf', () => {
-  it("is the setup's rounding unit", () => {
-    expect(roundingUnitOf(fullSetup())).toBe(5000);
-  });
-
-  it('is whole currency units when the setup has none', () => {
-    expect(roundingUnitOf(defaultSetup('p'))).toBe(DEFAULT_ROUNDING_UNIT);
-    expect(DEFAULT_ROUNDING_UNIT).toBe(1000);
   });
 });
 
@@ -182,10 +171,14 @@ describe('parseSetup', () => {
     expect(parseSetup(breakIt(fullSetup()))).toEqual({ ok: false, error: 'invalid' });
   });
 
-  it('accepts a setup with no rounding unit (one saved before it was a setting)', () => {
+  it('gives a setup with no rounding unit (saved before it was a setting) whole dollars', () => {
     const rest: Partial<Setup> = fullSetup();
     delete rest.roundingUnit;
-    expect(parseSetup(rest)).toEqual({ ok: true, value: rest });
+    expect(parseSetup(rest)).toEqual({
+      ok: true,
+      value: { ...fullSetup(), roundingUnit: DEFAULT_ROUNDING_UNIT },
+    });
+    expect(DEFAULT_ROUNDING_UNIT).toBe(1000);
   });
 
   it.each(ROUNDING_UNITS)('accepts the offered rounding unit %j', (roundingUnit) => {

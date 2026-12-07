@@ -19,7 +19,6 @@
     type IncomeSource,
     type Milli,
   } from '../lib/domain/types';
-  import { roundingUnitOf } from '../lib/setup/setup-schema';
   import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
@@ -139,9 +138,7 @@
       throw error;
     }
   });
-  let unit = $derived<Milli>(
-    store.setup === null ? DEFAULT_ROUNDING_UNIT : roundingUnitOf(store.setup),
-  );
+  let unit = $derived<Milli>(store.setup?.roundingUnit ?? DEFAULT_ROUNDING_UNIT);
 
   let hasPreview = $derived(
     Object.keys(store.preview.proposed).length > 0 || store.preview.handEdited.length > 0,
@@ -423,7 +420,7 @@
         <Settings
           weights={store.setup.weights}
           shares={store.setup.shares}
-          roundingUnit={roundingUnitOf(store.setup)}
+          roundingUnit={store.setup.roundingUnit}
           onchange={updateSettings}
         />
         <h4>Share with another device</h4>
