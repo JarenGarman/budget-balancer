@@ -214,15 +214,15 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   type or cadence is done in YNAB.)_ Minimums are entered in the goal's own cadence
   (for example $40/week) and converted to monthly for the engine.
 - Hand edits are typed in the goal's own terms (an amount per period, or a dated goal's
-  target total) and must be a whole number of rounding units, so the change list shows
-  exactly what was typed. A dated goal's target cannot be below what is already funded.
-- The preview holds proposed goal amounts per category. The summary shows current vs
-  preview side by side; the preview figures use the rounded goals. "Reset preview" clears
-  the whole preview.
+  target total) and must be a whole number of rounding units. The preview stores each proposal
+  in YNAB's terms, so it does not change as a dated goal's months pass.
+- The preview holds a proposed goal per category. The summary shows current vs preview side
+  by side. "Reset preview" clears the whole preview.
 - **Change list:** category, current goal → new goal in YNAB's terms (for example
-  "$60/week → $50/week"). Each item has a checkbox. On the next connect, an item whose
-  YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox (see
-  ADR 0006).
+  "$60/week → $50/week"), for categories in a group. Each item has a checkbox, which counts
+  only while YNAB still has the goal the change started from. On the next connect, an item
+  whose YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox, even
+  when suggestions run again (see ADR 0006).
 - The preview and change list persist locally per plan, so the user can finish applying
   changes later.
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CategoryPatch, CategoryRow } from '../lib/domain/categorize';
-  import type { Milli } from '../lib/domain/types';
+  import type { GoalProposal, Milli } from '../lib/domain/types';
   import GoalRow from './GoalRow.svelte';
 
   interface Props {
@@ -10,7 +10,7 @@
     onupdate: (id: string, patch: CategoryPatch) => void;
     /** The preview, for groups whose goals it can change; see GoalRow's `preview`. */
     preview?: {
-      amounts: Readonly<Record<string, Milli>>;
+      proposed: Readonly<Record<string, GoalProposal>>;
       unit: Milli;
       onchange: (id: string, value: Milli) => void;
     };
@@ -32,7 +32,9 @@
         preview={preview === undefined
           ? undefined
           : {
-              monthly: Object.hasOwn(preview.amounts, row.id) ? preview.amounts[row.id] : undefined,
+              proposal: Object.hasOwn(preview.proposed, row.id)
+                ? preview.proposed[row.id]
+                : undefined,
               unit: preview.unit,
               onchange: (value: Milli) => {
                 preview.onchange(row.id, value);

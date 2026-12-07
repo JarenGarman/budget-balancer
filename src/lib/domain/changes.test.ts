@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
+import { defaultSetup } from '../setup/setup-schema';
 import { emptyPreview, type Preview } from '../setup/storage';
 import { category } from '../state/test-fixtures';
 import type { YnabCategory } from '../ynab/schemas';
-import { buildChangeList, DEFAULT_ROUNDING_UNIT, relist } from './changes';
+import { categoryRows, type CategoryRow } from './categorize';
+import { buildChangeList, setProposal, toggleDone } from './changes';
+import type { ChangeableGoal } from './goals';
+import type { GoalProposal, Tag } from './types';
 
-/** Groceries: $60 a week, which is $260 a month. */
+/** Groceries: $`amount` a week. */
 function weekly(id = 'g', amount = 60_000): YnabCategory {
   return {
     ...category(id),
@@ -29,145 +33,170 @@ function dated(id = 'l'): YnabCategory {
   };
 }
 
-function balance(id = 'e'): YnabCategory {
-  return { ...category(id), name: 'Emergency', goal_type: 'TB', goal_target: 10_000_000 };
+/** Rows for `cats`, each tagged `tag` (Need by default). */
+function rows(cats: YnabCategory[], tag: Tag | null = 'need'): CategoryRow[] {
+  const setup = defaultSetup('p1');
+  for (const c of cats) {
+    setup.categories[c.id] = {
+      tier: 'B',
+      locked: false,
+      minimumPerPeriod: 0,
+      ...(tag === null ? {} : { tag }),
+    };
+  }
+  return categoryRows(cats, setup);
 }
 
-function previewOf(amounts: Record<string, number>, extra: Partial<Preview> = {}): Preview {
-  return { ...emptyPreview(), amounts, ...extra };
+const perWeek = (amount: number): GoalProposal => ({
+  kind: 'repeating',
+  amount,
+  unit: 'week',
+  every: 1,
+});
+
+function goalOf(c: YnabCategory): ChangeableGoal {
+  const goal = rows([c])[0]?.goal;
+  if (goal?.kind !== 'repeating' && goal?.kind !== 'dated') throw new Error('not changeable');
+  return goal;
 }
 
-const UNIT = DEFAULT_ROUNDING_UNIT;
+/** The preview after proposing `p` for Groceries while YNAB has `$60/week`. */
+function proposing(p: GoalProposal, preview: Preview = emptyPreview()): Preview {
+  return setProposal(preview, 'g', goalOf(weekly()), p);
+}
+
+describe('setProposal', () => {
+  it('records the proposal and the YNAB goal it starts from', () => {
+    expect(proposing(perWeek(50_000))).toEqual({
+      ...emptyPreview(),
+      proposed: { g: perWeek(50_000) },
+      from: { g: perWeek(60_000) },
+    });
+  });
+
+  it('starts over when the proposal changes: new start, not ticked', () => {
+    const before = { ...proposing(perWeek(50_000)), from: { g: perWeek(65_000) }, done: ['g'] };
+    const next = proposing(perWeek(40_000), before);
+    expect(next.from).toEqual({ g: perWeek(60_000) });
+    expect(next.done).toEqual([]);
+  });
+
+  it('leaves the preview as it is when the proposal is the same', () => {
+    const before = { ...proposing(perWeek(50_000)), from: { g: perWeek(65_000) }, done: ['g'] };
+    expect(proposing(perWeek(50_000), before)).toBe(before);
+  });
+
+  it('removes a proposal, its start and its tick', () => {
+    const before = { ...proposing(perWeek(50_000)), done: ['g'] };
+    expect(setProposal(before, 'g', goalOf(weekly()), null)).toEqual(emptyPreview());
+  });
+
+  it('does not change the preview it is given', () => {
+    const before = emptyPreview();
+    proposing(perWeek(50_000), before);
+    expect(before).toEqual(emptyPreview());
+  });
+});
+
+describe('toggleDone', () => {
+  it('ticks an item off once, and back', () => {
+    const ticked = toggleDone(toggleDone(emptyPreview(), 'g', true), 'g', true);
+    expect(ticked.done).toEqual(['g']);
+    expect(toggleDone(ticked, 'g', false).done).toEqual([]);
+  });
+});
 
 describe('buildChangeList', () => {
   it('lists a change in YNAB terms: $60/week → $50/week', () => {
-    // $50/week is 216,667 milliunits a month.
-    expect(buildChangeList([weekly()], previewOf({ g: 216_667 }), UNIT)).toEqual([
-      {
-        categoryId: 'g',
-        name: 'Groceries',
-        from: '$60/week',
-        to: '$50/week',
-        done: false,
-        inYnab: false,
-      },
+    expect(buildChangeList(rows([weekly()]), proposing(perWeek(50_000)))).toEqual([
+      { categoryId: 'g', name: 'Groceries', from: '$60/week', to: '$50/week', status: 'todo' },
     ]);
   });
 
   it('keeps a dated goal’s date and changes its target total', () => {
-    const [change] = buildChangeList([dated()], previewOf({ l: 50_000 }), UNIT);
-    expect(change).toMatchObject({ from: '$1,200 by Jun 2027', to: '$850 by Jun 2027' });
+    const preview = setProposal(emptyPreview(), 'l', goalOf(dated()), {
+      kind: 'dated',
+      target: 850_000,
+      targetDate: '2027-06-30',
+    });
+    expect(buildChangeList(rows([dated()]), preview)[0]).toMatchObject({
+      from: '$1,200 by Jun 2027',
+      to: '$850 by Jun 2027',
+    });
   });
 
-  it.each([
-    ['the current monthly amount', 260_000],
-    ['an amount that rounds back to the current goal', 260_100],
-  ])('leaves out a preview of %s (Review Focus 5)', (_, monthly) => {
-    expect(buildChangeList([weekly()], previewOf({ g: monthly }), UNIT)).toEqual([]);
+  it('describes a cut to nothing', () => {
+    expect(buildChangeList(rows([weekly()]), proposing(perWeek(0)))[0]?.to).toBe('$0/week');
+  });
+
+  it('leaves out a proposal that is the goal YNAB already has (Review Focus 5)', () => {
+    expect(buildChangeList(rows([weekly()]), proposing(perWeek(60_000)))).toEqual([]);
   });
 
   it('never lists a balance goal or a category with no goal', () => {
-    const none = { ...category('n'), name: 'Coffee' };
-    expect(buildChangeList([balance(), none], previewOf({ e: 50_000, n: 10_000 }), UNIT)).toEqual(
-      [],
-    );
+    const balance = { ...category('e'), goal_type: 'TB' as const, goal_target: 1 };
+    const preview: Preview = {
+      ...emptyPreview(),
+      proposed: { e: perWeek(1), n: perWeek(1) },
+      from: { e: perWeek(2), n: perWeek(2) },
+    };
+    expect(buildChangeList(rows([balance, category('n')]), preview)).toEqual([]);
   });
 
-  it('lists only categories with a preview amount, in YNAB’s order', () => {
+  it('lists only categories with a proposal, in YNAB’s order', () => {
     const cats = [weekly('a'), weekly('b'), weekly('c')];
-    const ids = buildChangeList(cats, previewOf({ c: 216_667, a: 216_667 }), UNIT).map(
-      (c) => c.categoryId,
-    );
-    expect(ids).toEqual(['a', 'c']);
+    let preview = emptyPreview();
+    for (const id of ['c', 'a']) preview = setProposal(preview, id, goalOf(weekly(id)), perWeek(1));
+    expect(buildChangeList(rows(cats), preview).map((c) => c.categoryId)).toEqual(['a', 'c']);
   });
 
-  it('ignores preview amounts for categories that no longer exist', () => {
-    expect(buildChangeList([], previewOf({ gone: 1000 }), UNIT)).toEqual([]);
+  it('ignores proposals for categories that no longer exist', () => {
+    expect(buildChangeList([], proposing(perWeek(50_000)))).toEqual([]);
   });
 
-  it('marks an item ticked off in the preview as done', () => {
-    const [change] = buildChangeList([weekly()], previewOf({ g: 216_667 }, { done: ['g'] }), UNIT);
-    expect(change?.done).toBe(true);
-    expect(change?.inYnab).toBe(false);
+  it.each([['excluded' as const], [null]])(
+    'leaves out a category that is %s rather than in a group (spec §5.7)',
+    (tag) => {
+      expect(buildChangeList(rows([weekly()], tag), proposing(perWeek(50_000)))).toEqual([]);
+    },
+  );
+
+  it('shows an item ticked off as ticked', () => {
+    const preview = toggleDone(proposing(perWeek(50_000)), 'g', true);
+    expect(buildChangeList(rows([weekly()]), preview)[0]?.status).toBe('ticked');
   });
 
-  it('shows a listed item as done in YNAB once the YNAB goal matches the preview', () => {
+  it('shows an item as done in YNAB once the YNAB goal matches its proposal', () => {
     // The user changed Groceries to $50/week in YNAB and reloaded.
-    const preview = previewOf({ g: 216_667 }, { listed: { g: '$60/week' } });
-    expect(buildChangeList([weekly('g', 50_000)], preview, UNIT)).toEqual([
-      {
-        categoryId: 'g',
-        name: 'Groceries',
-        from: '$60/week',
-        to: '$50/week',
-        done: true,
-        inYnab: true,
-      },
+    const preview = proposing(perWeek(50_000));
+    expect(buildChangeList(rows([weekly('g', 50_000)]), preview)).toEqual([
+      { categoryId: 'g', name: 'Groceries', from: '$60/week', to: '$50/week', status: 'inYnab' },
     ]);
   });
 
-  it('describes the change from the current YNAB goal while it is still needed', () => {
-    // YNAB now says $55/week, which is neither the listed start nor the preview.
-    const preview = previewOf({ g: 216_667 }, { listed: { g: '$60/week' } });
-    const [change] = buildChangeList([weekly('g', 55_000)], preview, UNIT);
-    expect(change).toMatchObject({ from: '$55/week', to: '$50/week', inYnab: false });
-  });
-
-  it('rounds to the given unit', () => {
-    // $50.40/week in cents stays $50.40; in whole dollars it is $50.
-    const monthly = Math.round((50_400 * 52) / 12);
-    expect(buildChangeList([weekly()], previewOf({ g: monthly }), 10)[0]?.to).toBe('$50.40/week');
-    expect(buildChangeList([weekly()], previewOf({ g: monthly }), UNIT)[0]?.to).toBe('$50/week');
-  });
-});
-
-describe('relist', () => {
-  it('records where a new change starts from', () => {
-    const next = relist(emptyPreview(), previewOf({ g: 216_667 }), [weekly()], UNIT);
-    expect(next.listed).toEqual({ g: '$60/week' });
-  });
-
-  it('records nothing for a preview amount that is not a change', () => {
-    const next = relist(
-      emptyPreview(),
-      previewOf({ g: 260_000, e: 1000 }),
-      [weekly(), balance()],
-      UNIT,
+  it('keeps showing an item done in YNAB after it leaves its group', () => {
+    const preview = proposing(perWeek(50_000));
+    expect(buildChangeList(rows([weekly('g', 50_000)], 'excluded'), preview)[0]?.status).toBe(
+      'inYnab',
     );
-    expect(next.listed).toEqual({});
   });
 
-  it('keeps the entries of items whose preview amount did not change', () => {
-    // Groceries was applied in YNAB, so it is now a no-op that still shows as done.
-    const before = previewOf({ g: 216_667, l: 50_000 }, { listed: { g: '$60/week' }, done: ['g'] });
-    const after = { ...before, amounts: { ...before.amounts, l: 40_000 } };
-    const next = relist(before, after, [weekly('g', 50_000), dated()], UNIT);
-    expect(next.listed).toEqual({ g: '$60/week', l: '$1,200 by Jun 2027' });
-    expect(next.done).toEqual(['g']);
+  it('lists the change again, un-ticked, from a different goal set in YNAB', () => {
+    // Ticked, but $55/week was typed in YNAB by mistake.
+    const preview = toggleDone(proposing(perWeek(50_000)), 'g', true);
+    expect(buildChangeList(rows([weekly('g', 55_000)]), preview)).toEqual([
+      { categoryId: 'g', name: 'Groceries', from: '$55/week', to: '$50/week', status: 'todo' },
+    ]);
   });
 
-  it('starts an item over when its preview amount changes: new start, not done', () => {
-    const before = previewOf({ g: 216_667 }, { listed: { g: '$65/week' }, done: ['g'] });
-    const next = relist(
-      before,
-      previewOf({ g: 173_333 }, { listed: before.listed, done: ['g'] }),
-      [weekly()],
-      UNIT,
-    );
-    expect(next.listed).toEqual({ g: '$60/week' });
-    expect(next.done).toEqual([]);
-  });
-
-  it('drops the entries of an item whose preview amount is removed', () => {
-    const before = previewOf({ g: 216_667 }, { listed: { g: '$60/week' }, done: ['g'] });
-    const next = relist(before, { ...before, amounts: {} }, [weekly()], UNIT);
-    expect(next.listed).toEqual({});
-    expect(next.done).toEqual([]);
-  });
-
-  it('does not change the preview it is given', () => {
-    const after = previewOf({ g: 216_667 });
-    relist(emptyPreview(), after, [weekly()], UNIT);
-    expect(after.listed).toEqual({});
+  it('keeps a dated proposal’s target when a month passes (no drift)', () => {
+    const preview = setProposal(emptyPreview(), 'l', goalOf(dated()), {
+      kind: 'dated',
+      target: 1_500_000,
+      targetDate: '2027-06-30',
+    });
+    // A month on: one month fewer to go and $100 more funded.
+    const later = { ...dated(), goal_months_to_budget: 6, goal_overall_funded: 700_000 };
+    expect(buildChangeList(rows([later]), preview)[0]?.to).toBe('$1,500 by Jun 2027');
   });
 });

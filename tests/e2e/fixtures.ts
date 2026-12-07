@@ -23,7 +23,10 @@ export interface YnabMock {
   otherHosts: string[];
   /** Makes the categories endpoint answer 401 (`true`) or normally (`false`) from now on. */
   setExpired(expired: boolean): void;
-  /** Changes a category's fields in the categories endpoint's answers from now on. */
+  /**
+   * Changes a category's fields in the categories endpoint's answers from now on. Throws if the
+   * fixture has no category with that id.
+   */
   editCategory(id: string, fields: Record<string, unknown>): void;
 }
 

@@ -22,13 +22,17 @@ describe('GroupPanel', () => {
     expect(screen.queryByRole('list')).toBeNull();
   });
 
-  it('gives each row its preview amount and passes typed figures up with the category ID', async () => {
+  it('gives each row its proposal and passes typed figures up with the category ID', async () => {
     const onchange = vi.fn();
     render(GroupPanel, {
       label: 'Needs',
       rows: [goalRow({ id: 'a', name: 'Rent' }), goalRow({ id: 'b', name: 'Water' })],
       onupdate: vi.fn(),
-      preview: { amounts: { a: 216_667 }, unit: 1000, onchange },
+      preview: {
+        proposed: { a: { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 } },
+        unit: 1000,
+        onchange,
+      },
     });
     const rent = screen.getByRole('textbox', { name: 'New goal for Rent (dollars per week)' });
     expect(rent).toHaveProperty('value', '50');

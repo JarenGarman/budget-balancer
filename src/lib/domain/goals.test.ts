@@ -3,11 +3,17 @@ import * as v from 'valibot';
 import fixture from '../../../tests/fixtures/categories.json';
 import { CategoriesResponseSchema, type YnabCategory } from '../ynab/schemas';
 import {
+  applyProposal,
   describeGoal,
+  formatGoalAmount,
+  isChangeable,
   monthlyEquivalent,
+  sameProposal,
   sameYnabGoal,
   toGoal,
+  toProposal,
   withMonthly,
+  type ChangeableGoal,
   type Goal,
 } from './goals';
 
@@ -572,5 +578,86 @@ describe('describeGoal', () => {
   ];
   it.each(cases)('describes goal %# as %s', (goal, text) => {
     expect(describeGoal(goal)).toBe(text);
+  });
+});
+
+describe('proposals', () => {
+  const weekly: Goal = { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: true };
+  const dated: Goal = {
+    kind: 'dated',
+    target: 1_200_000,
+    targetDate: '2027-06-30',
+    monthsLeft: 7,
+    fundedBefore: 500_000,
+    snoozed: false,
+  };
+  const balance: Goal = { kind: 'balance', target: 1, snoozed: false, reason: 'target-balance' };
+
+  it('says which goals suggestions can change', () => {
+    expect(isChangeable(weekly)).toBe(true);
+    expect(isChangeable(dated)).toBe(true);
+    expect(isChangeable(balance)).toBe(false);
+    expect(isChangeable({ kind: 'none' })).toBe(false);
+  });
+
+  it('keeps only what the user sets in YNAB', () => {
+    if (!isChangeable(weekly) || !isChangeable(dated)) throw new Error('changeable');
+    expect(toProposal(weekly)).toEqual({
+      kind: 'repeating',
+      amount: 60_000,
+      unit: 'week',
+      every: 1,
+    });
+    expect(toProposal(dated)).toEqual({
+      kind: 'dated',
+      target: 1_200_000,
+      targetDate: '2027-06-30',
+    });
+  });
+
+  it('compares proposals by every field', () => {
+    const p = { kind: 'repeating', amount: 60_000, unit: 'week', every: 1 } as const;
+    expect(sameProposal(p, { ...p })).toBe(true);
+    expect(sameProposal(p, { ...p, amount: 50_000 })).toBe(false);
+    expect(sameProposal(p, { ...p, every: 2 })).toBe(false);
+    expect(sameProposal(p, { kind: 'dated', target: 60_000, targetDate: '2027-06-30' })).toBe(
+      false,
+    );
+    const d = { kind: 'dated', target: 1, targetDate: '2027-06-30' } as const;
+    expect(sameProposal(d, { ...d })).toBe(true);
+    expect(sameProposal(d, { ...d, targetDate: '2027-07-31' })).toBe(false);
+  });
+
+  it('gives the goal a proposal describes, keeping a dated goal’s funding progress', () => {
+    if (!isChangeable(weekly) || !isChangeable(dated)) throw new Error('changeable');
+    const p = { kind: 'repeating', amount: 50_000, unit: 'month', every: 2 } as const;
+    expect(applyProposal(weekly, p)).toEqual({ ...p, snoozed: true });
+    expect(
+      applyProposal(dated, { kind: 'dated', target: 850_000, targetDate: '2027-09-30' }),
+    ).toEqual({
+      ...dated,
+      target: 850_000,
+      targetDate: '2027-09-30',
+    });
+  });
+
+  it('cannot work out a dated proposal for a goal that is no longer dated', () => {
+    if (!isChangeable(weekly)) throw new Error('changeable');
+    expect(
+      applyProposal(weekly, { kind: 'dated', target: 1, targetDate: '2027-06-30' }),
+    ).toBeNull();
+  });
+
+  it('keeps the kind of goal through withMonthly', () => {
+    if (!isChangeable(dated)) throw new Error('changeable');
+    const result: ChangeableGoal = withMonthly(dated, 50_000);
+    expect(result.kind).toBe('dated');
+  });
+});
+
+describe('formatGoalAmount', () => {
+  it('drops .00 but keeps other cents', () => {
+    expect(formatGoalAmount(150_000)).toBe('$150');
+    expect(formatGoalAmount(150_500)).toBe('$150.50');
   });
 });

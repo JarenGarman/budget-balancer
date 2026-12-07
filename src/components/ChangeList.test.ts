@@ -9,8 +9,7 @@ function change(overrides: Partial<Change> = {}): Change {
     name: 'Groceries',
     from: '$60/week',
     to: '$50/week',
-    done: false,
-    inYnab: false,
+    status: 'todo',
     ...overrides,
   };
 }
@@ -33,14 +32,14 @@ describe('ChangeList', () => {
     const { rerender } = render(ChangeList, { changes: [change()], ontoggle });
     await fireEvent.click(screen.getByRole('checkbox'));
     expect(ontoggle).toHaveBeenLastCalledWith('g', true);
-    await rerender({ changes: [change({ done: true })], ontoggle });
+    await rerender({ changes: [change({ status: 'ticked' })], ontoggle });
     expect(screen.getByRole('checkbox')).toHaveProperty('checked', true);
     await fireEvent.click(screen.getByRole('checkbox'));
     expect(ontoggle).toHaveBeenLastCalledWith('g', false);
   });
 
   it('shows an item already made in YNAB as done, in words, with no checkbox', () => {
-    render(ChangeList, { changes: [change({ done: true, inYnab: true })], ontoggle: vi.fn() });
+    render(ChangeList, { changes: [change({ status: 'inYnab' })], ontoggle: vi.fn() });
     expect(screen.queryByRole('checkbox')).toBeNull();
     const item = screen.getByRole('listitem');
     expect(item.textContent).toContain('Groceries: $60/week → $50/week');
@@ -51,8 +50,8 @@ describe('ChangeList', () => {
     render(ChangeList, {
       changes: [
         change(),
-        change({ categoryId: 'r', name: 'Rent', done: true }),
-        change({ categoryId: 'w', name: 'Water', done: true, inYnab: true }),
+        change({ categoryId: 'r', name: 'Rent', status: 'ticked' }),
+        change({ categoryId: 'w', name: 'Water', status: 'inYnab' }),
       ],
       ontoggle: vi.fn(),
     });

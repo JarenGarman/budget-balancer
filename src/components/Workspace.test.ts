@@ -8,6 +8,7 @@ import type { YnabCategory } from '../lib/ynab/schemas';
 import { commitText, storeRig, stubViewport, type StoreRig } from './test-fixtures';
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
+import { loadPreview } from '../lib/setup/storage';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -561,16 +562,55 @@ describe('Workspace', () => {
       const { store } = await planned();
       await commitText(newGoal(), '50.50');
       expect(screen.getByText('Enter whole dollars.')).toBeTruthy();
-      expect(store.preview.amounts).toEqual({});
+      expect(store.preview.proposed).toEqual({});
     });
 
-    it('ticks a change off and saves it', async () => {
+    it('ticks a change off and back, and saves each', async () => {
       const { store, storage } = await planned();
       await apply();
-      await fireEvent.click(within(panel('Changes')).getByRole('checkbox'));
+      const box = () => within(panel('Changes')).getByRole('checkbox');
+      await fireEvent.click(box());
       expect(store.preview.done).toEqual(['g']);
-      expect(storage.getItem('bb:preview:p1')).toContain('"done":["g"]');
+      expect(loadPreview(storage, 'p1').value.done).toEqual(['g']);
       expect(within(panel('Changes')).getByText('1 of 1 done')).toBeTruthy();
+
+      await fireEvent.click(box());
+      expect(loadPreview(storage, 'p1').value.done).toEqual([]);
+      expect(within(panel('Changes')).getByText('0 of 1 done')).toBeTruthy();
+    });
+
+    it('keeps a change made in YNAB listed as done when suggestions run again', async () => {
+      const { store, ynab } = await planned();
+      await apply();
+      ynab.categories.set('p1', { ok: true, value: [groceries(46_000), rent] });
+      await store.reload();
+      await apply();
+      const changes = panel('Changes');
+      expect(within(changes).getByText('Groceries: $60/week → $46/week')).toBeTruthy();
+      expect(within(changes).getByText(/Done in YNAB/)).toBeTruthy();
+    });
+
+    it('says suggestions are off because the goals are too large to add up', async () => {
+      stubViewport(true);
+      const rig = storeRig();
+      const huge = { ...rent, goal_target: Number.MAX_SAFE_INTEGER };
+      rig.ynab.categories.set('p1', { ok: true, value: [huge, { ...huge, id: 'r2' }] });
+      await rig.store.start('');
+      rig.store.updateSetup((s) => ({
+        ...s,
+        categories: {
+          r: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
+          r2: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
+        },
+      }));
+      render(Workspace, { store: rig.store });
+      expect(screen.getByRole('button', { name: 'Apply suggestions' })).toHaveProperty(
+        'disabled',
+        true,
+      );
+      expect(
+        screen.getByText('Suggestions are off: these goals are too large to add up.'),
+      ).toBeTruthy();
     });
 
     it('shows a change as done in YNAB once a reload finds it made', async () => {

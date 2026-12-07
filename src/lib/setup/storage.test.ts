@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSetup } from './setup-schema';
+import { defaultSetup, MAX_MILLI } from './setup-schema';
 import { emptyPreview, loadPreview, loadSetup, savePreview, saveSetup } from './storage';
 import { fullSetup } from './test-fixtures';
 
@@ -89,11 +89,14 @@ describe('setup storage', () => {
 });
 
 describe('preview storage', () => {
+  const weekly50 = { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 } as const;
+  const weekly60 = { ...weekly50, amount: 60_000 };
+  const laptop = { kind: 'dated', target: 1_000_000, targetDate: '2027-06-30' } as const;
   const preview = {
-    amounts: { rent: 1_500_000, dining: 250_000 },
-    handEdited: ['dining'],
-    done: ['rent'],
-    listed: { rent: '$1,400/month', dining: '$300/month' },
+    proposed: { groceries: weekly50, laptop },
+    from: { groceries: weekly60, laptop: { ...laptop, target: 1_200_000 } },
+    handEdited: ['laptop'],
+    done: ['groceries'],
   };
 
   it('round-trips a preview under bb:preview:<planId>', () => {
@@ -105,25 +108,26 @@ describe('preview storage', () => {
 
   it('gives an empty preview and no problem when nothing is saved', () => {
     expect(loadPreview(new FakeStorage(), 'p')).toEqual({ value: emptyPreview(), problem: null });
-    expect(emptyPreview()).toEqual({ amounts: {}, handEdited: [], done: [], listed: {} });
+    expect(emptyPreview()).toEqual({ proposed: {}, from: {}, handEdited: [], done: [] });
   });
 
-  it('loads a preview saved before change items were listed, with none listed', () => {
-    const storage = new FakeStorage();
-    const older = { amounts: preview.amounts, handEdited: preview.handEdited, done: preview.done };
-    storage.setItem('bb:preview:p', JSON.stringify(older));
-    expect(loadPreview(storage, 'p')).toEqual({ value: { ...older, listed: {} }, problem: null });
-  });
+  const withProposed = (proposal: unknown) =>
+    JSON.stringify({ ...preview, proposed: { groceries: proposal } });
 
   it.each([
     ['not JSON', 'nope', 'corrupt'],
-    ['a negative amount', JSON.stringify({ ...preview, amounts: { rent: -1 } }), 'invalid'],
-    ['a fractional amount', JSON.stringify({ ...preview, amounts: { rent: 1.5 } }), 'invalid'],
+    ['a negative amount', withProposed({ ...weekly50, amount: -1 }), 'invalid'],
+    ['a fractional amount', withProposed({ ...weekly50, amount: 1.5 }), 'invalid'],
+    ['an amount past the limit', withProposed({ ...weekly50, amount: MAX_MILLI + 1 }), 'invalid'],
+    ['an unknown period', withProposed({ ...weekly50, unit: 'day' }), 'invalid'],
+    ['a repeat of 0', withProposed({ ...weekly50, every: 0 }), 'invalid'],
+    ['a date that is not a date', withProposed({ ...laptop, targetDate: 'June' }), 'invalid'],
+    ['an unknown kind', withProposed({ kind: 'balance', target: 1 }), 'invalid'],
     ['a non-string id', JSON.stringify({ ...preview, done: [3] }), 'invalid'],
-    ['missing lists', JSON.stringify({ amounts: {} }), 'invalid'],
+    ['missing lists', JSON.stringify({ proposed: {}, from: {} }), 'invalid'],
     [
-      'a listed goal that is not text',
-      JSON.stringify({ ...preview, listed: { rent: 5 } }),
+      'the monthly amounts of an earlier build',
+      JSON.stringify({ amounts: { rent: 1 }, handEdited: [], done: [] }),
       'invalid',
     ],
   ])(
@@ -139,7 +143,10 @@ describe('preview storage', () => {
   it('refuses to save an invalid preview, and writes nothing', () => {
     const storage = new FakeStorage();
     expect(() => {
-      savePreview(storage, 'p', { ...preview, amounts: { rent: 0.5 } });
+      savePreview(storage, 'p', {
+        ...preview,
+        proposed: { groceries: { ...weekly50, amount: 0.5 } },
+      });
     }).toThrow(RangeError);
     expect(storage.length).toBe(0);
   });

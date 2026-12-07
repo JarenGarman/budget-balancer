@@ -1,11 +1,12 @@
 <!--
   "Apply suggestions" and "Reset preview" (spec §5.7), with what the last run could not reach.
-  Suggestions are off while there is no planning income: every target would be 0.
+  Suggestions are off while there is no planning income (every target would be 0) or while the
+  goals are too large to add up.
 -->
 <script lang="ts">
   interface Props {
-    /** Whether there is planning income to suggest against. */
-    canSuggest: boolean;
+    /** Why suggestions are off, or `null` when they can run. */
+    blocked: 'no-income' | 'too-large' | null;
     /** Whether the preview holds anything to reset. */
     hasPreview: boolean;
     /** What the last action did, read out, for example `Suggestions applied.` */
@@ -16,7 +17,12 @@
     onreset: () => void;
   }
 
-  let { canSuggest, hasPreview, status, messages, onapply, onreset }: Props = $props();
+  let { blocked, hasPreview, status, messages, onapply, onreset }: Props = $props();
+
+  const HELP = {
+    'no-income': 'Enter your income to get suggestions.',
+    'too-large': 'Suggestions are off: these goals are too large to add up.',
+  } as const;
 </script>
 
 <div class="controls">
@@ -24,23 +30,30 @@
     <button
       type="button"
       class="primary"
-      disabled={!canSuggest}
-      aria-describedby={canSuggest ? undefined : 'suggest-help'}
+      disabled={blocked !== null}
+      aria-describedby={blocked === null ? undefined : 'suggest-help'}
       onclick={onapply}
     >
       Apply suggestions
     </button>
-    {#if hasPreview}
-      <button type="button" onclick={onreset}>Reset preview</button>
-    {/if}
+    <!-- aria-disabled, not disabled, so focus stays on it after a reset (WCAG 2.4.3). -->
+    <button
+      type="button"
+      aria-disabled={!hasPreview}
+      onclick={() => {
+        if (hasPreview) onreset();
+      }}
+    >
+      Reset preview
+    </button>
   </div>
-  {#if !canSuggest}
-    <p id="suggest-help" class="help">Enter your income to get suggestions.</p>
+  {#if blocked !== null}
+    <p id="suggest-help" class="help">{HELP[blocked]}</p>
   {/if}
-  <!-- Always present, so screen readers announce what changed after each click. -->
+  <!-- Always in the page, even empty, so screen readers announce its first message. -->
   <div role="status" class="status">
     {#if status !== ''}<p>{status}</p>{/if}
-    {#each messages as message (message)}
+    {#each messages as message, index (index)}
       <p class="shortfall">{message}</p>
     {/each}
   </div>
@@ -59,6 +72,11 @@
     gap: var(--space-2);
   }
 
+  [aria-disabled='true'] {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
   p {
     margin: 0;
   }
@@ -70,10 +88,6 @@
   .status {
     display: grid;
     gap: var(--space-1);
-  }
-
-  .status:empty {
-    display: none;
   }
 
   .shortfall {

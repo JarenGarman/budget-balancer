@@ -9,10 +9,10 @@
     /** How many untagged categories have a goal; their line shows even when they total $0. */
     untaggedGoals: number;
     /** The split with the preview's amounts, shown beside the current one; omit for none. */
-    preview?: Split | null;
+    preview?: Split;
   }
 
-  let { split, shares, untaggedGoals, preview = null }: Props = $props();
+  let { split, shares, untaggedGoals, preview }: Props = $props();
 
   const GROUPS: readonly { id: Group; label: string }[] = [
     { id: 'need', label: 'Needs' },
@@ -54,7 +54,7 @@
       {:else}
         <p>{formatMoney(summary.monthly)}/month</p>
       {/if}
-      {#if preview !== null}
+      {#if preview !== undefined}
         {@const after = preview.groups[group.id]}
         {#if after.percent !== null}
           <p class="brief preview">Preview: {after.percent.toFixed(1)}%</p>
@@ -77,7 +77,7 @@
     {:else}
       <li class="over">Overcommitted by {formatMoney(-split.unplanned)}/month</li>
     {/if}
-    {#if preview !== null}
+    {#if preview !== undefined}
       {#if preview.unplanned >= 0}
         <li>Preview unplanned: {formatMoney(preview.unplanned)}/month</li>
       {:else}

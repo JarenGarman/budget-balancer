@@ -14,7 +14,7 @@
 
   let { changes, ontoggle }: Props = $props();
 
-  let doneCount = $derived(changes.filter((c) => c.done).length);
+  let doneCount = $derived(changes.filter((c) => c.status !== 'todo').length);
 </script>
 
 {#if changes.length === 0}
@@ -24,15 +24,15 @@
   <ul>
     {#each changes as change (change.categoryId)}
       {@const text = `${change.name}: ${change.from} → ${change.to}`}
-      <li class={{ done: change.done }}>
-        {#if change.inYnab}
+      <li class={{ done: change.status !== 'todo' }}>
+        {#if change.status === 'inYnab'}
           <span class="text">{text}</span>
           <span class="badge"><span aria-hidden="true">✓</span> Done in YNAB</span>
         {:else}
           <label>
             <input
               type="checkbox"
-              checked={change.done}
+              checked={change.status === 'ticked'}
               onchange={(event) => {
                 ontoggle(change.categoryId, event.currentTarget.checked);
               }}

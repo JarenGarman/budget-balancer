@@ -30,6 +30,15 @@ export interface CategorySetup {
   planningMonthly?: Milli;
 }
 
+/**
+ * A goal as the user sets it in YNAB, for a goal suggestions can change: a repeating goal's
+ * amount and cadence, or a dated goal's target total and date. Funding progress is left out, so a
+ * proposal means the same thing whenever it is read.
+ */
+export type GoalProposal =
+  | { kind: 'repeating'; amount: Milli; unit: 'week' | 'month' | 'year'; every: number }
+  | { kind: 'dated'; target: Milli; targetDate: string };
+
 /** One source of household income. */
 export interface IncomeSource {
   id: string;

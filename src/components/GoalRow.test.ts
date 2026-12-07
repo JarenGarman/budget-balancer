@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { commitText, goalRow } from './test-fixtures';
 import GoalRow from './GoalRow.svelte';
 import type { CategoryRow } from '../lib/domain/categorize';
+import type { GoalProposal } from '../lib/domain/types';
 
 function renderRow(overrides: Partial<CategoryRow> = {}) {
   const onupdate = vi.fn();
@@ -175,12 +176,12 @@ describe('GoalRow', () => {
   });
 
   describe('preview', () => {
-    function renderPreview(overrides: Partial<CategoryRow> = {}, monthly?: number) {
+    function renderPreview(overrides: Partial<CategoryRow> = {}, proposal?: GoalProposal) {
       const onpreview = vi.fn();
       render(GoalRow, {
         row: goalRow(overrides),
         onupdate: vi.fn(),
-        preview: { monthly, unit: 1000, onchange: onpreview },
+        preview: { proposal, unit: 1000, onchange: onpreview },
       });
       return onpreview;
     }
@@ -192,8 +193,8 @@ describe('GoalRow', () => {
       expect(field(NEW_GOAL)).toHaveProperty('value', '60');
     });
 
-    it('shows the preview amount in the goal’s own terms', () => {
-      renderPreview({}, 216_667);
+    it('shows the proposed amount', () => {
+      renderPreview({}, { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 });
       expect(field(NEW_GOAL)).toHaveProperty('value', '50');
     });
 

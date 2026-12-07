@@ -1,8 +1,8 @@
 <script lang="ts">
   import { goalPeriod, type CategoryPatch, type CategoryRow } from '../lib/domain/categorize';
-  import { describeGoal, formatMonth, type BalanceReason } from '../lib/domain/goals';
-  import { checkHandEdit, isChangeable, perPeriod } from '../lib/domain/preview';
-  import type { Milli, Tag, Tier } from '../lib/domain/types';
+  import { describeGoal, formatMonth, isChangeable, type BalanceReason } from '../lib/domain/goals';
+  import { checkHandEdit, perPeriod } from '../lib/domain/preview';
+  import type { GoalProposal, Milli, Tag, Tier } from '../lib/domain/types';
   import { formatMoney } from '../lib/money';
   import MoneyField from './MoneyField.svelte';
 
@@ -16,8 +16,8 @@
      * per period, or a dated goal's target total. Rows outside the groups have none.
      */
     preview?: {
-      /** The preview's monthly amount for this category, if it has one. */
-      monthly: Milli | undefined;
+      /** The proposed goal for this category, if it has one. */
+      proposal: GoalProposal | undefined;
       /** The rounding unit; a typed figure must be a whole number of them. */
       unit: Milli;
       /** Called with a valid figure in the goal's own terms. */
@@ -178,8 +178,8 @@
           label={goal.kind === 'dated' ? 'New target' : 'New goal'}
           context="for {row.name}"
           suffix={goal.kind === 'dated' ? `by ${formatMonth(goal.targetDate)}` : period}
-          value={perPeriod(goal, preview.monthly, unit)}
-          validate={(value: Milli) => checkHandEdit(goal, value, unit)}
+          value={perPeriod(goal, preview.proposal)}
+          validate={(value: Milli) => checkHandEdit(value, unit)}
           onchange={preview.onchange}
         />
       {/if}

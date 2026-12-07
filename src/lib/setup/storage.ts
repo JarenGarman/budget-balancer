@@ -14,9 +14,10 @@
  * the caller must warn the user before saving.
  */
 import * as v from 'valibot';
-import type { Milli, Setup } from '../domain/types';
+import type { GoalProposal, Setup } from '../domain/types';
 import {
   defaultSetup,
+  MAX_MILLI,
   parseSetup,
   setupToJson,
   validOrThrow,
@@ -25,18 +26,18 @@ import {
 
 /** Proposed goal changes for one plan. Not part of the shared setup. */
 export interface Preview {
-  /** Proposed monthly goal amount per category ID, in milliunits. */
-  amounts: Record<string, Milli>;
+  /** The proposed goal per category ID, in YNAB's terms. */
+  proposed: Record<string, GoalProposal>;
+  /**
+   * The YNAB goal each proposal started from, by category ID. Kept so that a change made in YNAB
+   * still shows, as done, once the goal matches its proposal (ADR 0006), and so a tick counts only
+   * while YNAB still has the goal the change starts from.
+   */
+  from: Record<string, GoalProposal>;
   /** Category IDs edited by hand; later suggestion runs leave them alone until reset. */
   handEdited: string[];
   /** Category IDs whose change-list item is ticked off. */
   done: string[];
-  /**
-   * The YNAB goal each change-list item started from, in YNAB's terms (`$60/week`), by category
-   * ID. Kept so that an item still shows, as done, once the goal in YNAB matches the preview and
-   * the change itself is no longer needed. Previews saved before this field load with none.
-   */
-  listed: Record<string, string>;
 }
 
 /**
@@ -51,12 +52,28 @@ export interface Loaded<T> {
   problem: LoadProblem | null;
 }
 
-/** A valid {@link Preview}: whole, non-negative amounts. */
+const MilliSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(MAX_MILLI));
+
+const ProposalSchema: v.GenericSchema<unknown, GoalProposal> = v.variant('kind', [
+  v.object({
+    kind: v.literal('repeating'),
+    amount: MilliSchema,
+    unit: v.picklist(['week', 'month', 'year']),
+    every: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+  }),
+  v.object({
+    kind: v.literal('dated'),
+    target: MilliSchema,
+    targetDate: v.pipe(v.string(), v.isoDate()),
+  }),
+]);
+
+/** A valid {@link Preview}: proposals within the setup's amount limit. */
 export const PreviewSchema: v.GenericSchema<unknown, Preview> = v.object({
-  amounts: v.record(v.string(), v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
+  proposed: v.record(v.string(), ProposalSchema),
+  from: v.record(v.string(), ProposalSchema),
   handEdited: v.array(v.string()),
   done: v.array(v.string()),
-  listed: v.optional(v.record(v.string(), v.string()), () => ({})),
 });
 
 const setupKey = (planId: string): string => `bb:setup:${planId}`;
@@ -76,7 +93,7 @@ function readJson(storage: Storage, key: string): { json: unknown } | 'corrupt' 
 
 /** A preview with no proposed changes. */
 export function emptyPreview(): Preview {
-  return { amounts: {}, handEdited: [], done: [], listed: {} };
+  return { proposed: {}, from: {}, handEdited: [], done: [] };
 }
 
 /**
