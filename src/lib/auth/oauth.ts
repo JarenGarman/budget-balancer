@@ -114,6 +114,16 @@ export function beginLogin(
 }
 
 /**
+ * Whether a URL fragment is an OAuth redirect from YNAB: it holds `access_token`, `error` or
+ * `state`. Only then may the app call {@link consumeLoginState} and {@link parseAuthCallback}; any
+ * other fragment (such as a `#setup=` share link) belongs to someone else.
+ */
+export function isOAuthResponse(hash: string): boolean {
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  return params.has('access_token') || params.has('error') || params.has('state');
+}
+
+/**
  * Returns the `state` saved by {@link beginLogin} and removes it, so one state is accepted at
  * most once. Returns `null` when none is saved.
  *

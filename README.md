@@ -9,7 +9,8 @@ It never writes to YNAB: it uses an OAuth token that YNAB itself limits to read-
 It is a static site with no backend. Your data goes only between your browser and
 `api.ynab.com`.
 
-> Status: early development. The app currently renders only its heading.
+> Status: early development. You can connect to YNAB and choose a plan; the split,
+> income and suggestions screens are still to come.
 
 ## Setup
 
@@ -52,7 +53,8 @@ pnpm e2e         # Playwright: WebKit at iPhone 17 / 17 Pro Max, Chromium deskto
 pnpm check       # type check, svelte-check, lint, format check, coverage, build
 ```
 
-Before the first e2e run: `pnpm exec playwright install webkit chromium`.
+Before the first e2e run: `pnpm exec playwright install webkit chromium`. The e2e tests
+never reach YNAB: they answer its API from `tests/fixtures/` and stand in for its login page.
 
 ## Configuration
 

@@ -4,6 +4,7 @@ import {
   buildAuthorizeUrl,
   clearToken,
   consumeLoginState,
+  isOAuthResponse,
   loadToken,
   parseAuthCallback,
   saveToken,
@@ -163,6 +164,21 @@ describe('beginLogin', () => {
     });
     beginLogin(storage, { assign: vi.fn(), origin: 'https://bb.example', pathname: '/' }, 'cid');
     expect(consumeLoginState(storage)).toBe('1-2-3-4-5');
+  });
+});
+
+describe('isOAuthResponse', () => {
+  it.each([
+    '#access_token=abc&state=s',
+    'access_token=abc',
+    '#error=access_denied&state=s',
+    '#state=s',
+  ])('is true for an OAuth redirect fragment: %s', (hash) => {
+    expect(isOAuthResponse(hash)).toBe(true);
+  });
+
+  it.each(['', '#', '#setup=abc', '#tab=needs'])('is false for any other fragment: %s', (hash) => {
+    expect(isOAuthResponse(hash)).toBe(false);
   });
 });
 

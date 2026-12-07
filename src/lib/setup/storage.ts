@@ -45,7 +45,8 @@ export interface Loaded<T> {
   problem: LoadProblem | null;
 }
 
-const PreviewSchema: v.GenericSchema<unknown, Preview> = v.object({
+/** A valid {@link Preview}: whole, non-negative amounts. */
+export const PreviewSchema: v.GenericSchema<unknown, Preview> = v.object({
   amounts: v.record(v.string(), v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   handEdited: v.array(v.string()),
   done: v.array(v.string()),

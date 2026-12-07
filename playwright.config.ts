@@ -41,5 +41,7 @@ export default defineConfig({
     command: `pnpm build && pnpm preview --port ${String(port)} --strictPort`,
     url: `http://localhost:${String(port)}`,
     reuseExistingServer: !process.env.CI,
+    // A fake client ID so the Connect button is enabled; e2e routes YNAB's authorize page.
+    env: { VITE_YNAB_CLIENT_ID: 'e2e-client-id' },
   },
 });
