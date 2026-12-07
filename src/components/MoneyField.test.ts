@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import MoneyField from './MoneyField.svelte';
 
-function field(value = 0) {
+function field(value = 0, validate?: (value: number) => string | null) {
   const onchange = vi.fn();
   // `props:` because `context` is also a Svelte mount option.
   const { rerender } = render(MoneyField, {
@@ -13,6 +13,7 @@ function field(value = 0) {
       suffix: 'per week',
       value,
       onchange,
+      validate,
     },
   });
   return { onchange, rerender, input: screen.getByRole('textbox', { name: /Minimum/ }) };
@@ -77,5 +78,17 @@ describe('MoneyField', () => {
     expect(input).toHaveProperty('value', '2');
     expect(input.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText(/Enter an amount/)).toBeNull();
+  });
+
+  it('shows the caller’s own error for an amount it rejects, and reports nothing', async () => {
+    const { input, onchange } = field(0, (v) => (v > 10_000 ? 'Keep it to $10 or less.' : null));
+    await type(input, '11');
+    expect(onchange).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById('m-error')?.textContent).toBe('Keep it to $10 or less.');
+
+    await type(input, '10');
+    expect(onchange).toHaveBeenCalledWith(10_000);
+    expect(input.getAttribute('aria-invalid')).toBe('false');
   });
 });

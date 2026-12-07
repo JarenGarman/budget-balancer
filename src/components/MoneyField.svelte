@@ -1,7 +1,8 @@
 <!--
   A dollar amount field. It reads what the user typed when they commit it (blur or Enter) and
-  calls `onchange` only with a valid amount of at most MAX_MILLI (the setup schema's limit);
-  anything else shows an inline error, announced through a live region, and changes nothing.
+  calls `onchange` only with a valid amount of at most MAX_MILLI (the setup schema's limit) that
+  `validate` accepts; anything else shows an inline error, announced through a live region, and
+  changes nothing.
 -->
 <script lang="ts">
   import type { Milli } from '../lib/domain/types';
@@ -20,9 +21,11 @@
     value: Milli;
     /** Called with a valid amount when the user commits the field (blur or Enter). */
     onchange: (value: Milli) => void;
+    /** Rules beyond the field's own: returns why `value` is not allowed, or `null`. */
+    validate?: (value: Milli) => string | null;
   }
 
-  let { id, label, context, suffix, value, onchange }: Props = $props();
+  let { id, label, context, suffix, value, onchange, validate }: Props = $props();
 
   // What the user typed; follows `value` whenever it changes from outside.
   let text = $derived(formatMoneyInput(value));
@@ -41,8 +44,9 @@
     } else if (parsed > MAX_MILLI) {
       failure = { message: `Enter ${formatMoney(MAX_MILLI).replace(/\.00$/, '')} or less.`, value };
     } else {
-      failure = null;
-      onchange(parsed);
+      const message = validate?.(parsed) ?? null;
+      failure = message === null ? null : { message, value };
+      if (message === null) onchange(parsed);
     }
   }
 </script>
