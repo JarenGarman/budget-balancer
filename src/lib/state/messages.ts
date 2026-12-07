@@ -1,7 +1,8 @@
 /** Wording for the errors the user sees. Nothing here is logged. */
 import type { AuthError } from '../auth/oauth';
+import type { ShareError } from '../setup/share';
 import type { LoadProblem } from '../setup/storage';
-import type { AppError, LoadProblems, ShownYnabError, Unsaved } from './app.svelte';
+import type { AppError, LoadProblems, PendingImport, ShownYnabError, Unsaved } from './app.svelte';
 
 /** Why a sign-in was refused, for the Connect screen. */
 export function authErrorMessage(reason: AuthError): string {
@@ -65,4 +66,18 @@ export function unsavedMessage(unsaved: Unsaved): string | null {
   if (what.length === 0) return null;
   const changes = what.length === 1 ? 'change' : 'changes';
   return `Your latest ${what.join(' and ')} ${changes} could not be saved on this device.`;
+}
+
+/** Why a setup link or file could not be imported. */
+export function shareErrorMessage(error: ShareError, source: PendingImport['source']): string {
+  switch (error) {
+    case 'corrupt':
+      return `This setup ${source} is damaged and could not be read.`;
+    case 'unsupported_version': {
+      const again = source === 'link' ? 'open the link again' : 'import the file again';
+      return `A newer version of Budget Balancer made this setup. Reload the page to update the app, then ${again}.`;
+    }
+    case 'invalid':
+      return `This setup ${source} does not hold a valid setup, so nothing was imported.`;
+  }
 }

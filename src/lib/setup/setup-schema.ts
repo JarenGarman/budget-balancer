@@ -19,7 +19,7 @@ import {
   DEFAULT_WEIGHTS,
   ROUNDING_UNITS,
   type IncomeSource,
-  type Milli,
+  type RoundingUnit,
   type Setup,
 } from '../domain/types';
 import type { Result } from '../result';
@@ -119,7 +119,7 @@ export const SetupSchema: v.GenericSchema<unknown, Setup> = v.object({
 });
 
 /** The setup's rounding unit, or whole currency units when it has none. */
-export function roundingUnitOf(s: Setup): Milli {
+export function roundingUnitOf(s: Setup): RoundingUnit {
   return s.roundingUnit ?? DEFAULT_ROUNDING_UNIT;
 }
 

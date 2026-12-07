@@ -476,6 +476,71 @@ describe('Workspace', () => {
     });
   });
 
+  describe('setup and sharing', () => {
+    /** The Setup region's disclosure button, inside its level-3 heading. */
+    function toggle(): HTMLElement {
+      const heading = within(panel('Setup')).getByRole('heading', { level: 3 });
+      return within(heading).getByRole('button');
+    }
+
+    it('keeps the Setup section closed until opened, then saves settings', async () => {
+      stubViewport(true);
+      const { store, storage } = await ready();
+      render(Workspace, { store });
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('button', { name: 'Send setup' })).toBeNull();
+
+      await fireEvent.click(toggle());
+      expect(screen.getByRole('button', { name: 'Send setup' })).toBeTruthy();
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Round goals to' }), {
+        target: { value: '10000' },
+      });
+      await commitText(screen.getByRole('textbox', { name: 'Tier A weight' }), '3');
+      const share = (g: string) => screen.getByRole('textbox', { name: `${g} share (%)` });
+      await fireEvent.input(share('Needs'), { target: { value: '60' } });
+      await fireEvent.input(share('Wants'), { target: { value: '20' } });
+      await fireEvent.click(screen.getByRole('button', { name: 'Save shares' }));
+
+      expect(store.setup).toMatchObject({
+        roundingUnit: 10_000,
+        weights: { A: 3 },
+        shares: { need: 60, want: 20, savings: 20 },
+      });
+      expect(JSON.parse(storage.getItem('bb:setup:p1') ?? '{}')).toMatchObject({
+        roundingUnit: 10_000,
+      });
+    });
+
+    it('asks before replacing the setup with an imported one', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      store.importFileText(
+        JSON.stringify({ ...store.setup, shares: { need: 40, want: 40, savings: 20 } }),
+      );
+      await tick();
+      const prompt = panel('Setup from a file');
+      expect(within(prompt).getByText('Replace this device’s setup?')).toBeTruthy();
+
+      await fireEvent.click(within(prompt).getByRole('button', { name: 'Replace setup' }));
+      expect(store.setup?.shares).toEqual({ need: 40, want: 40, savings: 20 });
+      expect(screen.queryByRole('region', { name: 'Setup from a file' })).toBeNull();
+    });
+
+    it('leaves the setup alone when an import is cancelled', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      const before = store.setup;
+      store.importFileText('not json');
+      await tick();
+      const prompt = panel('Setup from a file');
+      await fireEvent.click(within(prompt).getByRole('button', { name: 'Dismiss' }));
+      expect(store.setup).toBe(before);
+      expect(store.pendingImport).toBeNull();
+    });
+  });
+
   describe('preview and changes', () => {
     const groceries = (weekly: number): YnabCategory => ({
       ...category('g', 'Groceries'),
