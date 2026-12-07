@@ -13,32 +13,68 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function signedOutStore() {
+function signedOutStore(beginLogin: (() => void) | null = vi.fn()) {
   const ynab = new FakeYnab();
   return createAppStore({
     storage: new FakeStorage(),
     session: new FakeStorage(),
     client: ynab.client,
     now: () => 0,
+    beginLogin,
   });
 }
 
 describe('App', () => {
   it('renders the app heading', () => {
-    render(App, { store: signedOutStore(), connect: vi.fn() });
+    render(App, { store: signedOutStore() });
     const heading = screen.getByRole('heading', { level: 1, name: 'Budget Balancer' });
     expect(heading.textContent).toBe('Budget Balancer');
   });
 
-  it('shows the connect screen when signed out', () => {
-    render(App, { store: signedOutStore(), connect: vi.fn() });
-    expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
+  it('starts the login from the connect screen when signed out', async () => {
+    const begin = vi.fn();
+    render(App, { store: signedOutStore(begin) });
+    await fireEvent.click(screen.getByRole('button', { name: 'Connect YNAB' }));
+    expect(begin).toHaveBeenCalledOnce();
+  });
+
+  it('disables Connect when the build has no client ID', () => {
+    render(App, { store: signedOutStore(null) });
+    expect(screen.getByRole('button', { name: 'Connect YNAB' })).toHaveProperty('disabled', true);
+  });
+
+  it('says why a sign-in was rejected', async () => {
+    const store = signedOutStore();
+    await store.start('#error=access_denied&state=s');
+    render(App, { store });
+    expect(screen.getByRole('alert').textContent).toContain('That sign-in could not be verified');
+  });
+
+  it('shows a storage error with no Try again before a plan is open', () => {
+    const store = signedOutStore(() => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+    store.connect();
+    render(App, { store });
+    expect(screen.getByRole('alert').textContent).toContain('would not let Budget Balancer');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
+  it('keeps an open plan on screen when it fails to load', async () => {
+    const { store, ynab } = storeRig(['Household', 'Side job']);
+    ynab.categories.set('p1', { ok: false, error: { kind: 'network' } });
+    await store.start('');
+    await store.choosePlan('p1');
+    render(App, { store });
+    expect(screen.getByRole('heading', { level: 2, name: 'Household' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Switch plan' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Could not reach YNAB');
   });
 
   it('goes from the plan picker to the workspace', async () => {
     const { store } = storeRig(['Household', 'Side job']);
     await store.start('');
-    render(App, { store, connect: vi.fn() });
+    render(App, { store });
 
     await fireEvent.click(screen.getByRole('button', { name: 'Side job' }));
     await vi.waitFor(() => {
@@ -49,7 +85,7 @@ describe('App', () => {
   it('says it is connecting while the plans load', async () => {
     const { store } = storeRig();
     const started = store.start('');
-    render(App, { store, connect: vi.fn() });
+    render(App, { store });
     expect(screen.getByRole('status').textContent).toContain('Connecting to YNAB');
     await started;
   });
@@ -58,13 +94,13 @@ describe('App', () => {
     const { store, ynab } = storeRig(['Household', 'Side job']);
     ynab.plans = { ok: false, error: { kind: 'network' } };
     await store.start('');
-    render(App, { store, connect: vi.fn() });
+    render(App, { store });
     expect(screen.getByRole('alert').textContent).toContain('Could not reach YNAB');
 
     ynab.plans = { ok: true, value: [] };
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await vi.waitFor(() => {
-      expect(screen.getByText('No plans found in your YNAB account.')).toBeTruthy();
+      expect(screen.getByText(/No plans found in your YNAB account/)).toBeTruthy();
     });
   });
 
@@ -72,7 +108,7 @@ describe('App', () => {
     const { store, ynab } = storeRig();
     ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
     await store.start('');
-    render(App, { store, connect: vi.fn() });
+    render(App, { store });
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 });

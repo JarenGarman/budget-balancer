@@ -3,17 +3,22 @@
   import PlanPicker from './components/PlanPicker.svelte';
   import Workspace from './components/Workspace.svelte';
   import type { AppStore } from './lib/state/app.svelte';
-  import { ynabErrorMessage } from './lib/state/messages';
+  import { appErrorMessage } from './lib/state/messages';
 
   interface Props {
     store: AppStore;
-    /** Starts the YNAB login; `null` when this build has no OAuth client ID. */
-    connect: (() => void) | null;
   }
 
-  let { store, connect }: Props = $props();
+  let { store }: Props = $props();
 
   let authError = $derived(store.error?.source === 'auth' ? store.error.reason : null);
+  let connect = $derived(
+    store.canConnect
+      ? () => {
+          store.connect();
+        }
+      : null,
+  );
 </script>
 
 <header class="app-header">
@@ -31,25 +36,24 @@
         void store.choosePlan(id);
       }}
     />
-  {:else if store.phase === 'error'}
-    <section class="failure">
-      <p role="alert">
-        {store.error?.source === 'ynab'
-          ? ynabErrorMessage(store.error.error)
-          : 'Something went wrong.'}
-      </p>
-      <button
-        type="button"
-        class="primary"
-        onclick={() => {
-          void store.retry();
-        }}
-      >
-        Try again
-      </button>
-    </section>
   {:else if store.planId !== null}
-    <Workspace {store} {connect} />
+    <!-- An open plan stays on screen through expiry and errors, so Switch plan stays reachable. -->
+    <Workspace {store} />
+  {:else if store.phase === 'error' && store.error !== null}
+    <section class="failure">
+      <p role="alert">{appErrorMessage(store.error)}</p>
+      {#if store.error.source === 'ynab'}
+        <button
+          type="button"
+          class="primary"
+          onclick={() => {
+            void store.retry();
+          }}
+        >
+          Try again
+        </button>
+      {/if}
+    </section>
   {:else if store.phase === 'expired'}
     <ConnectScreen {connect} error={null} expired={true} />
   {:else}

@@ -36,6 +36,8 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
     },
   };
 
+  // Playwright runs the most recently added matching route first, so the YNAB routes below win
+  // over this catch-all for their hosts; everything else outside localhost is refused.
   await page.route(
     (url) => url.hostname !== 'localhost',
     async (route) => {

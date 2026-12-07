@@ -2,15 +2,13 @@
   import { MediaQuery } from 'svelte/reactivity';
   import type { Group } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
-  import { loadProblemMessage } from '../lib/state/messages';
+  import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
 
   interface Props {
     store: AppStore;
-    /** Starts the YNAB login again; `null` when this build has no OAuth client ID. */
-    connect: (() => void) | null;
   }
 
-  let { store, connect }: Props = $props();
+  let { store }: Props = $props();
 
   const GROUPS: readonly { id: Group; label: string }[] = [
     { id: 'need', label: 'Needs' },
@@ -18,7 +16,10 @@
     { id: 'savings', label: 'Savings' },
   ];
 
-  /** At 768 px and up the groups sit side by side; below, one at a time behind tabs (spec §5.10). */
+  /**
+   * Below 768 px the groups show one at a time behind tabs (spec §5.10, iPhone). From 768 px
+   * they sit side by side; from 1024 px the summary and changes move to a side panel (desktop).
+   */
   const wide = new MediaQuery('min-width: 768px');
 
   let selected = $state<Group>('need');
@@ -30,6 +31,8 @@
       return problem === null ? [] : [loadProblemMessage(what, problem)];
     }),
   );
+
+  let unsaved = $derived(unsavedMessage(store.unsaved));
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
   function onTabKey(event: KeyboardEvent, index: number): void {
@@ -49,32 +52,51 @@
 </script>
 
 <div class="workspace">
-  <div class="main">
-    <header class="plan-bar">
-      <h2>{store.plan?.name ?? 'Plan'}</h2>
-      {#if store.plans.length > 1}
-        <button
-          type="button"
-          onclick={() => {
-            store.switchPlan();
-          }}
-        >
-          Switch plan
-        </button>
-      {/if}
-    </header>
+  <header class="plan-bar">
+    <h2>{store.plan?.name ?? 'Plan'}</h2>
+    {#if store.plans.length > 1}
+      <button
+        type="button"
+        onclick={() => {
+          store.switchPlan();
+        }}
+      >
+        Switch plan
+      </button>
+    {/if}
+  </header>
 
+  <div class="banners">
     {#if store.phase === 'expired'}
       <div role="alert" class="banner">
-        <p>Your connection to YNAB has expired. Your setup and preview are saved on this device.</p>
+        <p>Your connection to YNAB has expired. Reconnect to keep working with this plan.</p>
         <button
           type="button"
           class="primary"
-          disabled={connect === null}
-          onclick={() => connect?.()}
+          disabled={!store.canConnect}
+          onclick={() => {
+            store.connect();
+          }}
         >
           Reconnect YNAB
         </button>
+      </div>
+    {/if}
+
+    {#if store.phase === 'error' && store.error !== null}
+      <div role="alert" class="banner">
+        <p>{appErrorMessage(store.error)}</p>
+        {#if store.error.source === 'ynab'}
+          <button
+            type="button"
+            class="primary"
+            onclick={() => {
+              void store.retry();
+            }}
+          >
+            Try again
+          </button>
+        {/if}
       </div>
     {/if}
 
@@ -95,66 +117,66 @@
       </div>
     {/if}
 
-    {#if store.saveFailed}
+    {#if unsaved !== null}
       <p role="alert" class="banner">
-        Your last change could not be saved on this device. It stays on screen until you reload.
+        {unsaved} It stays on screen, but reloading the page will lose it.
       </p>
     {/if}
+  </div>
 
-    <section class="summary" aria-labelledby="summary-heading">
-      <h3 id="summary-heading" class="visually-hidden">Summary</h3>
-      {#if store.phase === 'loading'}
-        <p role="status">Loading categories…</p>
-      {:else}
-        <p>{store.categories.length} categories loaded</p>
-      {/if}
-    </section>
-
-    {#if !wide.current}
-      <div class="tabs" role="tablist" aria-label="Groups">
-        {#each GROUPS as group, index (group.id)}
-          <button
-            type="button"
-            role="tab"
-            id="tab-{group.id}"
-            aria-selected={selected === group.id}
-            aria-controls="panel-{group.id}"
-            tabindex={selected === group.id ? 0 : -1}
-            bind:this={tabs[group.id]}
-            onclick={() => {
-              selected = group.id;
-            }}
-            onkeydown={(event) => {
-              onTabKey(event, index);
-            }}
-          >
-            {group.label}
-          </button>
-        {/each}
-      </div>
+  <section class="summary" aria-labelledby="summary-heading">
+    <h3 id="summary-heading" class="visually-hidden">Summary</h3>
+    {#if store.phase === 'loading'}
+      <p role="status">Loading categories…</p>
+    {:else}
+      <p>{store.categories.length} categories loaded</p>
     {/if}
+  </section>
 
-    <div class="groups">
-      {#each GROUPS as group (group.id)}
-        {#if wide.current}
-          <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
-            <h3 id="heading-{group.id}">{group.label}</h3>
-            <p class="empty">No categories in {group.label} yet.</p>
-          </section>
-        {:else}
-          <div
-            class="group"
-            id="panel-{group.id}"
-            role="tabpanel"
-            aria-labelledby="tab-{group.id}"
-            hidden={selected !== group.id}
-            tabindex="0"
-          >
-            <p class="empty">No categories in {group.label} yet.</p>
-          </div>
-        {/if}
+  {#if !wide.current}
+    <div class="tabs" role="tablist" aria-label="Groups">
+      {#each GROUPS as group, index (group.id)}
+        <button
+          type="button"
+          role="tab"
+          id="tab-{group.id}"
+          aria-selected={selected === group.id}
+          aria-controls="panel-{group.id}"
+          tabindex={selected === group.id ? 0 : -1}
+          bind:this={tabs[group.id]}
+          onclick={() => {
+            selected = group.id;
+          }}
+          onkeydown={(event) => {
+            onTabKey(event, index);
+          }}
+        >
+          {group.label}
+        </button>
       {/each}
     </div>
+  {/if}
+
+  <div class="groups">
+    {#each GROUPS as group (group.id)}
+      {#if wide.current}
+        <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
+          <h3 id="heading-{group.id}">{group.label}</h3>
+          <p class="empty">No categories in {group.label} yet.</p>
+        </section>
+      {:else}
+        <div
+          class="group"
+          id="panel-{group.id}"
+          role="tabpanel"
+          aria-labelledby="tab-{group.id}"
+          hidden={selected !== group.id}
+          tabindex="0"
+        >
+          <p class="empty">No categories in {group.label} yet.</p>
+        </div>
+      {/if}
+    {/each}
   </div>
 
   <section class="changes" aria-labelledby="changes-heading">
@@ -164,8 +186,8 @@
 </div>
 
 <style>
-  .workspace,
-  .main {
+  /* Phone order: plan, banners, pinned summary, tabs, group, changes. */
+  .workspace {
     display: grid;
     gap: var(--space-3);
   }
@@ -180,6 +202,15 @@
 
   .plan-bar h2 {
     margin: 0;
+  }
+
+  .banners {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .banners:empty {
+    display: none;
   }
 
   /* Pinned under the top safe area on phones, so the split stays in view while scrolling. */
@@ -232,16 +263,35 @@
     }
   }
 
-  /* Desktop: the groups take the main area and the changes sit in a side panel (spec §5.10). */
+  /* Desktop: groups in the main column; summary and changes in a side panel (spec §5.10). */
   @media (min-width: 1024px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) 20rem;
+      grid-template-rows: auto auto 1fr;
       align-items: start;
     }
 
+    .plan-bar {
+      grid-area: 1 / 1;
+    }
+
+    .banners {
+      grid-area: 2 / 1;
+    }
+
+    .groups {
+      grid-area: 3 / 1;
+    }
+
+    .summary {
+      grid-area: 1 / 2 / 3 / 3;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-3);
+    }
+
     .changes {
-      position: sticky;
-      top: var(--space-3);
+      grid-area: 3 / 2;
     }
   }
 </style>

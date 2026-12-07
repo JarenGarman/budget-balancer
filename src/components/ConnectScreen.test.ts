@@ -25,7 +25,7 @@ describe('ConnectScreen', () => {
   it('disables connecting when the build has no client ID', () => {
     render(ConnectScreen, { connect: null, error: null, expired: false });
     const button = screen.getByRole('button', { name: 'Connect YNAB' });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button).toHaveProperty('disabled', true);
     expect(screen.getByText(/VITE_YNAB_CLIENT_ID/)).toBeTruthy();
   });
 });

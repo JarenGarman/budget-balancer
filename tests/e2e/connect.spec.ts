@@ -81,6 +81,7 @@ test('lays out the groups for the screen size', async ({ page }) => {
     await expect(page.getByRole('tabpanel')).toHaveCount(1);
   } else {
     await expect(page.getByRole('tablist')).toHaveCount(0);
+    const summary = await page.getByRole('region', { name: 'Summary' }).boundingBox();
     const needs = await page.getByRole('region', { name: 'Needs' }).boundingBox();
     const savings = await page.getByRole('region', { name: 'Savings' }).boundingBox();
     const side = await changes.boundingBox();
@@ -89,5 +90,23 @@ test('lays out the groups for the screen size', async ({ page }) => {
     expect(savings?.x ?? 0).toBeGreaterThan(needs?.x ?? 0);
     expect(savings?.y).toBe(needs?.y);
     expect(side?.x ?? 0).toBeGreaterThan(savings?.x ?? 0);
+    if (width >= 1024) {
+      // Summary and changes share the side panel (spec §5.10).
+      expect(summary?.x).toBe(side?.x);
+      expect(summary?.y ?? 0).toBeLessThan(side?.y ?? 0);
+    }
   }
+});
+
+test('says why when YNAB refuses the sign-in', async ({ page }) => {
+  const ynab = await mockYnab(page);
+  await page.goto('/');
+  await page.evaluate(() => {
+    sessionStorage.setItem('bb.oauth.state', 's');
+  });
+  await page.goto('/?refused#error=access_denied&state=s');
+  await expect(page.getByRole('alert')).toContainText('YNAB access was not granted');
+  await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeEnabled();
+  expect(page.url()).not.toContain('#');
+  expect(ynab.apiRequests).toEqual([]);
 });

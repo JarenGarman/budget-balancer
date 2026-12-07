@@ -32,7 +32,7 @@ describe('PlanPicker', () => {
 
   it('says so when YNAB has no plans', () => {
     render(PlanPicker, { plans: [], current: null, choose: vi.fn() });
-    expect(screen.getByText('No plans found in your YNAB account.')).toBeTruthy();
+    expect(screen.getByText(/No plans found in your YNAB account/)).toBeTruthy();
     expect(screen.queryAllByRole('button')).toEqual([]);
   });
 });

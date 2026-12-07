@@ -453,38 +453,7 @@ Priority P2 · Depends on: 4, 5, 9 · Branch: `feat/app-shell`
 
 **Produces (`app.svelte.ts`):** `createAppStore(deps: { storage: Storage; session: Storage; client: (token: string) => YnabClient; now: () => number })` with runes state `phase: 'signed-out' | 'choosing-plan' | 'loading' | 'ready' | 'expired' | 'error'`, `plans`, `planId`, `categories: YnabCategory[]`, `setup: Setup`, `preview: Preview`, and methods `handleCallback(hash)`, `choosePlan(id)`, `reload()`, `updateSetup(fn: (s: Setup) => Setup)`, `updatePreview(fn)`. Setup and preview save on every change.
 
-_As built (PR #31):_ `createAppStore` returns an `AppStore` class. Its state:
-
-- `setup` is `Setup | null` (null until a plan is open).
-- `error: AppError | null` is either `{ source: 'auth', reason }` or `{ source: 'ynab', error }`. The YNAB error is never `aborted` or `unauthorized`.
-- `plan` is derived: the open plan's summary.
-- `loadProblems: { setup, preview }`.
-- `saveFailed`.
-
-Extra methods:
-
-- `start(hash)` runs on page load. Only a fragment that `isOAuthResponse` accepts (new in `oauth.ts`) consumes the login state. `boot()` in `state/boot.ts` removes that fragment from the URL first.
-- `switchPlan()` cancels any request in flight and shows the picker.
-- `retry()` reloads the open plan, or lists the plans again if none is open.
-- `replaceSavedData()` saves over unreadable entries.
-
-Behaviour:
-
-- All YNAB calls share one `AbortController`, so a new request cancels the old one, and an aborted result is dropped.
-- A 401, or a token past its expiry, sets `expired` and clears the token. Categories, setup and preview are kept, and `Workspace` stays on screen with a Reconnect banner.
-- While a `loadProblems` entry is set, changes to that entry stay in memory and are not saved.
-- `updateSetup` and `updatePreview` validate every result and throw `RangeError` on an invalid one, saved or not.
-- A `DOMException` from storage sets `saveFailed`; any other error propagates. Reads from storage are not caught.
-- The last plan ID is kept in `localStorage` under `bb:last-plan` and opens directly if it is still in the plan list (spec §5.1 and §5.11 updated to match).
-
-Exports and conventions:
-
-- `setup/storage.ts` now exports `PreviewSchema`.
-- `config/config.ts` `readClientId` treats the `.env.example` placeholder as unset; `ConnectScreen` then disables Connect.
-- Components take the store, plus `connect: (() => void) | null`.
-- `Workspace` uses `MediaQuery('min-width: 768px')`: below it, ARIA tabs (arrow keys, Home and End); from it, labelled regions. Component tests stub `matchMedia` with `stubViewport` from `components/test-fixtures.ts`.
-- Task 11 fills the group panels and the summary slot.
-- In e2e, `mockYnab(page)` must be called before the first `goto`. It also blocks every non-localhost host and records it in `otherHosts`. `connect(page)` runs the real login against a stand-in authorize page.
+_As built (PR #31):_ `createAppStore` returns an `AppStore`. `AppDeps` adds `beginLogin: (() => void) | null` (`null` when the build has no client ID; see `readClientId` in `config/config.ts`), read through `canConnect` and `connect()`. Extra state: `plan` (derived summary), `error: AppError | null` (`auth`, `ynab` (never `aborted`/`unauthorized`), `storage`, `unexpected`), `loadProblems` and `unsaved: { setup, preview }`; `setup` is `null` until a plan is open. Extra methods: `start(hash)` (page load; only an `isOAuthResponse` fragment, new in `oauth.ts`, consumes the login state, and `boot()` strips it from the URL first), `switchPlan()`, `retry()`, `replaceSavedData()`. The async methods never reject on an expected failure: YNAB errors, and a storage `DOMException` on any read or write, become `phase: 'error'`; any other throw becomes `unexpected` and is rethrown. At most one request is in flight, and starting one, expiry or `switchPlan` aborts the one before, whose result is dropped. 401 or an expired token clears the token and sets `expired` but keeps the plan, categories, setup and preview; an open plan stays in `Workspace` through `expired` and `error`. `updateSetup`/`updatePreview` throw `RangeError` on an invalid value or a setup for another plan, and do not save an entry listed in `loadProblems`; a failed save sets that entry's `unsaved` flag until it is next saved. Failing to save `bb:last-plan` (spec §5.1 and §5.11 updated to match) is ignored. Exports: `PreviewSchema` from `setup/storage.ts`; `openStorage` (`state/browser.ts`) returns `null` when site storage is blocked, and `main.ts` then shows a message. Layout: tabs below 768 px; three columns from 768 px; summary and changes in a side panel from 1024 px. Task 11 fills the group panels and the summary slot. Component tests stub `matchMedia` with `stubViewport`; e2e calls `mockYnab(page)` before the first `goto`, and it refuses (and records in `otherHosts`) every other non-localhost host.
 
 - [ ] **Step 1: Failing tests:** store — callback stores token and lists plans; one plan → skips picker; 401 during `reload()` → phase `expired` and `preview` unchanged (**Review Focus 1**); after reconnect the last plan reloads. e2e — connect → plan picker → workspace shows plan name; the token is removed from the URL.
 - [ ] **Step 2–4:** FAIL → implement → PASS (all three Playwright projects).

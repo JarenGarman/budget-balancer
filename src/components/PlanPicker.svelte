@@ -14,7 +14,7 @@
 <section class="picker" aria-labelledby="picker-heading">
   <h2 id="picker-heading">Choose a plan</h2>
   {#if plans.length === 0}
-    <p>No plans found in your YNAB account.</p>
+    <p>No plans found in your YNAB account. Create one in YNAB, then reload this page.</p>
   {:else}
     <ul>
       {#each plans as plan (plan.id)}

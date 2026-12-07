@@ -110,7 +110,7 @@ YNAB category notes (more manual, and the income setup would still need a file).
 3. Keep the token in memory and `sessionStorage` only (never `localStorage`). Track its
    expiry; on expiry or 401, show "Reconnect" without losing preview state.
 4. Plan picker if the user has more than one plan; remember the last used plan (its ID in
-   `localStorage`) and open it directly on the next connect if it still exists.
+   `localStorage`) and open it directly on the next connect or page load if it still exists.
 
 ### 5.2 Categories and tags
 

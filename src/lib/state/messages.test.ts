@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { authErrorMessage, loadProblemMessage, ynabErrorMessage } from './messages';
+import {
+  appErrorMessage,
+  authErrorMessage,
+  loadProblemMessage,
+  unsavedMessage,
+  ynabErrorMessage,
+} from './messages';
 
 describe('authErrorMessage', () => {
   it.each([
@@ -53,5 +59,48 @@ describe('loadProblemMessage', () => {
     ],
   ] as const)('explains %s', (problem, what, text) => {
     expect(loadProblemMessage(what, problem)).toBe(text);
+  });
+});
+
+describe('appErrorMessage', () => {
+  it('explains a storage failure and what to do', () => {
+    expect(appErrorMessage({ source: 'storage' })).toBe(
+      'This browser would not let Budget Balancer use storage for this site. Allow site data (and free up space if it is full), then reload the page.',
+    );
+  });
+
+  it('explains an unexpected failure', () => {
+    expect(appErrorMessage({ source: 'unexpected' })).toBe(
+      'Something went wrong. Reload the page to try again.',
+    );
+  });
+
+  it('uses the YNAB and sign-in wording for those errors', () => {
+    expect(appErrorMessage({ source: 'ynab', error: { kind: 'network' } })).toBe(
+      ynabErrorMessage({ kind: 'network' }),
+    );
+    expect(appErrorMessage({ source: 'auth', reason: 'malformed' })).toBe(
+      authErrorMessage('malformed'),
+    );
+  });
+});
+
+describe('unsavedMessage', () => {
+  it.each([
+    [
+      { setup: true, preview: false },
+      'Your latest setup change could not be saved on this device.',
+    ],
+    [
+      { setup: false, preview: true },
+      'Your latest preview change could not be saved on this device.',
+    ],
+    [
+      { setup: true, preview: true },
+      'Your latest setup and preview changes could not be saved on this device.',
+    ],
+    [{ setup: false, preview: false }, null],
+  ])('describes %o', (unsaved, text) => {
+    expect(unsavedMessage(unsaved)).toBe(text);
   });
 });

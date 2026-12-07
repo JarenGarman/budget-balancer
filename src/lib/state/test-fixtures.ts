@@ -33,6 +33,27 @@ export class FullStorage extends FakeStorage {
   }
 }
 
+/**
+ * A `Storage` that throws `error()` on a read or write of a key that `fails` matches; other keys
+ * work. The default error is a full `localStorage`.
+ */
+export class FailingStorage extends FakeStorage {
+  constructor(
+    public fails: (key: string, op: 'get' | 'set') => boolean,
+    private readonly error: () => Error = () => new DOMException('full', 'QuotaExceededError'),
+  ) {
+    super();
+  }
+  override getItem(key: string): string | null {
+    if (this.fails(key, 'get')) throw this.error();
+    return super.getItem(key);
+  }
+  override setItem(key: string, value: string): void {
+    if (this.fails(key, 'set')) throw this.error();
+    super.setItem(key, value);
+  }
+}
+
 type Reply<T> = Result<T, YnabError> | Promise<Result<T, YnabError>>;
 
 /** One request the fake received. */

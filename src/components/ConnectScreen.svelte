@@ -17,7 +17,7 @@
 <section class="connect" aria-labelledby="connect-heading">
   <h2 id="connect-heading">{expired ? 'Reconnect to YNAB' : 'Connect to YNAB'}</h2>
   {#if expired}
-    <p>Your connection to YNAB has expired. Your setup and preview are saved on this device.</p>
+    <p>Your connection to YNAB has expired. Reconnect to keep working.</p>
   {:else}
     <p>
       Budget Balancer reads your plan's goals with a read-only token. It never changes anything in
