@@ -13,7 +13,15 @@
  */
 import * as v from 'valibot';
 import { planningIncome } from '../domain/income';
-import { DEFAULT_SHARES, DEFAULT_WEIGHTS, type IncomeSource, type Setup } from '../domain/types';
+import {
+  DEFAULT_ROUNDING_UNIT,
+  DEFAULT_SHARES,
+  DEFAULT_WEIGHTS,
+  ROUNDING_UNITS,
+  type IncomeSource,
+  type Milli,
+  type Setup,
+} from '../domain/types';
 import type { Result } from '../result';
 
 /** The only schema version this build reads and writes. */
@@ -107,7 +115,13 @@ export const SetupSchema: v.GenericSchema<unknown, Setup> = v.object({
     v.object({ need: ShareSchema, want: ShareSchema, savings: ShareSchema }),
     v.check((s) => s.need + s.want + s.savings === 100, 'shares must total 100'),
   ),
+  roundingUnit: v.optional(v.picklist(ROUNDING_UNITS)),
 });
+
+/** The setup's rounding unit, or whole currency units when it has none. */
+export function roundingUnitOf(s: Setup): Milli {
+  return s.roundingUnit ?? DEFAULT_ROUNDING_UNIT;
+}
 
 /** An empty setup for a plan: nothing tagged, no income, default weights and 50/30/20 shares. */
 export function defaultSetup(planId: string): Setup {

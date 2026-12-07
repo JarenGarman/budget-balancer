@@ -79,7 +79,7 @@ export function perPeriod(goal: ChangeableGoal, proposal: GoalProposal | undefin
  * Why a hand-typed figure cannot be used, or `null`: it must be a whole number of rounding units,
  * so hand edits follow the same rounding rule as suggestions (ADR 0006).
  *
- * @param unit - The rounding unit, a positive integer (Task 14 must validate the setting).
+ * @param unit - The rounding unit, a positive integer (the setup schema allows only `ROUNDING_UNITS`).
  */
 export function checkHandEdit(value: Milli, unit: Milli): string | null {
   if (value % unit === 0) return null;

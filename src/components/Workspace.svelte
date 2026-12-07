@@ -8,12 +8,18 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
-  import { buildChangeList, DEFAULT_ROUNDING_UNIT, toggleDone } from '../lib/domain/changes';
+  import { buildChangeList, toggleDone } from '../lib/domain/changes';
   import { isChangeable } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
   import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
   import type { Split } from '../lib/domain/split';
-  import type { Group, IncomeSource, Milli } from '../lib/domain/types';
+  import {
+    DEFAULT_ROUNDING_UNIT,
+    type Group,
+    type IncomeSource,
+    type Milli,
+  } from '../lib/domain/types';
+  import { roundingUnitOf } from '../lib/setup/setup-schema';
   import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
@@ -122,7 +128,9 @@
       throw error;
     }
   });
-  const unit: Milli = DEFAULT_ROUNDING_UNIT;
+  let unit = $derived<Milli>(
+    store.setup === null ? DEFAULT_ROUNDING_UNIT : roundingUnitOf(store.setup),
+  );
 
   let hasPreview = $derived(
     Object.keys(store.preview.proposed).length > 0 || store.preview.handEdited.length > 0,

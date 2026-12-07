@@ -200,8 +200,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   through an optional planning amount the user enters, and never appear in the change
   list.
 - Suggested monthly amounts are converted back into each goal's own cadence (a weekly
-  goal stays weekly) and rounded to whole currency units (builder's call: the rounding
-  rule is a setting, default whole dollars). Rounding never takes a goal below its minimum;
+  goal stays weekly) and rounded to a whole number of the setup's rounding unit ($0.01, $1,
+  $5 or $10; default $1). Rounding never takes a goal below its minimum;
   it rounds up one unit instead.
 - "Apply suggestions" copies them into the preview, starting each run from the current YNAB
   goals. It is off while there is no planning income. The user can then edit any goal by
@@ -228,8 +228,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.9 Setup sharing
 
-- **Setup** = tags, tiers, locks, minimums, weights, target shares, income sources (not
-  the token, not the preview).
+- **Setup** = tags, tiers, locks, minimums, weights, target shares, rounding unit, income
+  sources (not the token, not the preview).
 - **Share link:** setup JSON, compressed (`CompressionStream`), base64url-encoded, in
   the URL **fragment** (never sent to the server). Opening it shows a summary and asks
   "Replace this device's setup?" before importing, then strips the fragment from the

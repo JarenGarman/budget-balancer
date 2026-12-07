@@ -12,13 +12,7 @@ import {
   type ChangeableGoal,
   type Goal,
 } from './goals';
-import type { GoalProposal, Milli } from './types';
-
-/**
- * Proposed goals are rounded to this many milliunits: whole currency units (spec §5.7). Task 14
- * makes it a setting.
- */
-export const DEFAULT_ROUNDING_UNIT: Milli = 1000;
+import type { GoalProposal } from './types';
 
 /**
  * Where a change stands: still to make, ticked off by the user, or already made in YNAB (its

@@ -565,6 +565,22 @@ describe('Workspace', () => {
       expect(store.preview.proposed).toEqual({});
     });
 
+    it('rounds to the setup rounding unit', async () => {
+      const { store } = await planned();
+      store.updateSetup((s) => ({ ...s, roundingUnit: 5000 }));
+      await commitText(newGoal(), '48');
+      expect(screen.getByText('Enter a multiple of $5.')).toBeTruthy();
+      await commitText(newGoal(), '50.00');
+      expect(store.preview.proposed).toHaveProperty('g');
+
+      // Without the hand edit, suggestions round Groceries' $46/week to $45 under the $5 unit.
+      await fireEvent.click(screen.getByRole('button', { name: 'Reset preview' }));
+      await apply();
+      expect(
+        within(panel('Changes')).getByRole('checkbox', { name: 'Groceries: $60/week → $45/week' }),
+      ).toBeTruthy();
+    });
+
     it('ticks a change off and back, and saves each', async () => {
       const { store, storage } = await planned();
       await apply();
