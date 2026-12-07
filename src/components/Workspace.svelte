@@ -1,7 +1,17 @@
 <script lang="ts">
   import { MediaQuery } from 'svelte/reactivity';
+  import {
+    categoryRows,
+    currentSplit,
+    withCategory,
+    type CategoryPatch,
+    type Place,
+  } from '../lib/domain/categorize';
   import type { Group } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
+  import GroupPanel from './GroupPanel.svelte';
+  import SummaryBar from './SummaryBar.svelte';
+  import UntaggedList from './UntaggedList.svelte';
   import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
 
   interface Props {
@@ -33,6 +43,29 @@
   );
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
+  let split = $derived(store.setup === null ? null : currentSplit(rows, store.setup));
+  const inPlace = (place: Place) => rows.filter((r) => r.place === place);
+
+  const PLACE_LABELS: Record<Place, string> = {
+    need: 'Needs',
+    want: 'Wants',
+    savings: 'Savings',
+    excluded: 'Excluded',
+    untagged: 'Untagged',
+  };
+
+  /** Read out when a category moves, since its controls (and focus) move with it. */
+  let announcement = $state('');
+
+  function update(id: string, patch: CategoryPatch): void {
+    store.updateSetup((s) => withCategory(s, id, patch));
+    if (patch.tag !== undefined) {
+      const name = rows.find((r) => r.id === id)?.name ?? 'Category';
+      announcement = `${name} moved to ${PLACE_LABELS[patch.tag ?? 'untagged']}.`;
+    }
+  }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
   function onTabKey(event: KeyboardEvent, index: number): void {
@@ -129,9 +162,18 @@
     {#if store.phase === 'loading'}
       <p role="status">Loading categories…</p>
     {:else}
-      <p>{store.categories.length} categories loaded</p>
+      <p class="count">{store.categories.length} categories loaded</p>
+    {/if}
+    {#if split !== null && store.setup !== null}
+      <SummaryBar {split} shares={store.setup.shares} />
     {/if}
   </section>
+
+  <p class="visually-hidden" aria-live="polite">{announcement}</p>
+
+  <div class="untagged">
+    <UntaggedList rows={inPlace('untagged')} onupdate={update} />
+  </div>
 
   {#if !wide.current}
     <div class="tabs" role="tablist" aria-label="Groups">
@@ -162,7 +204,7 @@
       {#if wide.current}
         <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
           <h3 id="heading-{group.id}">{group.label}</h3>
-          <p class="empty">No categories in {group.label} yet.</p>
+          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
         </section>
       {:else}
         <div
@@ -173,11 +215,19 @@
           hidden={selected !== group.id}
           tabindex="0"
         >
-          <p class="empty">No categories in {group.label} yet.</p>
+          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
         </div>
       {/if}
     {/each}
   </div>
+
+  {#if inPlace('excluded').length > 0}
+    <section class="excluded" aria-labelledby="excluded-heading">
+      <h3 id="excluded-heading">Excluded</h3>
+      <p>Listed here, but left out of the percentages.</p>
+      <GroupPanel label="Excluded" rows={inPlace('excluded')} onupdate={update} />
+    </section>
+  {/if}
 
   <section class="changes" aria-labelledby="changes-heading">
     <h3 id="changes-heading">Changes</h3>
@@ -236,6 +286,7 @@
   }
 
   .group,
+  .excluded,
   .changes {
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -243,12 +294,18 @@
   }
 
   .group h3,
+  .excluded h3,
   .changes h3 {
     margin-block-start: 0;
   }
 
-  .empty {
+  .empty,
+  .count {
     color: var(--muted);
+  }
+
+  .count {
+    margin-block-start: 0;
   }
 
   @media (min-width: 768px) {
@@ -267,7 +324,8 @@
   @media (min-width: 1024px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) 20rem;
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto auto auto 1fr;
+      align-content: start;
       align-items: start;
     }
 
@@ -279,19 +337,28 @@
       grid-area: 2 / 1;
     }
 
-    .groups {
+    .untagged {
       grid-area: 3 / 1;
     }
 
+    .groups {
+      grid-area: 4 / 1;
+    }
+
+    .excluded {
+      grid-area: 5 / 1;
+    }
+
+    /* Spanning the Untagged row too, so a tall summary never stretches the plan bar. */
     .summary {
-      grid-area: 1 / 2 / 3 / 3;
+      grid-area: 1 / 2 / 4 / 3;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: var(--space-3);
     }
 
     .changes {
-      grid-area: 3 / 2;
+      grid-area: 4 / 2 / 6 / 3;
     }
   }
 </style>

@@ -1,0 +1,233 @@
+<script lang="ts">
+  import { goalPeriod, type CategoryPatch, type CategoryRow } from '../lib/domain/categorize';
+  import { describeGoal, type BalanceReason } from '../lib/domain/goals';
+  import type { Milli, Tag, Tier } from '../lib/domain/types';
+  import { formatMoney } from '../lib/money';
+  import MoneyField from './MoneyField.svelte';
+
+  interface Props {
+    row: CategoryRow;
+    onupdate: (patch: CategoryPatch) => void;
+    /** Marks the row as needing a tag (an untagged category whose goal counts). */
+    attention?: boolean;
+  }
+
+  let { row, onupdate, attention = false }: Props = $props();
+
+  const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
+  const TAGS: readonly { value: Tag | ''; label: string }[] = [
+    { value: '', label: 'Untagged' },
+    { value: 'need', label: 'Need' },
+    { value: 'want', label: 'Want' },
+    { value: 'savings', label: 'Savings' },
+    { value: 'excluded', label: 'Excluded' },
+  ];
+
+  const FLAGS: Record<BalanceReason, string> = {
+    'target-balance': 'No monthly rate: enter a planning amount to count it.',
+    'no-date': 'YNAB goal has no target date: enter a planning amount to count it.',
+    'no-months': 'YNAB goal has no months left to budget: enter a planning amount to count it.',
+    'no-target': 'YNAB goal has no target amount: enter a planning amount to count it.',
+    'negative-target': 'YNAB goal has a negative target: enter a planning amount to count it.',
+  };
+
+  const radios: Partial<Record<Tier, HTMLButtonElement>> = {};
+
+  let period = $derived(goalPeriod(row.goal));
+  let snoozed = $derived(row.goal.kind !== 'none' && row.goal.snoozed);
+
+  function isTag(value: string): value is Tag {
+    return TAGS.some((t) => t.value === value && value !== '');
+  }
+
+  /** Arrow keys move and select, wrapping; Home and End go to S and D (WAI-ARIA radio group). */
+  function onTierKey(event: KeyboardEvent): void {
+    const index = TIERS.indexOf(row.setup.tier);
+    const last = TIERS.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowDown: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowUp: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    const tier = next === undefined ? undefined : TIERS[next];
+    if (tier === undefined) return;
+    event.preventDefault();
+    onupdate({ tier });
+    radios[tier]?.focus();
+  }
+</script>
+
+<li class="row" class:attention>
+  <div class="heading">
+    <strong>{row.name}</strong>
+    {#if attention}
+      <span class="badge">Needs a tag</span>
+    {/if}
+    {#if snoozed}
+      <span class="badge">Snoozed</span>
+    {/if}
+  </div>
+  <p class="goal">
+    {describeGoal(row.goal)} · {formatMoney(row.monthly)}/month
+  </p>
+  {#if row.goal.kind === 'balance'}
+    <p class="flag">{FLAGS[row.goal.reason]}</p>
+  {/if}
+
+  <div class="controls">
+    <div class="field">
+      <label for="tag-{row.id}">
+        Group <span class="visually-hidden">for {row.name}</span>
+      </label>
+      <select
+        id="tag-{row.id}"
+        value={row.setup.tag ?? ''}
+        onchange={(event) => {
+          const value = event.currentTarget.value;
+          onupdate({ tag: isTag(value) ? value : null });
+        }}
+      >
+        {#each TAGS as tag (tag.value)}
+          <option value={tag.value}>{tag.label}</option>
+        {/each}
+      </select>
+    </div>
+
+    {#if period !== null}
+      <div class="field">
+        <span id="tier-{row.id}">Tier <span class="visually-hidden">for {row.name}</span></span>
+        <div class="tiers" role="radiogroup" aria-labelledby="tier-{row.id}">
+          {#each TIERS as tier (tier)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={row.setup.tier === tier}
+              tabindex={row.setup.tier === tier ? 0 : -1}
+              bind:this={radios[tier]}
+              onclick={() => {
+                onupdate({ tier });
+              }}
+              onkeydown={onTierKey}
+            >
+              {tier}
+            </button>
+          {/each}
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="lock"
+        aria-pressed={row.setup.locked}
+        onclick={() => {
+          onupdate({ locked: !row.setup.locked });
+        }}
+      >
+        {#if row.setup.locked}<span aria-hidden="true">✓</span>{/if}
+        Lock <span class="visually-hidden">{row.name}</span>
+      </button>
+
+      <MoneyField
+        id="min-{row.id}"
+        label="Minimum"
+        context="for {row.name}"
+        suffix={period}
+        value={row.setup.minimumPerPeriod}
+        onchange={(minimumPerPeriod: Milli) => {
+          onupdate({ minimumPerPeriod });
+        }}
+      />
+    {:else if row.goal.kind === 'balance'}
+      <MoneyField
+        id="plan-{row.id}"
+        label="Planning amount"
+        context="for {row.name}"
+        suffix="per month"
+        value={row.setup.planningMonthly ?? 0}
+        onchange={(planningMonthly: Milli) => {
+          onupdate({ planningMonthly });
+        }}
+      />
+    {/if}
+  </div>
+</li>
+
+<style>
+  .row {
+    list-style: none;
+    display: grid;
+    gap: var(--space-1);
+    padding: var(--space-2) 0;
+    border-block-end: 1px solid var(--border);
+  }
+
+  .attention {
+    border-inline-start: 4px solid var(--accent);
+    padding-inline-start: var(--space-2);
+  }
+
+  .heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .badge {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0 var(--space-1);
+    font-size: 0.875rem;
+  }
+
+  .goal,
+  .flag {
+    margin: 0;
+  }
+
+  .flag {
+    font-weight: 600;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .field {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .tiers {
+    display: flex;
+  }
+
+  .tiers button {
+    padding-inline: var(--space-2);
+    border-radius: 0;
+  }
+
+  .tiers button:first-child {
+    border-start-start-radius: var(--radius);
+    border-end-start-radius: var(--radius);
+  }
+
+  .tiers button:last-child {
+    border-start-end-radius: var(--radius);
+    border-end-end-radius: var(--radius);
+  }
+
+  .tiers [aria-checked='true'],
+  .lock[aria-pressed='true'] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+</style>

@@ -1,5 +1,6 @@
 /** Test helpers for components. Not imported by app code. */
 import { saveToken } from '../lib/auth/oauth';
+import { DEFAULT_CATEGORY_SETUP, type CategoryRow } from '../lib/domain/categorize';
 import { createAppStore, type AppStore } from '../lib/state/app.svelte';
 import { FakeStorage, FakeYnab, plan } from '../lib/state/test-fixtures';
 import { vi } from 'vitest';
@@ -52,4 +53,17 @@ export function storeRig(
     beginLogin,
   });
   return { store, beginLogin, ynab, storage, session };
+}
+
+/** A category row with a $60/week goal, untagged and with default settings, unless overridden. */
+export function goalRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
+  return {
+    id: 'c1',
+    name: 'Groceries',
+    goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: false },
+    monthly: 260_000,
+    setup: { ...DEFAULT_CATEGORY_SETUP },
+    place: 'untagged',
+    ...overrides,
+  };
 }

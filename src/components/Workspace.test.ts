@@ -192,6 +192,94 @@ describe('Workspace', () => {
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toHaveProperty('disabled', true);
   });
 
+  describe('categorizing', () => {
+    /** A plan with a $500/month Rent goal, a Coffee category with no goal, and $1,000 income. */
+    async function categorized(): Promise<StoreRig> {
+      const rig = storeRig();
+      rig.ynab.categories.set('p1', {
+        ok: true,
+        value: [
+          { ...category('rent', 'Rent'), goal_type: 'MF', goal_target: 500_000, goal_cadence: 1 },
+          category('coffee', 'Coffee'),
+        ],
+      });
+      await rig.store.start('');
+      rig.store.updateSetup((s) => ({
+        ...s,
+        incomeSources: [
+          {
+            id: 's1',
+            name: 'Pay',
+            netPerPaycheck: 1_000_000,
+            paychecksPerYear: 12,
+            smoothingSetAsidePerPaycheck: 0,
+            retirementPerPaycheck: 0,
+          },
+        ],
+      }));
+      return rig;
+    }
+
+    it('moves a tagged category into its group and updates the summary', async () => {
+      stubViewport(true);
+      const { store, storage } = await categorized();
+      render(Workspace, { store });
+
+      const untagged = screen.getByRole('region', { name: 'Untagged (2)' });
+      expect(within(untagged).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+      expect(panel('Summary').textContent).toContain('Untagged: $500.00/month');
+
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: 'need' },
+      });
+
+      expect(within(panel('Needs')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Untagged (1)' })).toBeTruthy();
+      const needs = within(panel('Summary')).getByRole('listitem', { name: 'Needs' });
+      expect(needs.textContent).toContain('50.0%');
+      expect(screen.getByText('Rent moved to Needs.').getAttribute('aria-live')).toBe('polite');
+      expect(storage.getItem('bb:setup:p1')).toContain('"tag":"need"');
+    });
+
+    it('lists excluded categories apart, out of the percentages', async () => {
+      stubViewport(true);
+      const { store } = await categorized();
+      render(Workspace, { store });
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: 'excluded' },
+      });
+      expect(within(panel('Excluded')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+      expect(panel('Summary').textContent).toContain('Excluded: $500.00/month');
+      expect(screen.getByText('Rent moved to Excluded.')).toBeTruthy();
+    });
+
+    it('saves tier, lock and minimum changes', async () => {
+      stubViewport(false);
+      const { store } = await categorized();
+      render(Workspace, { store });
+      await fireEvent.click(screen.getByRole('button', { name: 'Lock Rent' }));
+      const tiers = screen.getByRole('radiogroup', { name: 'Tier for Rent' });
+      await fireEvent.keyDown(within(tiers).getByRole('radio', { name: 'B' }), {
+        key: 'ArrowLeft',
+      });
+      expect(store.setup?.categories.rent).toEqual({
+        tier: 'A',
+        locked: true,
+        minimumPerPeriod: 0,
+      });
+      expect(screen.getByRole('button', { name: 'Lock Rent' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      );
+    });
+
+    it('asks for income while there is none (Review Focus 2)', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      expect(panel('Summary').textContent).toContain('Enter your income');
+    });
+  });
+
   it('lists every saved entry it could not read', async () => {
     stubViewport(true);
     const rig = storeRig();

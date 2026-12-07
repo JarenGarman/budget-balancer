@@ -1,0 +1,138 @@
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { goalRow } from './test-fixtures';
+import GoalRow from './GoalRow.svelte';
+import type { CategoryRow } from '../lib/domain/categorize';
+
+function renderRow(overrides: Partial<CategoryRow> = {}) {
+  const onupdate = vi.fn();
+  render(GoalRow, { row: goalRow(overrides), onupdate });
+  return onupdate;
+}
+
+const tier = (name: string) => screen.getByRole('radio', { name });
+
+describe('GoalRow', () => {
+  it('shows the name, the goal in YNAB terms and its monthly amount', () => {
+    renderRow();
+    const item = screen.getByRole('listitem');
+    expect(within(item).getByText('Groceries', { selector: 'strong' })).toBeTruthy();
+    expect(item.textContent).toContain('$60/week');
+    expect(item.textContent).toContain('$260.00/month');
+    expect(item.textContent).not.toContain('Snoozed');
+  });
+
+  it('marks a snoozed goal', () => {
+    renderRow({
+      goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: true },
+    });
+    expect(screen.getByText('Snoozed')).toBeTruthy();
+  });
+
+  it('tags the category, or untags it', async () => {
+    const onupdate = renderRow();
+    const select = screen.getByRole('combobox', { name: 'Group for Groceries' });
+    expect(select).toHaveProperty('value', '');
+    await fireEvent.change(select, { target: { value: 'want' } });
+    expect(onupdate).toHaveBeenLastCalledWith({ tag: 'want' });
+    await fireEvent.change(select, { target: { value: '' } });
+    expect(onupdate).toHaveBeenLastCalledWith({ tag: null });
+  });
+
+  it('shows the saved tag', () => {
+    renderRow({ setup: { tier: 'B', locked: false, minimumPerPeriod: 0, tag: 'excluded' } });
+    expect(screen.getByRole('combobox', { name: 'Group for Groceries' })).toHaveProperty(
+      'value',
+      'excluded',
+    );
+  });
+
+  describe('tier', () => {
+    it('is a radio group with the saved tier checked and the only one in the tab order', () => {
+      renderRow();
+      expect(screen.getByRole('radiogroup', { name: 'Tier for Groceries' })).toBeTruthy();
+      expect(tier('B').getAttribute('aria-checked')).toBe('true');
+      expect(tier('B').tabIndex).toBe(0);
+      expect(tier('A').tabIndex).toBe(-1);
+    });
+
+    it('changes with the arrow, Home and End keys, wrapping at the ends', async () => {
+      const onupdate = renderRow();
+      await fireEvent.keyDown(tier('B'), { key: 'ArrowRight' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'C' });
+      expect(document.activeElement).toBe(tier('C'));
+      await fireEvent.keyDown(tier('B'), { key: 'ArrowUp' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'A' });
+      await fireEvent.keyDown(tier('B'), { key: 'Home' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'S' });
+      await fireEvent.keyDown(tier('B'), { key: 'End' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'D' });
+      await fireEvent.keyDown(tier('B'), { key: 'Tab' });
+      expect(onupdate).toHaveBeenCalledTimes(4);
+    });
+
+    it('wraps from S to D and back', async () => {
+      const onupdate = renderRow({ setup: { tier: 'S', locked: false, minimumPerPeriod: 0 } });
+      await fireEvent.keyDown(tier('S'), { key: 'ArrowLeft' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'D' });
+      await fireEvent.keyDown(tier('S'), { key: 'ArrowDown' });
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'A' });
+    });
+
+    it('changes on click', async () => {
+      const onupdate = renderRow();
+      await fireEvent.click(tier('D'));
+      expect(onupdate).toHaveBeenLastCalledWith({ tier: 'D' });
+    });
+  });
+
+  it('shows the lock state to screen readers and toggles it', async () => {
+    const onupdate = renderRow({ setup: { tier: 'B', locked: true, minimumPerPeriod: 0 } });
+    const lock = screen.getByRole('button', { name: 'Lock Groceries' });
+    expect(lock.getAttribute('aria-pressed')).toBe('true');
+    await fireEvent.click(lock);
+    expect(onupdate).toHaveBeenLastCalledWith({ locked: false });
+  });
+
+  it('takes the minimum in the goal’s own period', async () => {
+    const onupdate = renderRow();
+    const input = screen.getByRole('textbox', {
+      name: 'Minimum for Groceries (dollars per week)',
+    });
+    await fireEvent.input(input, { target: { value: '40' } });
+    await fireEvent.change(input);
+    expect(onupdate).toHaveBeenLastCalledWith({ minimumPerPeriod: 40_000 });
+  });
+
+  it('offers a planning amount, not tier or minimum, for a goal with no monthly rate', async () => {
+    const onupdate = renderRow({
+      goal: { kind: 'balance', target: 5_000_000, snoozed: false, reason: 'target-balance' },
+      monthly: 0,
+    });
+    expect(screen.getByText(/No monthly rate/)).toBeTruthy();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Lock/ })).toBeNull();
+    const input = screen.getByRole('textbox', {
+      name: 'Planning amount for Groceries (dollars per month)',
+    });
+    await fireEvent.input(input, { target: { value: '50' } });
+    await fireEvent.change(input);
+    expect(onupdate).toHaveBeenLastCalledWith({ planningMonthly: 50_000 });
+  });
+
+  it('says why a goal it could not read has no amount', () => {
+    renderRow({
+      goal: { kind: 'balance', target: 0, snoozed: false, reason: 'no-target' },
+      monthly: 0,
+    });
+    expect(screen.getByText(/YNAB goal has no target amount/)).toBeTruthy();
+  });
+
+  it('offers only the tag for a category with no goal', () => {
+    renderRow({ goal: { kind: 'none' }, monthly: 0 });
+    expect(screen.getByRole('listitem').textContent).toContain('No goal');
+    expect(screen.getByRole('combobox')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+});
