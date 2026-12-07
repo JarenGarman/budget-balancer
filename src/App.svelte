@@ -1,3 +1,62 @@
-<main>
+<script lang="ts">
+  import ConnectScreen from './components/ConnectScreen.svelte';
+  import PlanPicker from './components/PlanPicker.svelte';
+  import Workspace from './components/Workspace.svelte';
+  import type { AppStore } from './lib/state/app.svelte';
+  import { appErrorMessage } from './lib/state/messages';
+
+  interface Props {
+    store: AppStore;
+  }
+
+  let { store }: Props = $props();
+
+  let authError = $derived(store.error?.source === 'auth' ? store.error.reason : null);
+  let connect = $derived(
+    store.canConnect
+      ? () => {
+          store.connect();
+        }
+      : null,
+  );
+</script>
+
+<header class="app-header">
   <h1>Budget Balancer</h1>
+</header>
+
+<main>
+  {#if store.phase === 'signed-out'}
+    <ConnectScreen {connect} error={authError} expired={false} />
+  {:else if store.phase === 'choosing-plan'}
+    <PlanPicker
+      plans={store.plans}
+      current={store.planId}
+      choose={(id: string) => {
+        void store.choosePlan(id);
+      }}
+    />
+  {:else if store.planId !== null}
+    <!-- An open plan stays on screen through expiry and errors, so Switch plan stays reachable. -->
+    <Workspace {store} />
+  {:else if store.phase === 'error' && store.error !== null}
+    <section class="failure">
+      <p role="alert">{appErrorMessage(store.error)}</p>
+      {#if store.error.source === 'ynab'}
+        <button
+          type="button"
+          class="primary"
+          onclick={() => {
+            void store.retry();
+          }}
+        >
+          Try again
+        </button>
+      {/if}
+    </section>
+  {:else if store.phase === 'expired'}
+    <ConnectScreen {connect} error={null} expired={true} />
+  {:else}
+    <p role="status">Connecting to YNAB…</p>
+  {/if}
 </main>

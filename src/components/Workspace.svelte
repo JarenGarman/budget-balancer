@@ -1,0 +1,297 @@
+<script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
+  import type { Group } from '../lib/domain/types';
+  import type { AppStore } from '../lib/state/app.svelte';
+  import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
+
+  interface Props {
+    store: AppStore;
+  }
+
+  let { store }: Props = $props();
+
+  const GROUPS: readonly { id: Group; label: string }[] = [
+    { id: 'need', label: 'Needs' },
+    { id: 'want', label: 'Wants' },
+    { id: 'savings', label: 'Savings' },
+  ];
+
+  /**
+   * Below 768 px the groups show one at a time behind tabs (spec §5.10, iPhone). From 768 px
+   * they sit side by side; from 1024 px the summary and changes move to a side panel (desktop).
+   */
+  const wide = new MediaQuery('min-width: 768px');
+
+  let selected = $state<Group>('need');
+  const tabs: Partial<Record<Group, HTMLButtonElement>> = {};
+
+  let problems = $derived(
+    (['setup', 'preview'] as const).flatMap((what) => {
+      const problem = store.loadProblems[what];
+      return problem === null ? [] : [loadProblemMessage(what, problem)];
+    }),
+  );
+
+  let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
+  function onTabKey(event: KeyboardEvent, index: number): void {
+    const last = GROUPS.length - 1;
+    const next = {
+      ArrowRight: index === last ? 0 : index + 1,
+      ArrowLeft: index === 0 ? last : index - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    const group = next === undefined ? undefined : GROUPS[next];
+    if (group === undefined) return;
+    event.preventDefault();
+    selected = group.id;
+    tabs[group.id]?.focus();
+  }
+</script>
+
+<div class="workspace">
+  <header class="plan-bar">
+    <h2>{store.plan?.name ?? 'Plan'}</h2>
+    {#if store.plans.length > 1}
+      <button
+        type="button"
+        onclick={() => {
+          store.switchPlan();
+        }}
+      >
+        Switch plan
+      </button>
+    {/if}
+  </header>
+
+  <div class="banners">
+    {#if store.phase === 'expired'}
+      <div role="alert" class="banner">
+        <p>Your connection to YNAB has expired. Reconnect to keep working with this plan.</p>
+        <button
+          type="button"
+          class="primary"
+          disabled={!store.canConnect}
+          onclick={() => {
+            store.connect();
+          }}
+        >
+          Reconnect YNAB
+        </button>
+      </div>
+    {/if}
+
+    {#if store.phase === 'error' && store.error !== null}
+      <div role="alert" class="banner">
+        <p>{appErrorMessage(store.error)}</p>
+        {#if store.error.source === 'ynab'}
+          <button
+            type="button"
+            class="primary"
+            onclick={() => {
+              void store.retry();
+            }}
+          >
+            Try again
+          </button>
+        {/if}
+      </div>
+    {/if}
+
+    {#if problems.length > 0}
+      <div role="alert" class="banner">
+        {#each problems as text (text)}
+          <p>{text}</p>
+        {/each}
+        <p>Your changes stay on screen but are not saved until you replace the saved data.</p>
+        <button
+          type="button"
+          onclick={() => {
+            store.replaceSavedData();
+          }}
+        >
+          Replace saved data
+        </button>
+      </div>
+    {/if}
+
+    {#if unsaved !== null}
+      <p role="alert" class="banner">
+        {unsaved} It stays on screen, but reloading the page will lose it.
+      </p>
+    {/if}
+  </div>
+
+  <section class="summary" aria-labelledby="summary-heading">
+    <h3 id="summary-heading" class="visually-hidden">Summary</h3>
+    {#if store.phase === 'loading'}
+      <p role="status">Loading categories…</p>
+    {:else}
+      <p>{store.categories.length} categories loaded</p>
+    {/if}
+  </section>
+
+  {#if !wide.current}
+    <div class="tabs" role="tablist" aria-label="Groups">
+      {#each GROUPS as group, index (group.id)}
+        <button
+          type="button"
+          role="tab"
+          id="tab-{group.id}"
+          aria-selected={selected === group.id}
+          aria-controls="panel-{group.id}"
+          tabindex={selected === group.id ? 0 : -1}
+          bind:this={tabs[group.id]}
+          onclick={() => {
+            selected = group.id;
+          }}
+          onkeydown={(event) => {
+            onTabKey(event, index);
+          }}
+        >
+          {group.label}
+        </button>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="groups">
+    {#each GROUPS as group (group.id)}
+      {#if wide.current}
+        <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
+          <h3 id="heading-{group.id}">{group.label}</h3>
+          <p class="empty">No categories in {group.label} yet.</p>
+        </section>
+      {:else}
+        <div
+          class="group"
+          id="panel-{group.id}"
+          role="tabpanel"
+          aria-labelledby="tab-{group.id}"
+          hidden={selected !== group.id}
+          tabindex="0"
+        >
+          <p class="empty">No categories in {group.label} yet.</p>
+        </div>
+      {/if}
+    {/each}
+  </div>
+
+  <section class="changes" aria-labelledby="changes-heading">
+    <h3 id="changes-heading">Changes</h3>
+    <p class="empty">No goal changes yet.</p>
+  </section>
+</div>
+
+<style>
+  /* Phone order: plan, banners, pinned summary, tabs, group, changes. */
+  .workspace {
+    display: grid;
+    gap: var(--space-3);
+  }
+
+  .plan-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+
+  .plan-bar h2 {
+    margin: 0;
+  }
+
+  .banners {
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .banners:empty {
+    display: none;
+  }
+
+  /* Pinned under the top safe area on phones, so the split stays in view while scrolling. */
+  .summary {
+    position: sticky;
+    top: env(safe-area-inset-top, 0);
+    z-index: 1;
+    background: var(--surface);
+    border-block-end: 1px solid var(--border);
+    padding-block: var(--space-2);
+  }
+
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-1);
+  }
+
+  .tabs [role='tab'][aria-selected='true'] {
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 700;
+  }
+
+  .group,
+  .changes {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: var(--space-3);
+  }
+
+  .group h3,
+  .changes h3 {
+    margin-block-start: 0;
+  }
+
+  .empty {
+    color: var(--muted);
+  }
+
+  @media (min-width: 768px) {
+    .summary {
+      position: static;
+    }
+
+    .groups {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
+  }
+
+  /* Desktop: groups in the main column; summary and changes in a side panel (spec §5.10). */
+  @media (min-width: 1024px) {
+    .workspace {
+      grid-template-columns: minmax(0, 1fr) 20rem;
+      grid-template-rows: auto auto 1fr;
+      align-items: start;
+    }
+
+    .plan-bar {
+      grid-area: 1 / 1;
+    }
+
+    .banners {
+      grid-area: 2 / 1;
+    }
+
+    .groups {
+      grid-area: 3 / 1;
+    }
+
+    .summary {
+      grid-area: 1 / 2 / 3 / 3;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: var(--space-3);
+    }
+
+    .changes {
+      grid-area: 3 / 2;
+    }
+  }
+</style>

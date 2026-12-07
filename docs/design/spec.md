@@ -109,7 +109,8 @@ YNAB category notes (more manual, and the income setup would still need a file).
    `history.replaceState`.
 3. Keep the token in memory and `sessionStorage` only (never `localStorage`). Track its
    expiry; on expiry or 401, show "Reconnect" without losing preview state.
-4. Plan picker if the user has more than one plan; remember the last used plan.
+4. Plan picker if the user has more than one plan; remember the last used plan (its ID in
+   `localStorage`) and open it directly on the next connect or page load if it still exists.
 
 ### 5.2 Categories and tags
 
@@ -241,7 +242,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.11 Storage and privacy
 
-- `localStorage`: setup and preview per plan. `sessionStorage`: token. Nothing else.
+- `localStorage`: setup and preview per plan, and the ID of the last used plan.
+  `sessionStorage`: token and OAuth login state. Nothing else.
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.

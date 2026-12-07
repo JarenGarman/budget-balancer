@@ -1,0 +1,620 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadToken, saveToken } from '../auth/oauth';
+import type { Setup } from '../domain/types';
+import { defaultSetup } from '../setup/setup-schema';
+import {
+  emptyPreview,
+  loadPreview,
+  loadSetup,
+  savePreview,
+  saveSetup,
+  type Preview,
+} from '../setup/storage';
+import { fullSetup } from '../setup/test-fixtures';
+import type { YnabCategory } from '../ynab/schemas';
+import { createAppStore, LAST_PLAN_KEY, type AppStore } from './app.svelte';
+import {
+  category,
+  deferred,
+  FakeStorage,
+  FakeYnab,
+  FailingStorage,
+  FullStorage,
+  plan,
+  type Call,
+} from './test-fixtures';
+import type { Result } from '../result';
+import type { YnabError } from '../ynab/client';
+
+const NOW = 1_000_000;
+const CALLBACK = '#access_token=t&token_type=bearer&expires_in=7200&state=s';
+
+let storage: FakeStorage;
+let session: FakeStorage;
+let ynab: FakeYnab;
+let now: number;
+
+let beginLogin: (() => void) | null;
+
+function newStore(): AppStore {
+  return createAppStore({ storage, session, client: ynab.client, now: () => now, beginLogin });
+}
+
+/** Saves the login state the callback must match, as `beginLogin` does. */
+function loginStarted(): void {
+  session.setItem('bb.oauth.state', 's');
+}
+
+function callsTo(method: Call['method']): Call[] {
+  return ynab.calls.filter((c) => c.method === method);
+}
+
+function withAmount(preview: Preview, id: string, amount: number): Preview {
+  return { ...preview, amounts: { ...preview.amounts, [id]: amount } };
+}
+
+beforeEach(() => {
+  storage = new FakeStorage();
+  session = new FakeStorage();
+  ynab = new FakeYnab();
+  now = NOW;
+  beginLogin = () => undefined;
+});
+
+describe('signing in', () => {
+  it('starts signed out with no token and no callback', async () => {
+    const store = newStore();
+    await store.start('');
+    expect(store.phase).toBe('signed-out');
+    expect(ynab.calls).toEqual([]);
+  });
+
+  it('stores the token from the callback and lists the plans', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    expect(loadToken(session, now)).toEqual({ token: 't', expiresAt: NOW + 7_200_000 });
+    expect(session.getItem('bb.oauth.state')).toBeNull();
+    expect(callsTo('listPlans')).toHaveLength(1);
+    expect(callsTo('listPlans')[0]?.token).toBe('t');
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.plans.map((p) => p.id)).toEqual(['a', 'b']);
+  });
+
+  it('shows the connect screen with the reason when the callback is rejected', async () => {
+    session.setItem('bb.oauth.state', 's');
+    const store = newStore();
+    await store.start('#error=access_denied&state=s');
+    expect(store.phase).toBe('signed-out');
+    expect(store.error).toEqual({ source: 'auth', reason: 'access_denied' });
+    expect(ynab.calls).toEqual([]);
+  });
+
+  it('rejects a callback when no login was started in this tab', async () => {
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.error).toEqual({ source: 'auth', reason: 'state_mismatch' });
+    expect(loadToken(session, now)).toBeNull();
+  });
+
+  it('ignores a fragment that is not an OAuth response and keeps the login state', async () => {
+    loginStarted();
+    const store = newStore();
+    await store.start('#setup=abc');
+    expect(store.phase).toBe('signed-out');
+    expect(store.error).toBeNull();
+    expect(session.getItem('bb.oauth.state')).toBe('s');
+  });
+
+  it('resumes with a token saved earlier in this tab', async () => {
+    saveToken(session, { token: 'saved', expiresAt: NOW + 1000 });
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const store = newStore();
+    await store.start('');
+    expect(callsTo('listPlans')[0]?.token).toBe('saved');
+    expect(store.phase).toBe('choosing-plan');
+  });
+
+  it('treats a saved token past its expiry as signed out', async () => {
+    saveToken(session, { token: 'old', expiresAt: NOW });
+    const store = newStore();
+    await store.start('');
+    expect(store.phase).toBe('signed-out');
+    expect(ynab.calls).toEqual([]);
+  });
+});
+
+describe('choosing a plan', () => {
+  it('skips the picker when there is only one plan', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('only', 'Household')] };
+    ynab.categories.set('only', { ok: true, value: [category('c1')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    expect(store.phase).toBe('ready');
+    expect(store.planId).toBe('only');
+    expect(store.plan?.name).toBe('Household');
+    expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('shows the picker with no plans when YNAB has none', async () => {
+    loginStarted();
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.plans).toEqual([]);
+  });
+
+  it('loads the chosen plan with its saved setup and preview, and remembers it', async () => {
+    saveSetup(storage, fullSetup('b'));
+    savePreview(storage, 'b', withAmount(emptyPreview(), 'rent', 5000));
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    ynab.categories.set('b', { ok: true, value: [category('rent')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('b');
+
+    expect(store.phase).toBe('ready');
+    expect(store.setup).toEqual(fullSetup('b'));
+    expect(store.preview.amounts).toEqual({ rent: 5000 });
+    expect(storage.getItem(LAST_PLAN_KEY)).toBe('b');
+    expect(callsTo('listCategories')[0]?.planId).toBe('b');
+  });
+
+  it('opens the last used plan straight away when it still exists', async () => {
+    storage.setItem(LAST_PLAN_KEY, 'b');
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.planId).toBe('b');
+    expect(store.phase).toBe('ready');
+  });
+
+  it('shows the picker when the last used plan is gone', async () => {
+    storage.setItem(LAST_PLAN_KEY, 'deleted');
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.planId).toBeNull();
+  });
+
+  it('goes back to the picker to switch plans, keeping the loaded plan list', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('a');
+    store.switchPlan();
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.plans).toHaveLength(2);
+    expect(callsTo('listPlans')).toHaveLength(1);
+  });
+
+  it('cancels the previous plan request and drops its result when switching plans', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const slow = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('a', slow.promise);
+    ynab.categories.set('b', { ok: true, value: [category('b1')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    const first = store.choosePlan('a');
+    await store.choosePlan('b');
+    expect(callsTo('listCategories')[0]?.signal?.aborted).toBe(true);
+
+    slow.resolve({ ok: false, error: { kind: 'aborted' } });
+    await first;
+    expect(store.planId).toBe('b');
+    expect(store.phase).toBe('ready');
+    expect(store.categories.map((c) => c.id)).toEqual(['b1']);
+  });
+
+  it('drops a successful result that arrives after switching plans', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const slow = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('a', slow.promise);
+    ynab.categories.set('b', { ok: true, value: [category('b1')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    const first = store.choosePlan('a');
+    await store.choosePlan('b');
+    slow.resolve({ ok: true, value: [category('a1')] });
+    await first;
+    expect(store.phase).toBe('ready');
+    expect(store.categories.map((c) => c.id)).toEqual(['b1']);
+  });
+
+  it('stays on the picker when a result arrives after going back to it', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    const slow = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('a', slow.promise);
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    const opening = store.choosePlan('a');
+    store.switchPlan();
+    slow.resolve({ ok: true, value: [category('a1')] });
+    await opening;
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.categories).toEqual([]);
+  });
+
+  it('starts each plan fresh: problems, preview and categories do not carry over', async () => {
+    storage.setItem('bb:setup:a', '{not json');
+    savePreview(storage, 'a', withAmount(emptyPreview(), 'x', 1));
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    ynab.categories.set('a', { ok: true, value: [category('a1')] });
+    const slow = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('b', slow.promise);
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('a');
+
+    const opening = store.choosePlan('b');
+    expect(store.categories).toEqual([]);
+    expect(store.loadProblems).toEqual({ setup: null, preview: null });
+    expect(store.preview).toEqual(emptyPreview());
+    store.updatePreview((p) => withAmount(p, 'b1', 2));
+    expect(loadPreview(storage, 'b').value.amounts).toEqual({ b1: 2 });
+    expect(loadPreview(storage, 'a').value.amounts).toEqual({ x: 1 });
+    slow.resolve({ ok: true, value: [] });
+    await opening;
+  });
+});
+
+describe('YNAB errors', () => {
+  async function readyStore(): Promise<AppStore> {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    return store;
+  }
+
+  it('keeps the preview and asks to reconnect on 401 during reload (Review Focus 1)', async () => {
+    const store = await readyStore();
+    store.updatePreview((p) => withAmount(p, 'c1', 42_000));
+    ynab.categories.set('a', { ok: false, error: { kind: 'unauthorized' } });
+    await store.reload();
+
+    expect(store.phase).toBe('expired');
+    expect(store.preview.amounts).toEqual({ c1: 42_000 });
+    expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 42_000 });
+    expect(loadToken(session, now)).toBeNull();
+  });
+
+  it('keeps the plan, setup and categories when the connection expires', async () => {
+    ynab.categories.set('a', { ok: true, value: [category('c1')] });
+    const store = await readyStore();
+    store.updateSetup((s) => ({ ...s, shares: { need: 60, want: 20, savings: 20 } }));
+    ynab.categories.set('a', { ok: false, error: { kind: 'unauthorized' } });
+    await store.reload();
+    expect(store.phase).toBe('expired');
+    expect(store.planId).toBe('a');
+    expect(store.setup?.shares.need).toBe(60);
+    expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('drops a request still in flight when the token expires', async () => {
+    const store = await readyStore();
+    const slow = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('a', slow.promise);
+    const loading = store.reload();
+    now = NOW + 7_200_000;
+    await store.reload();
+    expect(store.phase).toBe('expired');
+
+    slow.resolve({ ok: true, value: [category('late')] });
+    await loading;
+    expect(store.phase).toBe('expired');
+    expect(store.categories).toEqual([]);
+  });
+
+  it('clears an earlier error when the connection expires or the user switches plans', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    ynab.categories.set('a', { ok: false, error: { kind: 'network' } });
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('a');
+    expect(store.error).not.toBeNull();
+    store.switchPlan();
+    expect(store.error).toBeNull();
+
+    await store.choosePlan('a');
+    now = NOW + 7_200_000;
+    await store.reload();
+    expect(store.phase).toBe('expired');
+    expect(store.error).toBeNull();
+  });
+
+  it('asks to reconnect without a request once the token has expired', async () => {
+    const store = await readyStore();
+    const before = ynab.calls.length;
+    now = NOW + 7_200_000;
+    await store.reload();
+    expect(store.phase).toBe('expired');
+    expect(ynab.calls).toHaveLength(before);
+  });
+
+  it('reloads the last plan after reconnecting', async () => {
+    const store = await readyStore();
+    ynab.plans = { ok: true, value: [plan('z'), plan('a')] };
+    ynab.categories.set('a', { ok: false, error: { kind: 'unauthorized' } });
+    await store.reload();
+    expect(store.phase).toBe('expired');
+
+    // Reconnecting leaves the page for YNAB and comes back to a fresh store.
+    ynab.categories.set('a', { ok: true, value: [category('c1')] });
+    loginStarted();
+    const after = newStore();
+    await after.start(CALLBACK);
+    expect(after.phase).toBe('ready');
+    expect(after.planId).toBe('a');
+    expect(after.categories.map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('asks to reconnect when listing plans returns 401', async () => {
+    saveToken(session, { token: 't', expiresAt: NOW + 1000 });
+    ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
+    const store = newStore();
+    await store.start('');
+    expect(store.phase).toBe('expired');
+  });
+
+  it.each<YnabError>([
+    { kind: 'network' },
+    { kind: 'rate_limited' },
+    { kind: 'http', status: 500 },
+    { kind: 'invalid_response', detail: 'data.plans' },
+  ])('shows an error for $kind and retries the plan list', async (error) => {
+    loginStarted();
+    ynab.plans = { ok: false, error };
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'ynab', error });
+
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    await store.retry();
+    expect(store.phase).toBe('choosing-plan');
+    expect(store.error).toBeNull();
+  });
+
+  it('retries the plan categories after a failed reload', async () => {
+    const store = await readyStore();
+    ynab.categories.set('a', { ok: false, error: { kind: 'network' } });
+    await store.reload();
+    expect(store.phase).toBe('error');
+
+    ynab.categories.set('a', { ok: true, value: [category('c2')] });
+    await store.retry();
+    expect(store.phase).toBe('ready');
+    expect(store.categories.map((c) => c.id)).toEqual(['c2']);
+  });
+});
+
+describe('saving setup and preview', () => {
+  async function readyStore(): Promise<AppStore> {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    return store;
+  }
+
+  it('saves the setup on every change', async () => {
+    const store = await readyStore();
+    store.updateSetup((s) => ({ ...s, shares: { need: 60, want: 20, savings: 20 } }));
+    expect(store.setup?.shares.need).toBe(60);
+    expect(loadSetup(storage, 'a').value.shares.need).toBe(60);
+  });
+
+  it('saves the preview on every change', async () => {
+    const store = await readyStore();
+    store.updatePreview((p) => withAmount(p, 'c1', 7000));
+    expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 7000 });
+  });
+
+  it('starts with nothing unsaved', async () => {
+    const store = await readyStore();
+    store.updatePreview((p) => withAmount(p, 'c1', 1));
+    expect(store.unsaved).toEqual({ setup: false, preview: false });
+  });
+
+  it('reports a failed save instead of dropping it, and keeps the change in memory', async () => {
+    storage = new FullStorage();
+    const store = await readyStore();
+    store.updatePreview((p) => withAmount(p, 'c1', 1));
+    expect(store.unsaved).toEqual({ setup: false, preview: true });
+    expect(store.preview.amounts).toEqual({ c1: 1 });
+  });
+
+  it('keeps reporting an unsaved setup until the setup itself is saved', async () => {
+    let setupFails = true;
+    storage = new FailingStorage((key, op) => op === 'set' && key === 'bb:setup:a' && setupFails);
+    const store = await readyStore();
+    store.updateSetup((s) => ({ ...s, shares: { need: 60, want: 20, savings: 20 } }));
+    store.updatePreview((p) => withAmount(p, 'c1', 1));
+    expect(store.unsaved).toEqual({ setup: true, preview: false });
+
+    setupFails = false;
+    store.updateSetup((s) => ({ ...s, shares: { need: 55, want: 25, savings: 20 } }));
+    expect(store.unsaved).toEqual({ setup: false, preview: false });
+  });
+
+  it('does not count a failure to remember the last plan as an unsaved change', async () => {
+    storage = new FailingStorage((key, op) => op === 'set' && key === LAST_PLAN_KEY);
+    const store = await readyStore();
+    expect(store.phase).toBe('ready');
+    expect(store.unsaved).toEqual({ setup: false, preview: false });
+  });
+
+  it('lets an error from storage that is not a DOMException propagate', async () => {
+    storage = new FailingStorage(
+      (key, op) => op === 'set' && key === 'bb:preview:a',
+      () => new TypeError('bug'),
+    );
+    const store = await readyStore();
+    expect(() => {
+      store.updatePreview((p) => withAmount(p, 'c1', 1));
+    }).toThrow(TypeError);
+    expect(store.unsaved).toEqual({ setup: false, preview: false });
+  });
+
+  it('throws on an invalid setup and changes nothing', async () => {
+    const store = await readyStore();
+    expect(() => {
+      store.updateSetup((s) => ({ ...s, shares: { need: 99, want: 0, savings: 0 } }));
+    }).toThrow(RangeError);
+    expect(store.setup?.shares.need).toBe(50);
+  });
+
+  it('refuses a setup for another plan, so it never saves over that plan', async () => {
+    saveSetup(storage, fullSetup('b'));
+    const store = await readyStore();
+    expect(() => {
+      store.updateSetup((s) => ({ ...s, planId: 'b' }));
+    }).toThrow(RangeError);
+    expect(loadSetup(storage, 'b').value).toEqual(fullSetup('b'));
+    expect(store.setup?.planId).toBe('a');
+  });
+
+  it('ignores updates before a plan is loaded', async () => {
+    const store = newStore();
+    await store.start('');
+    store.updateSetup(() => defaultSetup('x'));
+    store.updatePreview((p) => withAmount(p, 'c1', 1));
+    expect(store.setup).toBeNull();
+    expect(storage.length).toBe(0);
+  });
+
+  describe('when the saved data cannot be used', () => {
+    beforeEach(() => {
+      storage.setItem('bb:setup:a', '{not json');
+      storage.setItem('bb:preview:a', JSON.stringify({ amounts: { c1: -5 } }));
+    });
+
+    it('reports the problems and does not save over the entries', async () => {
+      const store = await readyStore();
+      expect(store.loadProblems).toEqual({ setup: 'corrupt', preview: 'invalid' });
+
+      store.updateSetup((s): Setup => ({ ...s, shares: { need: 60, want: 20, savings: 20 } }));
+      store.updatePreview((p) => withAmount(p, 'c1', 1));
+      expect(storage.getItem('bb:setup:a')).toBe('{not json');
+      expect(store.setup?.shares.need).toBe(60);
+      expect(store.preview.amounts).toEqual({ c1: 1 });
+    });
+
+    it('still rejects an invalid setup or preview while saving is paused', async () => {
+      const store = await readyStore();
+      expect(() => {
+        store.updateSetup((s) => ({ ...s, shares: { need: 99, want: 0, savings: 0 } }));
+      }).toThrow(RangeError);
+      expect(() => {
+        store.updatePreview((p) => withAmount(p, 'c1', -1));
+      }).toThrow(RangeError);
+      expect(store.setup?.shares.need).toBe(50);
+      expect(store.preview.amounts).toEqual({});
+    });
+
+    it('saves over them once the user chooses to replace them', async () => {
+      const store = await readyStore();
+      store.updatePreview((p) => withAmount(p, 'c1', 1));
+      store.replaceSavedData();
+      expect(store.loadProblems).toEqual({ setup: null, preview: null });
+      expect(loadSetup(storage, 'a')).toEqual({ value: defaultSetup('a'), problem: null });
+      expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 1 });
+    });
+
+    it('clears only the problem whose entry was replaced when the other save fails', async () => {
+      const corrupt = storage;
+      storage = new FailingStorage((key, op) => op === 'set' && key === 'bb:preview:a');
+      for (const [key, value] of corrupt.items) storage.items.set(key, value);
+      const store = await readyStore();
+      store.replaceSavedData();
+      expect(store.loadProblems).toEqual({ setup: null, preview: 'invalid' });
+      expect(store.unsaved).toEqual({ setup: false, preview: true });
+      expect(loadSetup(storage, 'a').problem).toBeNull();
+    });
+  });
+});
+
+describe('storage failures', () => {
+  const blocked = () => new DOMException('blocked', 'SecurityError');
+
+  it('shows a storage error instead of hanging when reading saved data fails', async () => {
+    storage = new FailingStorage((_, op) => op === 'get', blocked);
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'storage' });
+  });
+
+  it('shows a storage error when the token cannot be saved', async () => {
+    loginStarted();
+    const consumed = session.getItem('bb.oauth.state');
+    session = new FailingStorage((key, op) => op === 'set' && key === 'bb.oauth.token', blocked);
+    session.setItem('bb.oauth.state', consumed ?? '');
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'storage' });
+  });
+
+  it('reports any other failure and still rejects, so it reaches the console', async () => {
+    storage = new FailingStorage(
+      (_, op) => op === 'get',
+      () => new TypeError('bug'),
+    );
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    const store = newStore();
+    await expect(store.start(CALLBACK)).rejects.toThrow(TypeError);
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'unexpected' });
+  });
+});
+
+describe('connecting', () => {
+  it('starts the login', () => {
+    const begin = vi.fn();
+    beginLogin = begin;
+    const store = newStore();
+    expect(store.canConnect).toBe(true);
+    store.connect();
+    expect(begin).toHaveBeenCalledOnce();
+  });
+
+  it('cannot connect when the build has no client ID', () => {
+    beginLogin = null;
+    const store = newStore();
+    expect(store.canConnect).toBe(false);
+    store.connect();
+    expect(store.phase).toBe('signed-out');
+  });
+
+  it('shows a storage error when the login state cannot be saved', () => {
+    beginLogin = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    const store = newStore();
+    store.connect();
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'storage' });
+  });
+});

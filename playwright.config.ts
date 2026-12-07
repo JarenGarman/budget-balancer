@@ -40,6 +40,10 @@ export default defineConfig({
   webServer: {
     command: `pnpm build && pnpm preview --port ${String(port)} --strictPort`,
     url: `http://localhost:${String(port)}`,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse a server already on this port: it may not have been built with the fake client
+    // ID below, and every connect test would then time out on a disabled button.
+    reuseExistingServer: false,
+    // A fake client ID so the Connect button is enabled; e2e routes YNAB's authorize page.
+    env: { VITE_YNAB_CLIENT_ID: 'e2e-client-id' },
   },
 });
