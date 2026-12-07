@@ -4,7 +4,6 @@
   or a total past the safe integer range) is flagged on its field and not reported.
 -->
 <script lang="ts">
-  import { tick } from 'svelte';
   import { planningIncome } from '../lib/domain/income';
   import type { IncomeSource, Milli } from '../lib/domain/types';
   import { formatMoney } from '../lib/money';
@@ -27,18 +26,29 @@
 
   const DEFAULT_PAYCHECKS_PER_YEAR = 26;
 
-  /** The source's name, or its position while it has none, for labels read with each field. */
-  function nameOf(source: IncomeSource, index: number): string {
-    const name = source.name.trim();
-    return name === '' ? `income source ${String(index + 1)}` : name;
-  }
+  /** An edit to one source. Never its id, which keys the source's row. */
+  type SourcePatch = Partial<Omit<IncomeSource, 'id'>>;
 
-  function patched(index: number, patch: Partial<IncomeSource>): IncomeSource[] {
+  /**
+   * How labels name each source: its name, with its position when another source has the same
+   * name (so screen reader users can tell the fields apart), or only its position while it has
+   * no name.
+   */
+  let names = $derived.by(() => {
+    const trimmed = sources.map((s) => s.name.trim());
+    return trimmed.map((name, index) => {
+      const position = String(index + 1);
+      if (name === '') return `income source ${position}`;
+      return trimmed.indexOf(name) === trimmed.lastIndexOf(name) ? name : `${name} (${position})`;
+    });
+  });
+
+  function patched(index: number, patch: SourcePatch): IncomeSource[] {
     return sources.map((s, i) => (i === index ? { ...s, ...patch } : s));
   }
 
   /** Why the patch is not allowed, in the words of the field it changes; `null` if it is. */
-  function problem(index: number, patch: Partial<IncomeSource>): string | null {
+  function problem(index: number, patch: SourcePatch): string | null {
     const next = patched(index, patch);
     const source = next[index];
     if (source === undefined) throw new RangeError(`no income source at ${String(index)}`);
@@ -57,7 +67,7 @@
     }
   }
 
-  function update(index: number, patch: Partial<IncomeSource>): void {
+  function update(index: number, patch: SourcePatch): void {
     onchange(patched(index, patch));
   }
 
@@ -69,11 +79,26 @@
     return `s${String(n)}`;
   }
 
-  async function add(): Promise<void> {
+  /**
+   * The id of a source just added, whose name field gets focus once the parent shows it. The
+   * parent may update `sources` later, or not at all; until it does, focus stays on Add.
+   */
+  let focusId = $state<string | null>(null);
+  $effect(() => {
+    if (focusId === null) return;
+    const index = sources.findIndex((s) => s.id === focusId);
+    if (index === -1) return;
+    focusId = null;
+    document.getElementById(`income-${String(index)}-name`)?.focus();
+  });
+
+  function add(): void {
+    const id = freshId();
+    focusId = id;
     onchange([
       ...sources,
       {
-        id: freshId(),
+        id,
         name: '',
         netPerPaycheck: 0,
         paychecksPerYear: DEFAULT_PAYCHECKS_PER_YEAR,
@@ -81,14 +106,11 @@
         retirementPerPaycheck: 0,
       },
     ]);
-    await tick();
-    document.getElementById(`income-${String(sources.length - 1)}-name`)?.focus();
   }
 
-  async function remove(index: number): Promise<void> {
+  function remove(index: number): void {
     onchange(sources.filter((_, i) => i !== index));
-    // The removed row's button is gone; keep keyboard users in the calculator.
-    await tick();
+    // The removed row's button is about to go; keep keyboard users in the calculator.
     addButton?.focus();
   }
 </script>
@@ -99,7 +121,7 @@
   {/if}
 
   {#each sources as source, index (source.id)}
-    {@const name = nameOf(source, index)}
+    {@const name = names[index] ?? ''}
     {@const id = `income-${String(index)}`}
     <fieldset class="source">
       <legend>{name}</legend>
@@ -164,13 +186,13 @@
         />
       </div>
       <p class="hint">
-        The set-aside is subtracted now and spent later. Retirement taken out before the paycheck is
-        added, and counted as locked savings.
+        The set-aside is subtracted now and spent later. Retirement is withheld before your
+        paycheck, so it is added back in and counted as locked savings.
       </p>
       <button
         type="button"
         onclick={() => {
-          void remove(index);
+          remove(index);
         }}
       >
         Remove {name}

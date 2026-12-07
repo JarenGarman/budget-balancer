@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { IncomeSource } from '../lib/domain/types';
 import { MAX_MILLI, MAX_PAYCHECKS_PER_YEAR } from '../lib/setup/setup-schema';
 import IncomeCalculator from './IncomeCalculator.svelte';
+import { commitText } from './test-fixtures';
 
 function source(overrides: Partial<IncomeSource> = {}): IncomeSource {
   return {
@@ -28,9 +29,7 @@ function calculator(initial: IncomeSource[] = []) {
 }
 
 async function type(name: string | RegExp, text: string): Promise<void> {
-  const input = screen.getByRole('textbox', { name });
-  await fireEvent.input(input, { target: { value: text } });
-  await fireEvent.change(input);
+  await commitText(screen.getByRole('textbox', { name }), text);
 }
 
 function errorFor(name: string | RegExp): string {
@@ -74,6 +73,35 @@ describe('IncomeCalculator', () => {
       'value',
       '26',
     );
+  });
+
+  it('focuses the new source’s name when it is added after others', async () => {
+    calculator([source()]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Add income source' }));
+    expect(document.activeElement).toBe(
+      screen.getByRole('textbox', { name: 'Name of income source 2' }),
+    );
+  });
+
+  it('focuses the new source’s name once a parent that saves later shows it', async () => {
+    const onchange = vi.fn((next: IncomeSource[]) => {
+      setTimeout(() => void rerender({ sources: next }), 0);
+    });
+    const { rerender } = render(IncomeCalculator, { sources: [source()], onchange });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add income source' }));
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole('textbox', { name: 'Name of income source 2' }),
+      );
+    });
+  });
+
+  it('leaves focus on Add when the parent does not add the source', async () => {
+    render(IncomeCalculator, { sources: [source()], onchange: vi.fn() });
+    const add = screen.getByRole('button', { name: 'Add income source' });
+    add.focus();
+    await fireEvent.click(add);
+    expect(document.activeElement).toBe(add);
   });
 
   it('gives each new source an id no other source has', async () => {
@@ -121,6 +149,37 @@ describe('IncomeCalculator', () => {
     expect(screen.getByRole('button', { name: 'Remove income source 1' })).toBeTruthy();
   });
 
+  it('adds the position to names that more than one source shares', () => {
+    calculator([
+      source({ name: 'Teaching' }),
+      source({ id: 's2', name: 'Pension' }),
+      source({ id: 's3', name: ' Teaching ' }),
+    ]);
+    expect(screen.getByRole('group', { name: 'Teaching (1)' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Teaching (3)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Teaching (3)' })).toBeTruthy();
+    expect(
+      screen.getByRole('textbox', { name: 'Net pay for Teaching (1) (dollars per paycheck)' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove Pension' })).toBeTruthy();
+  });
+
+  it('edits the right source after an earlier one is removed', async () => {
+    const { latest } = calculator([
+      source({ name: 'A' }),
+      source({ id: 's2', name: 'B' }),
+      source({ id: 's3', name: 'C' }),
+    ]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove A' }));
+    await type(/^Net pay for C/, '100');
+    expect(latest()).toEqual([
+      source({ id: 's2', name: 'B' }),
+      source({ id: 's3', name: 'C', netPerPaycheck: 100_000 }),
+    ]);
+    await type(/^Net pay for C/, 'x');
+    expect(errorFor(/^Net pay for C/)).toContain('Enter an amount');
+  });
+
   it('flags a non-numeric or negative amount inline and does not save it', async () => {
     const { onchange } = calculator([source()]);
     await type(/^Net pay for Job A/, 'lots');
@@ -131,24 +190,21 @@ describe('IncomeCalculator', () => {
     expect(monthly()).toBe('$5,200.00');
   });
 
-  it.each([
-    ['-2', 'Enter a whole number from 0 to 366.'],
-    ['12.5', 'Enter a whole number from 0 to 366.'],
-    ['ten', 'Enter a whole number from 0 to 366.'],
-    ['', 'Enter a whole number from 0 to 366.'],
-    [String(MAX_PAYCHECKS_PER_YEAR + 1), 'Enter a whole number from 0 to 366.'],
-  ])('flags %j paychecks a year inline and does not save it', async (text, message) => {
-    const { onchange } = calculator([source()]);
-    await type(/^Paychecks per year/, text);
-    expect(errorFor(/^Paychecks per year/)).toBe(message);
-    expect(onchange).not.toHaveBeenCalled();
+  it.each(['-2', '12.5', 'ten', '', String(MAX_PAYCHECKS_PER_YEAR + 1)])(
+    'flags %j paychecks a year inline and does not save it',
+    async (text) => {
+      const { onchange } = calculator([source()]);
+      await type(/^Paychecks per year/, text);
+      expect(errorFor(/^Paychecks per year/)).toBe('Enter a whole number from 0 to 366.');
+      expect(onchange).not.toHaveBeenCalled();
 
-    await type(/^Paychecks per year/, ' 12 ');
-    expect(onchange).toHaveBeenLastCalledWith([source({ paychecksPerYear: 12 })]);
-    expect(
-      screen.getByRole('textbox', { name: /^Paychecks per year/ }).getAttribute('aria-invalid'),
-    ).toBe('false');
-  });
+      await type(/^Paychecks per year/, ' 12 ');
+      expect(onchange).toHaveBeenLastCalledWith([source({ paychecksPerYear: 12 })]);
+      expect(
+        screen.getByRole('textbox', { name: /^Paychecks per year/ }).getAttribute('aria-invalid'),
+      ).toBe('false');
+    },
+  );
 
   it('keeps the set-aside no larger than net pay, from either field', async () => {
     const { onchange } = calculator([source({ netPerPaycheck: 1_000_000 })]);
@@ -160,6 +216,49 @@ describe('IncomeCalculator', () => {
     await type(/^Net pay/, '399.99');
     expect(errorFor(/^Net pay/)).toBe('Net pay can’t be less than the set-aside ($400.00).');
     expect(onchange).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves a rejected set-aside once raising net pay allows it', async () => {
+    const { latest } = calculator([source({ netPerPaycheck: 1_000_000 })]);
+    await type(/^Summer set-aside/, '1000.01');
+    expect(errorFor(/^Summer set-aside/)).toBe('The set-aside can’t be more than net pay.');
+
+    await type(/^Net pay/, '2000');
+    const setAside = screen.getByRole('textbox', { name: /^Summer set-aside/ });
+    expect(setAside.getAttribute('aria-invalid')).toBe('false');
+    expect(setAside).toHaveProperty('value', '1000.01');
+    expect(latest()).toEqual([
+      source({ netPerPaycheck: 2_000_000, smoothingSetAsidePerPaycheck: 1_000_010 }),
+    ]);
+  });
+
+  it('keeps rejected text when a sibling field is saved, and rechecks it', async () => {
+    const { latest } = calculator([source({ smoothingSetAsidePerPaycheck: 500_000 })]);
+    await type(/^Net pay/, '400');
+    expect(errorFor(/^Net pay/)).toBe('Net pay can’t be less than the set-aside ($500.00).');
+
+    // Still too low: the field keeps the text and the error names the new set-aside.
+    await type(/^Summer set-aside/, '450');
+    const net = screen.getByRole('textbox', { name: /^Net pay/ });
+    expect(net).toHaveProperty('value', '400');
+    expect(errorFor(/^Net pay/)).toBe('Net pay can’t be less than the set-aside ($450.00).');
+
+    // Now allowed: it is saved.
+    await type(/^Summer set-aside/, '100');
+    expect(net).toHaveProperty('value', '400');
+    expect(net.getAttribute('aria-invalid')).toBe('false');
+    expect(latest()).toEqual([
+      source({ netPerPaycheck: 400_000, smoothingSetAsidePerPaycheck: 100_000 }),
+    ]);
+  });
+
+  it('keeps text that is not an amount, and its error, when a sibling field is saved', async () => {
+    const { latest } = calculator([source()]);
+    await type(/^Net pay/, 'lots');
+    await type(/^Paychecks per year/, '12');
+    expect(screen.getByRole('textbox', { name: /^Net pay/ })).toHaveProperty('value', 'lots');
+    expect(errorFor(/^Net pay/)).toContain('Enter an amount');
+    expect(latest()).toEqual([source({ paychecksPerYear: 12 })]);
   });
 
   it('refuses a change that makes the total too large to add up', async () => {
@@ -177,10 +276,14 @@ describe('IncomeCalculator', () => {
     await type(/^Net pay for Last/, '100000000');
     expect(errorFor(/^Net pay for Last/)).toBe('That makes the total income too large to add up.');
     expect(onchange).not.toHaveBeenCalled();
-    // With no paychecks the same net pay is fine; paying it 366 times is not.
+    // With no paychecks the rejected net pay is allowed, so it is saved; paying it 366 times is
+    // not.
     await type(/^Paychecks per year for Last/, '0');
-    await type(/^Net pay for Last/, '100000000');
     expect(onchange).toHaveBeenCalledTimes(2);
+    expect(onchange.mock.lastCall?.[0].at(-1)).toMatchObject({
+      netPerPaycheck: MAX_MILLI,
+      paychecksPerYear: 0,
+    });
     await type(/^Paychecks per year for Last/, '366');
     expect(errorFor(/^Paychecks per year for Last/)).toBe(
       'That makes the total income too large to add up.',
@@ -201,5 +304,13 @@ describe('IncomeCalculator', () => {
     expect(latest()).toEqual([source({ id: 's2', name: 'Job B' })]);
     expect(monthly()).toBe('$5,200.00');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add income source' }));
+  });
+
+  it('shows the empty state again when the last source is removed', async () => {
+    const { latest } = calculator([source()]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove Job A' }));
+    expect(latest()).toEqual([]);
+    expect(screen.getByText('No income sources yet.')).toBeTruthy();
+    expect(monthly()).toBe('$0.00');
   });
 });

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import MoneyField from './MoneyField.svelte';
+import { commitText } from './test-fixtures';
 
 function field(value = 0, validate?: (value: number) => string | null) {
   const onchange = vi.fn();
@@ -19,11 +20,6 @@ function field(value = 0, validate?: (value: number) => string | null) {
   return { onchange, rerender, input: screen.getByRole('textbox', { name: /Minimum/ }) };
 }
 
-async function type(input: HTMLElement, text: string): Promise<void> {
-  await fireEvent.input(input, { target: { value: text } });
-  await fireEvent.change(input);
-}
-
 describe('MoneyField', () => {
   it('shows the amount and names it with its context and period', () => {
     const { input } = field(40_500);
@@ -35,27 +31,27 @@ describe('MoneyField', () => {
 
   it('reports a valid amount in milliunits when the user commits it', async () => {
     const { input, onchange } = field();
-    await type(input, '$1,200');
+    await commitText(input, '$1,200');
     expect(onchange).toHaveBeenCalledWith(1_200_000);
     expect(input.getAttribute('aria-invalid')).toBe('false');
   });
 
   it('flags an invalid amount inline and reports nothing', async () => {
     const { input, onchange } = field();
-    await type(input, '-5');
+    await commitText(input, '-5');
     expect(onchange).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
     const error = document.getElementById(input.getAttribute('aria-describedby') ?? '');
     expect(error?.textContent).toContain('Enter an amount');
 
-    await type(input, '5');
+    await commitText(input, '5');
     expect(onchange).toHaveBeenCalledWith(5_000);
     expect(screen.queryByText(/Enter an amount/)).toBeNull();
   });
 
   it('rejects an amount above the setup limit and says what the limit is', async () => {
     const { input, onchange } = field();
-    await type(input, '100000001');
+    await commitText(input, '100000001');
     expect(onchange).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(screen.getByText('Enter $100,000,000 or less.')).toBeTruthy();
@@ -66,14 +62,14 @@ describe('MoneyField', () => {
     const region = document.getElementById('m-error');
     expect(region?.getAttribute('aria-live')).toBe('assertive');
     expect(region?.textContent).toBe('');
-    await type(input, 'abc');
+    await commitText(input, 'abc');
     expect(document.getElementById('m-error')).toBe(region);
     expect(region?.textContent).toContain('Enter an amount');
   });
 
   it('clears the error when the amount changes from outside', async () => {
     const { input, rerender } = field(1_000);
-    await type(input, 'abc');
+    await commitText(input, 'abc');
     await rerender({ value: 2_000 });
     expect(input).toHaveProperty('value', '2');
     expect(input.getAttribute('aria-invalid')).toBe('false');
@@ -82,13 +78,21 @@ describe('MoneyField', () => {
 
   it('shows the caller’s own error for an amount it rejects, and reports nothing', async () => {
     const { input, onchange } = field(0, (v) => (v > 10_000 ? 'Keep it to $10 or less.' : null));
-    await type(input, '11');
+    await commitText(input, '11');
     expect(onchange).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById('m-error')?.textContent).toBe('Keep it to $10 or less.');
 
-    await type(input, '10');
+    await commitText(input, '10');
     expect(onchange).toHaveBeenCalledWith(10_000);
     expect(input.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('keeps rejected text when re-rendered with the same amount', async () => {
+    const { input, rerender } = field(1_000);
+    await commitText(input, 'abc');
+    await rerender({ value: 1_000, label: 'Minimum' });
+    expect(input).toHaveProperty('value', 'abc');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
   });
 });

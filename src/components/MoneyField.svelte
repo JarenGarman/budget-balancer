@@ -2,12 +2,14 @@
   A dollar amount field. It reads what the user typed when they commit it (blur or Enter) and
   calls `onchange` only with a valid amount of at most MAX_MILLI (the setup schema's limit) that
   `validate` accepts; anything else shows an inline error, announced through a live region, and
-  changes nothing.
+  changes nothing. Rejected text stays until `value` changes, and is saved once `validate`
+  allows it (see CommittedInput).
 -->
 <script lang="ts">
   import type { Milli } from '../lib/domain/types';
   import { formatMoney, formatMoneyInput, parseMoneyInput } from '../lib/money';
   import { MAX_MILLI } from '../lib/setup/setup-schema';
+  import { CommittedInput, type Checked } from './committed-input.svelte';
 
   interface Props {
     /** Unique within the page; the error text's id is derived from it. */
@@ -21,34 +23,38 @@
     value: Milli;
     /** Called with a valid amount when the user commits the field (blur or Enter). */
     onchange: (value: Milli) => void;
-    /** Rules beyond the field's own: returns why `value` is not allowed, or `null`. */
+    /**
+     * Rules beyond the field's own, run once the field's own checks pass: returns why `value` is
+     * not allowed, or `null`. Run on commit, and again for rejected text whenever the state it
+     * reads changes.
+     */
     validate?: (value: Milli) => string | null;
   }
 
   let { id, label, context, suffix, value, onchange, validate }: Props = $props();
 
-  // What the user typed; follows `value` whenever it changes from outside.
-  let text = $derived(formatMoneyInput(value));
-
-  /**
-   * The error and the `value` it was raised against. Keyed by `value` so that when the amount
-   * changes from outside (an import, say) the field's new text is not shown as invalid.
-   */
-  let failure = $state<{ message: string; value: Milli } | null>(null);
-  let error = $derived(failure !== null && failure.value === value ? failure.message : null);
-
-  function commit(): void {
+  function check(text: string): Checked<Milli> {
     const parsed = parseMoneyInput(text);
-    if (parsed === null) {
-      failure = { message: 'Enter an amount like 40 or 40.50.', value };
-    } else if (parsed > MAX_MILLI) {
-      failure = { message: `Enter ${formatMoney(MAX_MILLI).replace(/\.00$/, '')} or less.`, value };
-    } else {
-      const message = validate?.(parsed) ?? null;
-      failure = message === null ? null : { message, value };
-      if (message === null) onchange(parsed);
+    if (parsed === null) return { ok: false, message: 'Enter an amount like 40 or 40.50.' };
+    if (parsed > MAX_MILLI) {
+      return {
+        ok: false,
+        message: `Enter ${formatMoney(MAX_MILLI).replace(/\.00$/, '')} or less.`,
+      };
     }
+    const message = validate?.(parsed) ?? null;
+    return message === null ? { ok: true, value: parsed } : { ok: false, message };
   }
+
+  const input = new CommittedInput<Milli>({
+    value: () => value,
+    format: formatMoneyInput,
+    check,
+    save: (v) => {
+      onchange(v);
+    },
+  });
+  let error = $derived(input.error);
 </script>
 
 <div class="money-field">
@@ -62,13 +68,15 @@
       type="text"
       inputmode="decimal"
       autocomplete="off"
-      value={text}
+      value={input.text}
       aria-invalid={error !== null}
       aria-describedby={error === null ? undefined : `${id}-error`}
       oninput={(event) => {
-        text = event.currentTarget.value;
+        input.text = event.currentTarget.value;
       }}
-      onchange={commit}
+      onchange={() => {
+        input.commit();
+      }}
     />
     <span aria-hidden="true">{suffix}</span>
   </span>
