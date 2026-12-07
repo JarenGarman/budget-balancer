@@ -273,7 +273,7 @@ const monthYear = new Intl.DateTimeFormat('en-US', {
 });
 
 /** `2027-06-30` → `Jun 2027`. Read as UTC so the user's time zone cannot shift the month. */
-function formatMonth(isoDate: string): string {
+export function formatMonth(isoDate: string): string {
   return monthYear.format(new Date(`${isoDate}T00:00:00Z`));
 }
 

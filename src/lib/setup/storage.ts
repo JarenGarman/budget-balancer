@@ -31,6 +31,12 @@ export interface Preview {
   handEdited: string[];
   /** Category IDs whose change-list item is ticked off. */
   done: string[];
+  /**
+   * The YNAB goal each change-list item started from, in YNAB's terms (`$60/week`), by category
+   * ID. Kept so that an item still shows, as done, once the goal in YNAB matches the preview and
+   * the change itself is no longer needed. Previews saved before this field load with none.
+   */
+  listed: Record<string, string>;
 }
 
 /**
@@ -50,6 +56,7 @@ export const PreviewSchema: v.GenericSchema<unknown, Preview> = v.object({
   amounts: v.record(v.string(), v.pipe(v.number(), v.safeInteger(), v.minValue(0))),
   handEdited: v.array(v.string()),
   done: v.array(v.string()),
+  listed: v.optional(v.record(v.string(), v.string()), () => ({})),
 });
 
 const setupKey = (planId: string): string => `bb:setup:${planId}`;
@@ -69,7 +76,7 @@ function readJson(storage: Storage, key: string): { json: unknown } | 'corrupt' 
 
 /** A preview with no proposed changes. */
 export function emptyPreview(): Preview {
-  return { amounts: {}, handEdited: [], done: [] };
+  return { amounts: {}, handEdited: [], done: [], listed: {} };
 }
 
 /**

@@ -93,6 +93,7 @@ describe('preview storage', () => {
     amounts: { rent: 1_500_000, dining: 250_000 },
     handEdited: ['dining'],
     done: ['rent'],
+    listed: { rent: '$1,400/month', dining: '$300/month' },
   };
 
   it('round-trips a preview under bb:preview:<planId>', () => {
@@ -104,7 +105,14 @@ describe('preview storage', () => {
 
   it('gives an empty preview and no problem when nothing is saved', () => {
     expect(loadPreview(new FakeStorage(), 'p')).toEqual({ value: emptyPreview(), problem: null });
-    expect(emptyPreview()).toEqual({ amounts: {}, handEdited: [], done: [] });
+    expect(emptyPreview()).toEqual({ amounts: {}, handEdited: [], done: [], listed: {} });
+  });
+
+  it('loads a preview saved before change items were listed, with none listed', () => {
+    const storage = new FakeStorage();
+    const older = { amounts: preview.amounts, handEdited: preview.handEdited, done: preview.done };
+    storage.setItem('bb:preview:p', JSON.stringify(older));
+    expect(loadPreview(storage, 'p')).toEqual({ value: { ...older, listed: {} }, problem: null });
   });
 
   it.each([
@@ -113,6 +121,11 @@ describe('preview storage', () => {
     ['a fractional amount', JSON.stringify({ ...preview, amounts: { rent: 1.5 } }), 'invalid'],
     ['a non-string id', JSON.stringify({ ...preview, done: [3] }), 'invalid'],
     ['missing lists', JSON.stringify({ amounts: {} }), 'invalid'],
+    [
+      'a listed goal that is not text',
+      JSON.stringify({ ...preview, listed: { rent: 5 } }),
+      'invalid',
+    ],
   ])(
     'gives an empty preview and says why when the entry is %s, and leaves the entry alone',
     (_, raw, problem) => {

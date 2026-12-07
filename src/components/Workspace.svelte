@@ -8,12 +8,17 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
+  import { buildChangeList, DEFAULT_ROUNDING_UNIT, relist } from '../lib/domain/changes';
   import { planningIncome } from '../lib/domain/income';
+  import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
   import type { Split } from '../lib/domain/split';
-  import type { Group, IncomeSource } from '../lib/domain/types';
+  import type { Group, IncomeSource, Milli } from '../lib/domain/types';
+  import { emptyPreview, type Preview } from '../lib/setup/storage';
   import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
+  import ChangeList from './ChangeList.svelte';
   import GroupPanel from './GroupPanel.svelte';
+  import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
@@ -116,6 +121,73 @@
       throw error;
     }
   });
+  /** Proposed goals are rounded to this; Task 14 makes it a setting. */
+  const unit: Milli = DEFAULT_ROUNDING_UNIT;
+
+  let hasPreview = $derived(
+    Object.keys(store.preview.amounts).length > 0 || store.preview.handEdited.length > 0,
+  );
+  /** The split with the preview's amounts, or `null` with no preview or when it is too large. */
+  let previewSplit = $derived.by((): Split | null => {
+    if (store.setup === null || split === null || split === 'too-large') return null;
+    if (Object.keys(store.preview.amounts).length === 0) return null;
+    try {
+      return currentSplit(previewRows(rows, store.preview), store.setup);
+    } catch (error) {
+      if (error instanceof RangeError) return null;
+      throw error;
+    }
+  });
+  let changes = $derived(buildChangeList(store.categories, store.preview, unit));
+
+  /** What the last preview action did, and what suggestions could not reach; not saved. */
+  let previewStatus = $state('');
+  let shortfalls = $state<string[]>([]);
+
+  /** Changes the preview, keeping the change list's record of where each item started in step. */
+  function changePreview(fn: (p: Preview) => Preview): void {
+    store.updatePreview((p) => relist(p, fn(p), store.categories, unit));
+  }
+
+  function applySuggestions(): void {
+    const setup = store.setup;
+    if (setup === null) return;
+    let result: ReturnType<typeof suggest>;
+    try {
+      result = suggest(rows, setup, store.preview, unit);
+    } catch (error) {
+      // Goal amounts past the safe integer range; the summary already says so.
+      if (!(error instanceof RangeError)) throw error;
+      previewStatus = 'Suggestions could not be worked out for these goals.';
+      shortfalls = [];
+      return;
+    }
+    changePreview(() => result.preview);
+    previewStatus = 'Suggestions applied.';
+    shortfalls = result.shortfalls.map((s) => shortfallMessage(s, setup.shares[s.group]));
+  }
+
+  function resetPreview(): void {
+    changePreview(emptyPreview);
+    previewStatus = 'Preview reset.';
+    shortfalls = [];
+  }
+
+  function editPreview(id: string, value: Milli): void {
+    const row = rows.find((r) => r.id === id);
+    if (row === undefined) throw new RangeError(`no category ${id}`);
+    changePreview((p) => handEdit(p, id, row.goal, value));
+  }
+
+  function toggleDone(id: string, done: boolean): void {
+    store.updatePreview((p) => ({
+      ...p,
+      done: done ? [...p.done.filter((d) => d !== id), id] : p.done.filter((d) => d !== id),
+    }));
+  }
+
+  let groupPreview = $derived({ amounts: store.preview.amounts, unit, onchange: editPreview });
+
   let untaggedGoals = $derived(
     rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
   );
@@ -257,7 +329,7 @@
         YNAB.
       </p>
     {:else if split !== null && store.setup !== null}
-      <SummaryBar {split} shares={store.setup.shares} {untaggedGoals} />
+      <SummaryBar {split} preview={previewSplit} shares={store.setup.shares} {untaggedGoals} />
     {/if}
   </section>
 
@@ -323,7 +395,12 @@
       {#if wide.current}
         <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
           <h3 id="heading-{group.id}">{group.label}</h3>
-          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
+          <GroupPanel
+            label={group.label}
+            rows={inPlace(group.id)}
+            onupdate={update}
+            preview={groupPreview}
+          />
         </section>
       {:else}
         <div
@@ -334,7 +411,12 @@
           hidden={selected !== group.id}
           tabindex="0"
         >
-          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
+          <GroupPanel
+            label={group.label}
+            rows={inPlace(group.id)}
+            onupdate={update}
+            preview={groupPreview}
+          />
         </div>
       {/if}
     {/each}
@@ -350,7 +432,17 @@
 
   <section class="changes" aria-labelledby="changes-heading">
     <h3 id="changes-heading">Changes</h3>
-    <p class="empty">No goal changes yet.</p>
+    {#if store.setup !== null}
+      <PreviewControls
+        canSuggest={monthlyIncome > 0 && split !== 'too-large'}
+        {hasPreview}
+        status={previewStatus}
+        messages={shortfalls}
+        onapply={applySuggestions}
+        onreset={resetPreview}
+      />
+    {/if}
+    <ChangeList {changes} ontoggle={toggleDone} />
   </section>
 </div>
 
@@ -454,7 +546,6 @@
     margin-block-start: var(--space-3);
   }
 
-  .empty,
   .count {
     color: var(--muted);
   }

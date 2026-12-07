@@ -1,0 +1,94 @@
+<!--
+  The goal changes to make by hand in YNAB (spec §5.8), each ticked off with a checkbox. An item
+  whose YNAB goal already matches says so in words and has no checkbox: it is done whatever was
+  ticked.
+-->
+<script lang="ts">
+  import type { Change } from '../lib/domain/changes';
+
+  interface Props {
+    changes: readonly Change[];
+    /** Called when the user ticks an item off (`true`) or back (`false`). */
+    ontoggle: (categoryId: string, done: boolean) => void;
+  }
+
+  let { changes, ontoggle }: Props = $props();
+
+  let doneCount = $derived(changes.filter((c) => c.done).length);
+</script>
+
+{#if changes.length === 0}
+  <p class="empty">No goal changes yet.</p>
+{:else}
+  <p class="count">{doneCount} of {changes.length} done</p>
+  <ul>
+    {#each changes as change (change.categoryId)}
+      {@const text = `${change.name}: ${change.from} → ${change.to}`}
+      <li class={{ done: change.done }}>
+        {#if change.inYnab}
+          <span class="text">{text}</span>
+          <span class="badge"><span aria-hidden="true">✓</span> Done in YNAB</span>
+        {:else}
+          <label>
+            <input
+              type="checkbox"
+              checked={change.done}
+              onchange={(event) => {
+                ontoggle(change.categoryId, event.currentTarget.checked);
+              }}
+            />
+            <span class="text">{text}</span>
+          </label>
+        {/if}
+      </li>
+    {/each}
+  </ul>
+{/if}
+
+<style>
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 24px;
+  }
+
+  input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+  }
+
+  /* Done in text as well (checkbox state or the badge), so the strike-through is not the only signal. */
+  .done .text {
+    text-decoration: line-through;
+  }
+
+  .badge {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 0 var(--space-1);
+    font-size: 0.875rem;
+  }
+
+  .empty,
+  .count {
+    color: var(--muted);
+    margin-block: 0 var(--space-2);
+  }
+</style>

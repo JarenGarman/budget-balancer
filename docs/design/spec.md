@@ -201,8 +201,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   list.
 - Suggested monthly amounts are converted back into each goal's own cadence (a weekly
   goal stays weekly) and rounded to whole currency units (builder's call: the rounding
-  rule is a setting, default whole dollars).
-- "Apply suggestions" copies them into the preview. The user can then edit any goal by
+  rule is a setting, default whole dollars). Rounding never takes a goal below its minimum;
+  it rounds up one unit instead.
+- "Apply suggestions" copies them into the preview, starting each run from the current YNAB
+  goals. It is off while there is no planning income. The user can then edit any goal by
   hand; hand edits win over later suggestion runs until reset.
 
 ### 5.8 Preview and change list
@@ -211,11 +213,16 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   _(Designer's call: keeps the preview a simple map from category to amount; changing
   type or cadence is done in YNAB.)_ Minimums are entered in the goal's own cadence
   (for example $40/week) and converted to monthly for the engine.
+- Hand edits are typed in the goal's own terms (an amount per period, or a dated goal's
+  target total) and must be a whole number of rounding units, so the change list shows
+  exactly what was typed. A dated goal's target cannot be below what is already funded.
 - The preview holds proposed goal amounts per category. The summary shows current vs
-  preview side by side.
+  preview side by side; the preview figures use the rounded goals. "Reset preview" clears
+  the whole preview.
 - **Change list:** category, current goal → new goal in YNAB's terms (for example
   "$60/week → $50/week"). Each item has a checkbox. On the next connect, an item whose
-  YNAB goal now matches is marked done automatically.
+  YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox (see
+  ADR 0006).
 - The preview and change list persist locally per plan, so the user can finish applying
   changes later.
 

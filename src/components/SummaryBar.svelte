@@ -8,9 +8,11 @@
     shares: TargetShares;
     /** How many untagged categories have a goal; their line shows even when they total $0. */
     untaggedGoals: number;
+    /** The split with the preview's amounts, shown beside the current one; omit for none. */
+    preview?: Split | null;
   }
 
-  let { split, shares, untaggedGoals }: Props = $props();
+  let { split, shares, untaggedGoals, preview = null }: Props = $props();
 
   const GROUPS: readonly { id: Group; label: string }[] = [
     { id: 'need', label: 'Needs' },
@@ -52,6 +54,19 @@
       {:else}
         <p>{formatMoney(summary.monthly)}/month</p>
       {/if}
+      {#if preview !== null}
+        {@const after = preview.groups[group.id]}
+        {#if after.percent !== null}
+          <p class="brief preview">Preview: {after.percent.toFixed(1)}%</p>
+          <p class="detail preview">
+            Preview: {after.percent.toFixed(1)}% · {formatMoney(after.monthly)}/month · {gapText(
+              after.gap,
+            )}
+          </p>
+        {:else}
+          <p class="preview">Preview: {formatMoney(after.monthly)}/month</p>
+        {/if}
+      {/if}
     </li>
   {/each}
 </ul>
@@ -61,6 +76,13 @@
       <li>Unplanned: {formatMoney(split.unplanned)}/month</li>
     {:else}
       <li class="over">Overcommitted by {formatMoney(-split.unplanned)}/month</li>
+    {/if}
+    {#if preview !== null}
+      {#if preview.unplanned >= 0}
+        <li>Preview unplanned: {formatMoney(preview.unplanned)}/month</li>
+      {:else}
+        <li class="over">Preview overcommitted by {formatMoney(-preview.unplanned)}/month</li>
+      {/if}
     {/if}
   {/if}
   {#if untaggedGoals > 0}
@@ -108,6 +130,10 @@
   .notice,
   .over {
     font-weight: 600;
+  }
+
+  .preview {
+    font-style: italic;
   }
 
   /* Phones: the three groups side by side, so the pinned summary takes little height. */

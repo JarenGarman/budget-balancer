@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { category, deferred, FailingStorage, FakeStorage } from '../lib/state/test-fixtures';
 import type { Result } from '../lib/result';
@@ -119,7 +120,9 @@ describe('Workspace', () => {
     const { store } = await ready();
     const reloading = store.reload();
     render(Workspace, { store });
-    expect(screen.getByRole('status').textContent).toContain('Loading categories');
+    expect(within(panel('Summary')).getByRole('status').textContent).toContain(
+      'Loading categories',
+    );
     await reloading;
   });
 
@@ -469,6 +472,125 @@ describe('Workspace', () => {
       await vi.waitFor(() => {
         expect(toggle().getAttribute('aria-expanded')).toBe('true');
       });
+    });
+  });
+
+  describe('preview and changes', () => {
+    const groceries = (weekly: number): YnabCategory => ({
+      ...category('g', 'Groceries'),
+      goal_type: 'NEED',
+      goal_target: weekly,
+      goal_cadence: 2,
+    });
+    const rent: YnabCategory = {
+      ...category('r', 'Rent'),
+      goal_type: 'MF',
+      goal_target: 1_500_000,
+      goal_cadence: 1,
+    };
+
+    /**
+     * Needs holds Groceries ($60/week, $260 a month) and locked Rent ($1,500 a month). With
+     * $3,400 of income Needs' target is $1,700, so suggestions cut Groceries to $200 a month:
+     * $46/week. Wants and Savings have no goals to raise.
+     */
+    async function planned(income = 3_400_000): Promise<StoreRig> {
+      stubViewport(true);
+      const rig = storeRig();
+      rig.ynab.categories.set('p1', { ok: true, value: [groceries(60_000), rent] });
+      await rig.store.start('');
+      rig.store.updateSetup((s) => ({
+        ...s,
+        categories: {
+          g: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
+          r: { tag: 'need', tier: 'B', locked: true, minimumPerPeriod: 0 },
+        },
+        incomeSources:
+          income === 0
+            ? []
+            : [
+                {
+                  id: 's1',
+                  name: 'Pay',
+                  netPerPaycheck: income,
+                  paychecksPerYear: 12,
+                  smoothingSetAsidePerPaycheck: 0,
+                  retirementPerPaycheck: 0,
+                },
+              ],
+      }));
+      render(Workspace, { store: rig.store });
+      return rig;
+    }
+
+    const apply = () => fireEvent.click(screen.getByRole('button', { name: 'Apply suggestions' }));
+    const newGoal = () =>
+      screen.getByRole('textbox', { name: 'New goal for Groceries (dollars per week)' });
+
+    it('applies suggestions to the preview and lists the changes in YNAB terms', async () => {
+      await planned();
+      await apply();
+      const changes = panel('Changes');
+      expect(
+        within(changes).getByRole('checkbox', { name: 'Groceries: $60/week → $46/week' }),
+      ).toBeTruthy();
+      expect(within(changes).queryByText(/Rent:/)).toBeNull();
+      expect(within(changes).getByRole('status').textContent).toContain('Suggestions applied.');
+      expect(within(changes).getByText(/^Wants is \$1,020 short/)).toBeTruthy();
+      expect(newGoal()).toHaveProperty('value', '46');
+      expect(panel('Summary').textContent).toContain('Preview: 50.0%');
+    });
+
+    it('keeps a hand edit through later suggestions until the preview is reset', async () => {
+      const { store } = await planned();
+      await commitText(newGoal(), '50');
+      const changes = panel('Changes');
+      expect(within(changes).getByText('Groceries: $60/week → $50/week')).toBeTruthy();
+
+      await apply();
+      expect(within(changes).getByText('Groceries: $60/week → $50/week')).toBeTruthy();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Reset preview' }));
+      expect(within(changes).getByText('No goal changes yet.')).toBeTruthy();
+      expect(newGoal()).toHaveProperty('value', '60');
+      expect(store.preview.handEdited).toEqual([]);
+      expect(within(changes).getByRole('status').textContent.trim()).toBe('Preview reset.');
+    });
+
+    it('refuses a hand edit that is not whole dollars', async () => {
+      const { store } = await planned();
+      await commitText(newGoal(), '50.50');
+      expect(screen.getByText('Enter whole dollars.')).toBeTruthy();
+      expect(store.preview.amounts).toEqual({});
+    });
+
+    it('ticks a change off and saves it', async () => {
+      const { store, storage } = await planned();
+      await apply();
+      await fireEvent.click(within(panel('Changes')).getByRole('checkbox'));
+      expect(store.preview.done).toEqual(['g']);
+      expect(storage.getItem('bb:preview:p1')).toContain('"done":["g"]');
+      expect(within(panel('Changes')).getByText('1 of 1 done')).toBeTruthy();
+    });
+
+    it('shows a change as done in YNAB once a reload finds it made', async () => {
+      const { store, ynab } = await planned();
+      await apply();
+      ynab.categories.set('p1', { ok: true, value: [groceries(46_000), rent] });
+      await store.reload();
+      await tick();
+      const changes = panel('Changes');
+      expect(within(changes).queryByRole('checkbox')).toBeNull();
+      expect(within(changes).getByText('Groceries: $60/week → $46/week')).toBeTruthy();
+      expect(within(changes).getByText(/Done in YNAB/)).toBeTruthy();
+    });
+
+    it('turns suggestions off while there is no income (Review Focus 2)', async () => {
+      await planned(0);
+      expect(screen.getByRole('button', { name: 'Apply suggestions' })).toHaveProperty(
+        'disabled',
+        true,
+      );
     });
   });
 });

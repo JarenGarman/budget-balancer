@@ -1,6 +1,7 @@
 <script lang="ts">
   import { goalPeriod, type CategoryPatch, type CategoryRow } from '../lib/domain/categorize';
-  import { describeGoal, type BalanceReason } from '../lib/domain/goals';
+  import { describeGoal, formatMonth, type BalanceReason } from '../lib/domain/goals';
+  import { checkHandEdit, isChangeable, perPeriod } from '../lib/domain/preview';
   import type { Milli, Tag, Tier } from '../lib/domain/types';
   import { formatMoney } from '../lib/money';
   import MoneyField from './MoneyField.svelte';
@@ -10,9 +11,21 @@
     onupdate: (patch: CategoryPatch) => void;
     /** Marks the row as needing a tag (an untagged category whose goal counts). */
     attention?: boolean;
+    /**
+     * Shows a field for the goal's proposed figure, for goals suggestions can change: an amount
+     * per period, or a dated goal's target total. Rows outside the groups have none.
+     */
+    preview?: {
+      /** The preview's monthly amount for this category, if it has one. */
+      monthly: Milli | undefined;
+      /** The rounding unit; a typed figure must be a whole number of them. */
+      unit: Milli;
+      /** Called with a valid figure in the goal's own terms. */
+      onchange: (value: Milli) => void;
+    };
   }
 
-  let { row, onupdate, attention = false }: Props = $props();
+  let { row, onupdate, attention = false, preview }: Props = $props();
 
   const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
   const TAGS: readonly { value: Tag | ''; label: string }[] = [
@@ -35,6 +48,8 @@
   const radios: Partial<Record<Tier, HTMLButtonElement>> = {};
 
   let period = $derived(goalPeriod(row.goal));
+  /** The goal, while it is one the preview can change and the row shows a preview. */
+  let previewGoal = $derived(preview !== undefined && isChangeable(row.goal) ? row.goal : null);
   let snoozed = $derived(row.goal.kind !== 'none' && row.goal.snoozed);
 
   /** The select's value as a tag: `''` is Untagged (`null`); anything else must be a tag. */
@@ -155,6 +170,19 @@
           onupdate({ minimumPerPeriod });
         }}
       />
+      {#if previewGoal !== null && preview !== undefined}
+        {@const unit = preview.unit}
+        {@const goal = previewGoal}
+        <MoneyField
+          id="new-{row.id}"
+          label={goal.kind === 'dated' ? 'New target' : 'New goal'}
+          context="for {row.name}"
+          suffix={goal.kind === 'dated' ? `by ${formatMonth(goal.targetDate)}` : period}
+          value={perPeriod(goal, preview.monthly, unit)}
+          validate={(value: Milli) => checkHandEdit(goal, value, unit)}
+          onchange={preview.onchange}
+        />
+      {/if}
     {:else if row.goal.kind === 'balance'}
       <MoneyField
         id="plan-{row.id}"
