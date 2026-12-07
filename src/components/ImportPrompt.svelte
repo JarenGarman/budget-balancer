@@ -41,6 +41,13 @@
   let dropped = $derived.by(() => {
     if (!pending.ok || pending.dropped === 0) return null;
     const n = pending.dropped;
+    // A setup from this plan names categories since deleted; one from another plan, categories
+    // this plan never had.
+    if (pending.otherPlan) {
+      return n === 1
+        ? '1 category in this setup is not in this plan, so its settings are skipped.'
+        : `${String(n)} categories in this setup are not in this plan, so their settings are skipped.`;
+    }
     return n === 1
       ? '1 category in this setup no longer exists in this plan, so its settings are skipped.'
       : `${String(n)} categories in this setup no longer exist in this plan, so their settings are skipped.`;
@@ -65,7 +72,10 @@
       </p>
     {/if}
     <p class="question">Replace this device’s setup?</p>
-    <p class="help">Your preview and change list stay as they are.</p>
+    <p class="help">
+      Your proposed goal changes are kept. The summary and change list follow the new setup’s
+      groups.
+    </p>
     <div class="buttons">
       <button type="button" class="primary" onclick={onconfirm}>Replace setup</button>
       <button type="button" onclick={ondismiss}>Cancel</button>

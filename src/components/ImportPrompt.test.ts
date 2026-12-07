@@ -58,6 +58,25 @@ describe('ImportPrompt', () => {
     expect(screen.getByText(text)).toBeTruthy();
   });
 
+  it('says the proposed goal changes are kept, and what follows the new groups', () => {
+    prompt(ready());
+    expect(
+      screen.getByText(
+        'Your proposed goal changes are kept. The summary and change list follow the new setup’s groups.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('counts categories another plan’s setup has that this plan lacks', () => {
+    prompt(ready({ otherPlan: true, dropped: 2 }));
+    expect(
+      screen.getByText(
+        '2 categories in this setup are not in this plan, so their settings are skipped.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/no longer exist/)).toBeNull();
+  });
+
   it('warns when the setup was made on another plan', () => {
     prompt(ready({ otherPlan: true }));
     expect(
