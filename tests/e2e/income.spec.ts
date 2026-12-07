@@ -12,6 +12,14 @@ async function openHousehold(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
 }
 
+/** Fails the test on any WCAG 2.2 AA violation that axe finds on the page as it is now. */
+async function expectAccessible(page: Page): Promise<void> {
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
+}
+
 /** Types into a field and commits it, as leaving the field does. */
 async function enter(page: Page, name: string, text: string): Promise<void> {
   const field = page.getByRole('textbox', { name });
@@ -41,25 +49,29 @@ test('entering income sources updates the planning income and the split', async 
 
   await expect(income).toContainText('$8,283.33');
   await expect(summary).not.toContainText('Enter your income');
+  // Nothing is tagged yet, so Needs is short of its whole 50% target.
+  await expect(summary.getByRole('listitem', { name: 'Needs' })).toContainText(
+    '$4,141.67 under target',
+  );
 
   // A bad value is flagged and not saved.
   await enter(page, 'Paychecks per year for Job B', '-3');
   await expect(income.getByText('Enter a whole number from 0 to 366.')).toBeVisible();
+  await expectAccessible(page);
 
   // The sources survive a reload; the section then starts closed, showing the total.
   await page.reload();
-  await expect(income.locator('summary')).toContainText('$8,283.33 a month');
-  await income.locator('summary').click();
+  const toggle = income.getByRole('heading', { level: 3 }).getByRole('button');
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(toggle).toContainText('$8,283.33 a month');
+  await toggle.click();
   await expect(page.getByRole('textbox', { name: 'Paychecks per year for Job B' })).toHaveValue(
     '20',
   );
 
   await income.getByRole('button', { name: 'Remove Job A' }).click();
-  await expect(income.locator('summary')).toContainText('$3,083.33 a month');
+  await expect(toggle).toContainText('$3,083.33 a month');
 
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(results.violations).toEqual([]);
+  await expectAccessible(page);
   expect(ynab.otherHosts).toEqual([]);
 });

@@ -4,7 +4,7 @@ import { category, deferred, FailingStorage, FakeStorage } from '../lib/state/te
 import type { Result } from '../lib/result';
 import type { YnabError } from '../lib/ynab/client';
 import type { YnabCategory } from '../lib/ynab/schemas';
-import { storeRig, stubViewport, type StoreRig } from './test-fixtures';
+import { commitText, storeRig, stubViewport, type StoreRig } from './test-fixtures';
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
 
@@ -397,10 +397,23 @@ describe('Workspace', () => {
   });
 
   describe('income', () => {
+    const PAY = {
+      id: 's1',
+      name: 'Pay',
+      netPerPaycheck: 3_000_000,
+      paychecksPerYear: 12,
+      smoothingSetAsidePerPaycheck: 0,
+      retirementPerPaycheck: 0,
+    };
+
     async function type(name: RegExp, text: string): Promise<void> {
-      const input = screen.getByRole('textbox', { name });
-      await fireEvent.input(input, { target: { value: text } });
-      await fireEvent.change(input);
+      await commitText(screen.getByRole('textbox', { name }), text);
+    }
+
+    /** The Income region's disclosure button, inside its level-3 heading. */
+    function toggle(): HTMLElement {
+      const heading = within(panel('Income')).getByRole('heading', { level: 3 });
+      return within(heading).getByRole('button');
     }
 
     it('opens the Income section while there is no income, and saves what is entered', async () => {
@@ -408,40 +421,54 @@ describe('Workspace', () => {
       const { store, storage } = await ready();
       render(Workspace, { store });
       const income = panel('Income');
-      expect(income.querySelector('details')?.open).toBe(true);
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
 
       await fireEvent.click(within(income).getByRole('button', { name: 'Add income source' }));
+      // Adding the first source does not close the section mid-edit.
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
       await type(/^Net pay for income source 1/, '10,000');
       await type(/^Paychecks per year for income source 1/, '12');
 
       expect(panel('Summary').textContent).not.toContain('Enter your income');
-      expect(income.querySelector('summary')?.textContent).toContain('$10,000.00 a month');
+      expect(toggle().textContent).toContain('$10,000.00 a month');
       const saved = JSON.parse(storage.getItem('bb:setup:p1') ?? '{}') as {
         incomeSources?: unknown[];
       };
-      expect(saved.incomeSources).toHaveLength(1);
+      expect(saved.incomeSources).toEqual([
+        expect.objectContaining({ netPerPaycheck: 10_000_000, paychecksPerYear: 12 }),
+      ]);
     });
 
-    it('starts the Income section closed once there is income', async () => {
+    it('starts the Income section closed once there is income, and opens it on request', async () => {
       stubViewport(true);
       const { store } = await ready();
-      store.updateSetup((s) => ({
-        ...s,
-        incomeSources: [
-          {
-            id: 's1',
-            name: 'Pay',
-            netPerPaycheck: 3_000_000,
-            paychecksPerYear: 12,
-            smoothingSetAsidePerPaycheck: 0,
-            retirementPerPaycheck: 0,
-          },
-        ],
-      }));
+      store.updateSetup((s) => ({ ...s, incomeSources: [PAY] }));
       render(Workspace, { store });
-      const income = panel('Income');
-      expect(income.querySelector('details')?.open).toBe(false);
-      expect(income.querySelector('summary')?.textContent).toContain('$3,000.00 a month');
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+      expect(toggle().textContent).toContain('$3,000.00 a month');
+      expect(screen.queryByRole('button', { name: 'Add income source' })).toBeNull();
+
+      await fireEvent.click(toggle());
+      expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      expect(screen.getByRole('button', { name: 'Add income source' })).toBeTruthy();
+      expect(toggle().getAttribute('aria-controls')).toBe(
+        screen.getByRole('button', { name: 'Add income source' }).closest('[id]')?.id,
+      );
+    });
+
+    it('opens the Income section again for a plan with no income', async () => {
+      stubViewport(true);
+      const rig = await ready(['Household', 'Second']);
+      rig.ynab.categories.set('p2', { ok: true, value: [category('c9')] });
+      rig.store.updateSetup((s) => ({ ...s, incomeSources: [PAY] }));
+      render(Workspace, { store: rig.store });
+      expect(toggle().getAttribute('aria-expanded')).toBe('false');
+
+      rig.store.switchPlan();
+      await rig.store.choosePlan('p2');
+      await vi.waitFor(() => {
+        expect(toggle().getAttribute('aria-expanded')).toBe('true');
+      });
     });
   });
 });

@@ -80,14 +80,15 @@
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
 
-  let monthlyIncome = $derived(
-    store.setup === null ? null : planningIncome(store.setup.incomeSources).monthly,
-  );
+  // Read only inside the `store.setup !== null` block below.
+  let monthlyIncome = $derived(planningIncome(store.setup?.incomeSources ?? []).monthly);
 
   /**
    * The Income section starts open when a plan opens with no income yet, so the "Enter your
-   * income" notice has somewhere to point; after that it stays as the user leaves it. Set once
-   * per plan here, not derived, so adding the first source does not close it mid-edit.
+   * income" notice has somewhere to point; after that it stays as the user leaves it. Reset each
+   * time a different plan opens (not derived, so adding the first source does not close it
+   * mid-edit). `incomeOpenFor` is a plain variable on purpose: only the effect reads it, and it
+   * must not re-run the effect.
    */
   let incomeOpen = $state(false);
   let incomeOpenFor: string | null = null;
@@ -263,14 +264,27 @@
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
   {#if store.setup !== null}
-    <section class="income" aria-labelledby="income-heading">
-      <details bind:open={incomeOpen}>
-        <summary>
-          <h3 id="income-heading">Income</h3>
-          <span class="income-total">{formatMoney(monthlyIncome ?? 0)} a month</span>
-        </summary>
+    <!-- A heading that holds a disclosure button (WAI-ARIA accordion pattern), so the heading
+         stays in screen readers' heading lists, which a <summary> may hide. -->
+    <section class="income" aria-labelledby="income-title">
+      <h3>
+        <button
+          type="button"
+          class="disclosure"
+          aria-expanded={incomeOpen}
+          aria-controls="income-body"
+          onclick={() => {
+            incomeOpen = !incomeOpen;
+          }}
+        >
+          <span class="marker" aria-hidden="true"></span>
+          <span id="income-title">Income</span>
+          <span class="total">{formatMoney(monthlyIncome)} a month</span>
+        </button>
+      </h3>
+      <div id="income-body" hidden={!incomeOpen}>
         <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
-      </details>
+      </div>
     </section>
   {/if}
 
@@ -341,7 +355,8 @@
 </div>
 
 <style>
-  /* Phone order: plan, banners, pinned summary, income, untagged, tabs, group, changes. */
+  /* Phone order: plan, banners, pinned summary, income, untagged, tabs, group, excluded,
+     changes. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -405,22 +420,38 @@
     margin-block-start: 0;
   }
 
-  .income summary {
+  .income h3 {
+    margin: 0;
+  }
+
+  .disclosure {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
-    cursor: pointer;
-    min-block-size: 24px;
+    inline-size: 100%;
+    border: 0;
+    padding-inline: 0;
+    font-weight: inherit;
+    text-align: start;
   }
 
-  .income h3 {
-    display: inline;
-    margin: 0;
+  .disclosure .total {
+    font-size: 1rem;
+    font-weight: 400;
   }
 
-  .income details[open] > summary {
-    margin-block-end: var(--space-3);
+  /* The open or closed state in shape as well as in aria-expanded: ▸ closed, ▾ open. */
+  .disclosure .marker::before {
+    content: '▸';
+  }
+
+  .disclosure[aria-expanded='true'] .marker::before {
+    content: '▾';
+  }
+
+  #income-body {
+    margin-block-start: var(--space-3);
   }
 
   .empty,
