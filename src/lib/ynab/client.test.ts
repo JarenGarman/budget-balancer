@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import fixture from '../../../tests/fixtures/categories.json';
 import { createYnabClient } from './client';
 
@@ -256,5 +256,202 @@ describe('createYnabClient', () => {
         expect(JSON.stringify(result)).not.toContain('secret-token');
       }
     });
+  });
+
+  describe('timeouts and cancellation', () => {
+    /**
+     * The timeout the client promises: 30 seconds per request, body included. Written out
+     * rather than imported, so a change to the client's constant fails these tests.
+     */
+    const TIMEOUT_MS = 30_000;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    /** Rejects with the signal's reason once the request is aborted, as `fetch` does. */
+    function onAbort(init: RequestInit | undefined, abort: (reason: unknown) => void): void {
+      const signal = init?.signal;
+      signal?.addEventListener('abort', () => {
+        abort(signal.reason);
+      });
+    }
+
+    /** A fake `fetch` whose response never arrives; it settles only when aborted. */
+    function stalledFetch() {
+      return vi.fn<typeof fetch>(
+        (_, init) =>
+          new Promise<Response>((_resolve, reject) => {
+            onAbort(init, reject);
+          }),
+      );
+    }
+
+    /** A fake `fetch` that answers 200 at once, then never finishes sending the body. */
+    function stalledBodyFetch() {
+      return vi.fn<typeof fetch>((_, init) => {
+        const body = new ReadableStream({
+          start(controller) {
+            onAbort(init, (reason) => {
+              controller.error(reason);
+            });
+          },
+        });
+        return Promise.resolve(new Response(body, { status: 200 }));
+      });
+    }
+
+    /** Starts `call` and records its result once it settles; `undefined` while pending. */
+    function track<T>(call: Promise<T>): { result: T | undefined } {
+      const state: { result: T | undefined } = { result: undefined };
+      void call.then((result) => {
+        state.result = result;
+      });
+      return state;
+    }
+
+    /** A fake `fetch` that answers 200 after `delayMs`, then never finishes sending the body. */
+    function slowThenStalledBodyFetch(delayMs: number) {
+      return vi.fn<typeof fetch>(
+        (_, init) =>
+          new Promise<Response>((resolve) => {
+            setTimeout(() => {
+              resolve(stalledBodyFetch()('', init));
+            }, delayMs);
+          }),
+      );
+    }
+
+    // A caller that passes a signal it never aborts must still see a timeout as `network`.
+    const signals = [
+      ['without a signal', () => undefined],
+      ['with a signal the caller never aborts', () => new AbortController().signal],
+    ] as const;
+
+    it.each(signals)(
+      'maps a response that never arrives to network after 30 seconds, not before, %s',
+      async (_, signal) => {
+        const call = track(createYnabClient('t', stalledFetch()).listPlans({ signal: signal() }));
+
+        await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+        expect(call.result).toBeUndefined();
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(call.result).toEqual({ ok: false, error: { kind: 'network' } });
+      },
+    );
+
+    it.each(signals)(
+      'counts the body in the same 30 seconds as the response, %s',
+      async (_, signal) => {
+        const call = track(
+          createYnabClient('t', slowThenStalledBodyFetch(20_000)).listCategories('p1', {
+            signal: signal(),
+          }),
+        );
+
+        await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
+        expect(call.result).toBeUndefined();
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(call.result).toEqual({ ok: false, error: { kind: 'network' } });
+      },
+    );
+
+    it('maps a cancel by the caller while waiting for the response to aborted', async () => {
+      const controller = new AbortController();
+      const call = track(
+        createYnabClient('t', stalledFetch()).listPlans({ signal: controller.signal }),
+      );
+
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(call.result).toEqual({ ok: false, error: { kind: 'aborted' } });
+    });
+
+    it('maps a cancel by the caller while reading the body to aborted', async () => {
+      const controller = new AbortController();
+      const call = track(
+        createYnabClient('t', stalledBodyFetch()).listCategories('p1', {
+          signal: controller.signal,
+        }),
+      );
+
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(call.result).toEqual({ ok: false, error: { kind: 'aborted' } });
+    });
+
+    // The cancel lands after the whole response arrived, so neither `fetch` nor `json()` rejects;
+    // the caller has still moved on and must not get the stale result.
+    it.each([
+      ['the plans', 200, JSON.stringify(plansBody)],
+      ['a 401', 401, '{}'],
+      ['a 429', 429, '{}'],
+      ['a 500', 500, '{}'],
+      ['a body that is not JSON', 200, '<html>'],
+    ])('returns aborted when the caller cancels after %s arrived', async (_, status, body) => {
+      const controller = new AbortController();
+      const fetchFn = vi.fn<typeof fetch>(() => {
+        controller.abort();
+        return Promise.resolve(new Response(body, { status }));
+      });
+
+      const result = await createYnabClient('t', fetchFn).listPlans({
+        signal: controller.signal,
+      });
+      expect(result).toEqual({ ok: false, error: { kind: 'aborted' } });
+    });
+
+    it('returns aborted without sending a request when the signal is already aborted', async () => {
+      const fetchFn = fakeFetch(200, plansBody);
+      const result = await createYnabClient('t', fetchFn).listPlans({
+        signal: AbortSignal.abort(),
+      });
+
+      expect(result).toEqual({ ok: false, error: { kind: 'aborted' } });
+      expect(fetchFn).not.toHaveBeenCalled();
+    });
+
+    it('returns aborted, not unauthorized, for an aborted signal and an invalid token', async () => {
+      const result = await createYnabClient('bad token', fakeFetch(200, plansBody)).listPlans({
+        signal: AbortSignal.abort(),
+      });
+      expect(result).toEqual({ ok: false, error: { kind: 'aborted' } });
+    });
+
+    it.each([
+      ['succeeds', () => fakeFetch(200, plansBody), false],
+      ['fails with a status', () => fakeFetch(500, {}), false],
+      [
+        'fails to connect',
+        () => vi.fn<typeof fetch>(() => Promise.reject(new TypeError('Failed to fetch'))),
+        false,
+      ],
+      ['times out', stalledFetch, false],
+      ['is cancelled', stalledFetch, true],
+    ] as const)(
+      'leaves no timer or abort listener behind when the call %s',
+      async (_, makeFetch, cancel) => {
+        const controller = new AbortController();
+        const add = vi.spyOn(controller.signal, 'addEventListener');
+        const remove = vi.spyOn(controller.signal, 'removeEventListener');
+
+        const call = track(
+          createYnabClient('t', makeFetch()).listPlans({ signal: controller.signal }),
+        );
+        if (cancel) controller.abort();
+        await vi.advanceTimersByTimeAsync(TIMEOUT_MS);
+
+        expect(call.result).toBeDefined();
+        expect(vi.getTimerCount()).toBe(0);
+        expect(add).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith('abort', add.mock.calls[0]?.[1]);
+      },
+    );
   });
 });
