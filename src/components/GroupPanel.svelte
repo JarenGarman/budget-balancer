@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CategoryPatch, CategoryRow } from '../lib/domain/categorize';
+  import type { GoalProposal, Milli } from '../lib/domain/types';
   import GoalRow from './GoalRow.svelte';
 
   interface Props {
@@ -7,9 +8,15 @@
     label: string;
     rows: readonly CategoryRow[];
     onupdate: (id: string, patch: CategoryPatch) => void;
+    /** The preview, for groups whose goals it can change; see GoalRow's `preview`. */
+    preview?: {
+      proposed: Readonly<Record<string, GoalProposal>>;
+      unit: Milli;
+      onchange: (id: string, value: Milli) => void;
+    };
   }
 
-  let { label, rows, onupdate }: Props = $props();
+  let { label, rows, onupdate, preview }: Props = $props();
 </script>
 
 {#if rows.length === 0}
@@ -22,6 +29,17 @@
         onupdate={(patch: CategoryPatch) => {
           onupdate(row.id, patch);
         }}
+        preview={preview === undefined
+          ? undefined
+          : {
+              proposal: Object.hasOwn(preview.proposed, row.id)
+                ? preview.proposed[row.id]
+                : undefined,
+              unit: preview.unit,
+              onchange: (value: Milli) => {
+                preview.onchange(row.id, value);
+              },
+            }}
       />
     {/each}
   </ul>

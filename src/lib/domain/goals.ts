@@ -5,7 +5,7 @@
  */
 import { assertNonNegativeInteger, formatMoney, roundToUnit } from '../money';
 import type { YnabCategory } from '../ynab/schemas';
-import type { Milli } from './types';
+import type { GoalProposal, Milli } from './types';
 
 /** A category's goal, reduced to what the app needs. */
 export type Goal =
@@ -62,6 +62,42 @@ export type Goal =
  */
 export type BalanceReason =
   'target-balance' | 'no-date' | 'no-months' | 'no-target' | 'negative-target';
+
+/** A goal suggestions and hand edits can change: repeating and dated goals (spec §5.6). */
+export type ChangeableGoal = Extract<Goal, { kind: 'repeating' | 'dated' }>;
+
+/** Whether suggestions and hand edits can change the goal. */
+export function isChangeable(goal: Goal): goal is ChangeableGoal {
+  return goal.kind === 'repeating' || goal.kind === 'dated';
+}
+
+/** The goal as the user sets it in YNAB, without its funding progress or snooze. */
+export function toProposal(goal: ChangeableGoal): GoalProposal {
+  return goal.kind === 'repeating'
+    ? { kind: 'repeating', amount: goal.amount, unit: goal.unit, every: goal.every }
+    : { kind: 'dated', target: goal.target, targetDate: goal.targetDate };
+}
+
+/** Whether two proposals set the same goal in YNAB. */
+export function sameProposal(a: GoalProposal, b: GoalProposal): boolean {
+  if (a.kind === 'repeating') {
+    return (
+      b.kind === 'repeating' && a.amount === b.amount && a.unit === b.unit && a.every === b.every
+    );
+  }
+  return b.kind === 'dated' && a.target === b.target && a.targetDate === b.targetDate;
+}
+
+/**
+ * The goal a proposal describes, for working out its monthly amount: a dated proposal keeps the
+ * current goal's months left and funding. `null` for a dated proposal on a goal that is no longer
+ * dated, which has neither.
+ */
+export function applyProposal(goal: ChangeableGoal, p: GoalProposal): ChangeableGoal | null {
+  if (p.kind === 'repeating') return { ...p, snoozed: goal.snoozed };
+  if (goal.kind !== 'dated') return null;
+  return { ...goal, target: p.target, targetDate: p.targetDate };
+}
 
 const MILLI_PER_UNIT = 1000;
 const WEEKS_PER_YEAR = 52;
@@ -220,6 +256,8 @@ export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
  * @throws RangeError if `monthly` is not a non-negative safe integer, or `unit` is not a positive
  * integer.
  */
+export function withMonthly(g: ChangeableGoal, monthly: Milli, unit?: Milli): ChangeableGoal;
+export function withMonthly(g: Goal, monthly: Milli, unit?: Milli): Goal;
 export function withMonthly(g: Goal, monthly: Milli, unit: Milli = MILLI_PER_UNIT): Goal {
   assertNonNegativeInteger('monthly', monthly);
   // Checked here, not only in the rounding below, so a bad setting fails on every path.
@@ -261,7 +299,7 @@ export function sameYnabGoal(a: Goal, b: Goal): boolean {
 }
 
 /** Money for goal text: whole amounts without cents (`$60`), others with them (`$60.50`). */
-function formatAmount(milli: Milli): string {
+export function formatGoalAmount(milli: Milli): string {
   // formatMoney always shows two decimals for USD; drop them only when they are zero.
   return formatMoney(milli).replace(/\.00$/, '');
 }
@@ -273,7 +311,7 @@ const monthYear = new Intl.DateTimeFormat('en-US', {
 });
 
 /** `2027-06-30` → `Jun 2027`. Read as UTC so the user's time zone cannot shift the month. */
-function formatMonth(isoDate: string): string {
+export function formatMonth(isoDate: string): string {
   return monthYear.format(new Date(`${isoDate}T00:00:00Z`));
 }
 
@@ -284,15 +322,17 @@ function formatMonth(isoDate: string): string {
 export function describeGoal(g: Goal): string {
   switch (g.kind) {
     case 'repeating': {
-      const amount = formatAmount(g.amount);
+      const amount = formatGoalAmount(g.amount);
       return g.every === 1
         ? `${amount}/${g.unit}`
         : `${amount} every ${String(g.every)} ${g.unit}s`;
     }
     case 'dated':
-      return `${formatAmount(g.target)} by ${formatMonth(g.targetDate)}`;
+      return `${formatGoalAmount(g.target)} by ${formatMonth(g.targetDate)}`;
     case 'balance':
-      return g.reason === 'no-target' ? 'Goal with no target' : `${formatAmount(g.target)} balance`;
+      return g.reason === 'no-target'
+        ? 'Goal with no target'
+        : `${formatGoalAmount(g.target)} balance`;
     case 'none':
       return 'No goal';
   }

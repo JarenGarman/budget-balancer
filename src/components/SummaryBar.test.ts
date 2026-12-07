@@ -86,4 +86,55 @@ describe('SummaryBar', () => {
     expect(needs).not.toMatch(/%|NaN|Infinity|target/);
     expect(screen.queryByText(/Unplanned|Overcommitted/)).toBeNull();
   });
+
+  describe('with a preview', () => {
+    const current = split([{ group: 'need', monthly: 600_000 }], 1_000_000);
+    const preview = split([{ group: 'need', monthly: 500_000 }], 1_000_000);
+
+    it('shows each group’s preview percent, amount and gap beside the current ones', () => {
+      render(SummaryBar, { split: current, preview, shares: DEFAULT_SHARES, untaggedGoals: 0 });
+      const needs = group('Needs').textContent;
+      expect(needs).toContain('60.0%');
+      expect(needs).toContain('$100.00 over target');
+      // Phones show the short line; wider screens the long one.
+      expect(needs).toContain('Preview: 50.0%');
+      expect(needs).toContain('Preview: 50.0% · $500.00/month · on target');
+    });
+
+    it('shows the preview’s unplanned amount', () => {
+      render(SummaryBar, { split: current, preview, shares: DEFAULT_SHARES, untaggedGoals: 0 });
+      expect(screen.getByText('Unplanned: $400.00/month')).toBeTruthy();
+      expect(screen.getByText('Preview unplanned: $500.00/month')).toBeTruthy();
+    });
+
+    it('shows a preview overcommitment', () => {
+      const over = split([{ group: 'need', monthly: 1_200_000 }], 1_000_000);
+      render(SummaryBar, {
+        split: current,
+        preview: over,
+        shares: DEFAULT_SHARES,
+        untaggedGoals: 0,
+      });
+      expect(screen.getByText('Preview overcommitted by $200.00/month')).toBeTruthy();
+    });
+
+    it('shows only monthly amounts while there is no income (Review Focus 2)', () => {
+      const none = split([{ group: 'need', monthly: 600_000 }], 0);
+      const noneAfter = split([{ group: 'need', monthly: 500_000 }], 0);
+      render(SummaryBar, {
+        split: none,
+        preview: noneAfter,
+        shares: DEFAULT_SHARES,
+        untaggedGoals: 0,
+      });
+      const needs = group('Needs').textContent;
+      expect(needs).toContain('Preview: $500.00/month');
+      expect(needs).not.toMatch(/%|NaN|Infinity/);
+    });
+
+    it('shows nothing about a preview without one', () => {
+      render(SummaryBar, { split: current, shares: DEFAULT_SHARES, untaggedGoals: 0 });
+      expect(screen.queryByText(/Preview/)).toBeNull();
+    });
+  });
 });

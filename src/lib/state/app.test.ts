@@ -49,8 +49,14 @@ function callsTo(method: Call['method']): Call[] {
   return ynab.calls.filter((c) => c.method === method);
 }
 
+/** A proposed goal of `amount` a month. */
+const monthly = (amount: number) =>
+  ({ kind: 'repeating', amount, unit: 'month', every: 1 }) as const;
+
+/** The preview with a proposed $`amount`/month goal for category `id`. */
 function withAmount(preview: Preview, id: string, amount: number): Preview {
-  return { ...preview, amounts: { ...preview.amounts, [id]: amount } };
+  const proposal = { kind: 'repeating', amount, unit: 'month', every: 1 } as const;
+  return { ...preview, proposed: { ...preview.proposed, [id]: proposal } };
 }
 
 beforeEach(() => {
@@ -160,7 +166,7 @@ describe('choosing a plan', () => {
 
     expect(store.phase).toBe('ready');
     expect(store.setup).toEqual(fullSetup('b'));
-    expect(store.preview.amounts).toEqual({ rent: 5000 });
+    expect(store.preview.proposed).toEqual({ rent: monthly(5000) });
     expect(storage.getItem(LAST_PLAN_KEY)).toBe('b');
     expect(callsTo('listCategories')[0]?.planId).toBe('b');
   });
@@ -267,8 +273,8 @@ describe('choosing a plan', () => {
     expect(store.loadProblems).toEqual({ setup: null, preview: null });
     expect(store.preview).toEqual(emptyPreview());
     store.updatePreview((p) => withAmount(p, 'b1', 2));
-    expect(loadPreview(storage, 'b').value.amounts).toEqual({ b1: 2 });
-    expect(loadPreview(storage, 'a').value.amounts).toEqual({ x: 1 });
+    expect(loadPreview(storage, 'b').value.proposed).toEqual({ b1: monthly(2) });
+    expect(loadPreview(storage, 'a').value.proposed).toEqual({ x: monthly(1) });
     slow.resolve({ ok: true, value: [] });
     await opening;
   });
@@ -290,8 +296,8 @@ describe('YNAB errors', () => {
     await store.reload();
 
     expect(store.phase).toBe('expired');
-    expect(store.preview.amounts).toEqual({ c1: 42_000 });
-    expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 42_000 });
+    expect(store.preview.proposed).toEqual({ c1: monthly(42_000) });
+    expect(loadPreview(storage, 'a').value.proposed).toEqual({ c1: monthly(42_000) });
     expect(loadToken(session, now)).toBeNull();
   });
 
@@ -425,7 +431,7 @@ describe('saving setup and preview', () => {
   it('saves the preview on every change', async () => {
     const store = await readyStore();
     store.updatePreview((p) => withAmount(p, 'c1', 7000));
-    expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 7000 });
+    expect(loadPreview(storage, 'a').value.proposed).toEqual({ c1: monthly(7000) });
   });
 
   it('starts with nothing unsaved', async () => {
@@ -439,7 +445,7 @@ describe('saving setup and preview', () => {
     const store = await readyStore();
     store.updatePreview((p) => withAmount(p, 'c1', 1));
     expect(store.unsaved).toEqual({ setup: false, preview: true });
-    expect(store.preview.amounts).toEqual({ c1: 1 });
+    expect(store.preview.proposed).toEqual({ c1: monthly(1) });
   });
 
   it('keeps reporting an unsaved setup until the setup itself is saved', async () => {
@@ -515,7 +521,7 @@ describe('saving setup and preview', () => {
       store.updatePreview((p) => withAmount(p, 'c1', 1));
       expect(storage.getItem('bb:setup:a')).toBe('{not json');
       expect(store.setup?.shares.need).toBe(60);
-      expect(store.preview.amounts).toEqual({ c1: 1 });
+      expect(store.preview.proposed).toEqual({ c1: monthly(1) });
     });
 
     it('still rejects an invalid setup or preview while saving is paused', async () => {
@@ -527,7 +533,7 @@ describe('saving setup and preview', () => {
         store.updatePreview((p) => withAmount(p, 'c1', -1));
       }).toThrow(RangeError);
       expect(store.setup?.shares.need).toBe(50);
-      expect(store.preview.amounts).toEqual({});
+      expect(store.preview.proposed).toEqual({});
     });
 
     it('saves over them once the user chooses to replace them', async () => {
@@ -536,7 +542,7 @@ describe('saving setup and preview', () => {
       store.replaceSavedData();
       expect(store.loadProblems).toEqual({ setup: null, preview: null });
       expect(loadSetup(storage, 'a')).toEqual({ value: defaultSetup('a'), problem: null });
-      expect(loadPreview(storage, 'a').value.amounts).toEqual({ c1: 1 });
+      expect(loadPreview(storage, 'a').value.proposed).toEqual({ c1: monthly(1) });
     });
 
     it('clears only the problem whose entry was replaced when the other save fails', async () => {

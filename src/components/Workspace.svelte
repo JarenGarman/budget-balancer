@@ -8,12 +8,18 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
+  import { buildChangeList, DEFAULT_ROUNDING_UNIT, toggleDone } from '../lib/domain/changes';
+  import { isChangeable } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
+  import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
   import type { Split } from '../lib/domain/split';
-  import type { Group, IncomeSource } from '../lib/domain/types';
+  import type { Group, IncomeSource, Milli } from '../lib/domain/types';
+  import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
+  import ChangeList from './ChangeList.svelte';
   import GroupPanel from './GroupPanel.svelte';
+  import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
@@ -116,6 +122,73 @@
       throw error;
     }
   });
+  const unit: Milli = DEFAULT_ROUNDING_UNIT;
+
+  let hasPreview = $derived(
+    Object.keys(store.preview.proposed).length > 0 || store.preview.handEdited.length > 0,
+  );
+  /**
+   * The split with the preview's proposals: `undefined` with no proposals or no current split, and
+   * `too-large` when the proposed goals total past the safe integer range.
+   */
+  let previewSplit = $derived.by((): Split | 'too-large' | undefined => {
+    if (store.setup === null || split === null || split === 'too-large') return undefined;
+    if (Object.keys(store.preview.proposed).length === 0) return undefined;
+    try {
+      return currentSplit(previewRows(rows, store.preview), store.setup);
+    } catch (error) {
+      if (error instanceof RangeError) return 'too-large';
+      throw error;
+    }
+  });
+  let changes = $derived(buildChangeList(rows, store.preview));
+
+  /** Why Apply suggestions is off: no income (every target would be 0), or goals too large. */
+  let blocked = $derived(
+    split === 'too-large'
+      ? ('too-large' as const)
+      : monthlyIncome > 0
+        ? null
+        : ('no-income' as const),
+  );
+
+  /** What the last preview action did, and what suggestions could not reach; not saved. */
+  let previewStatus = $state('');
+  let shortfalls = $state<string[]>([]);
+
+  /**
+   * Only called while Apply is on, so the split adds up and `suggest` has nothing expected to
+   * throw: anything it throws is a bug, and is left to reach the console.
+   */
+  function applySuggestions(): void {
+    const setup = store.setup;
+    if (setup === null) return;
+    const result = suggest(rows, setup, store.preview, unit);
+    store.updatePreview(() => result.preview);
+    previewStatus = 'Suggestions applied.';
+    shortfalls = result.shortfalls.map((s) => shortfallMessage(s, setup.shares[s.group]));
+  }
+
+  function resetPreview(): void {
+    store.updatePreview(emptyPreview);
+    previewStatus = 'Preview reset.';
+    shortfalls = [];
+  }
+
+  function editPreview(id: string, value: Milli): void {
+    const goal = rows.find((r) => r.id === id)?.goal;
+    if (goal === undefined || !isChangeable(goal)) {
+      throw new RangeError(`category ${id} has no goal to change`);
+    }
+    store.updatePreview((p) => handEdit(p, id, goal, value, unit));
+  }
+
+  function onToggle(id: string, done: boolean): void {
+    store.updatePreview((p) => toggleDone(p, id, done));
+  }
+
+  let groupPreview = $derived({ proposed: store.preview.proposed, unit, onchange: editPreview });
+
   let untaggedGoals = $derived(
     rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
   );
@@ -257,7 +330,17 @@
         YNAB.
       </p>
     {:else if split !== null && store.setup !== null}
-      <SummaryBar {split} shares={store.setup.shares} {untaggedGoals} />
+      <SummaryBar
+        {split}
+        preview={previewSplit === 'too-large' ? undefined : previewSplit}
+        shares={store.setup.shares}
+        {untaggedGoals}
+      />
+      {#if previewSplit === 'too-large'}
+        <p role="alert" class="banner">
+          The proposed goals are too large to add up, so the preview split cannot be shown.
+        </p>
+      {/if}
     {/if}
   </section>
 
@@ -323,7 +406,12 @@
       {#if wide.current}
         <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
           <h3 id="heading-{group.id}">{group.label}</h3>
-          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
+          <GroupPanel
+            label={group.label}
+            rows={inPlace(group.id)}
+            onupdate={update}
+            preview={groupPreview}
+          />
         </section>
       {:else}
         <div
@@ -334,7 +422,12 @@
           hidden={selected !== group.id}
           tabindex="0"
         >
-          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
+          <GroupPanel
+            label={group.label}
+            rows={inPlace(group.id)}
+            onupdate={update}
+            preview={groupPreview}
+          />
         </div>
       {/if}
     {/each}
@@ -350,7 +443,17 @@
 
   <section class="changes" aria-labelledby="changes-heading">
     <h3 id="changes-heading">Changes</h3>
-    <p class="empty">No goal changes yet.</p>
+    {#if store.setup !== null}
+      <PreviewControls
+        {blocked}
+        {hasPreview}
+        status={previewStatus}
+        messages={shortfalls}
+        onapply={applySuggestions}
+        onreset={resetPreview}
+      />
+    {/if}
+    <ChangeList {changes} ontoggle={onToggle} />
   </section>
 </div>
 
@@ -454,7 +557,6 @@
     margin-block-start: var(--space-3);
   }
 
-  .empty,
   .count {
     color: var(--muted);
   }

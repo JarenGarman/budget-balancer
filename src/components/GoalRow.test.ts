@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
-import { goalRow } from './test-fixtures';
+import { commitText, goalRow } from './test-fixtures';
 import GoalRow from './GoalRow.svelte';
 import type { CategoryRow } from '../lib/domain/categorize';
+import type { GoalProposal } from '../lib/domain/types';
 
 function renderRow(overrides: Partial<CategoryRow> = {}) {
   const onupdate = vi.fn();
@@ -172,5 +173,67 @@ describe('GoalRow', () => {
     expect(screen.getByRole('combobox')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(screen.queryByRole('radiogroup')).toBeNull();
+  });
+
+  describe('preview', () => {
+    function renderPreview(overrides: Partial<CategoryRow> = {}, proposal?: GoalProposal) {
+      const onpreview = vi.fn();
+      render(GoalRow, {
+        row: goalRow(overrides),
+        onupdate: vi.fn(),
+        preview: { proposal, unit: 1000, onchange: onpreview },
+      });
+      return onpreview;
+    }
+    const field = (name: string) => screen.getByRole('textbox', { name });
+    const NEW_GOAL = 'New goal for Groceries (dollars per week)';
+
+    it('shows the current goal in its own terms until there is a preview', () => {
+      renderPreview();
+      expect(field(NEW_GOAL)).toHaveProperty('value', '60');
+    });
+
+    it('shows the proposed amount', () => {
+      renderPreview({}, { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 });
+      expect(field(NEW_GOAL)).toHaveProperty('value', '50');
+    });
+
+    it('passes up a typed amount in the goal’s own terms', async () => {
+      const onpreview = renderPreview();
+      await commitText(field(NEW_GOAL), '45');
+      expect(onpreview).toHaveBeenCalledWith(45_000);
+    });
+
+    it('refuses an amount that is not whole dollars, and says so', async () => {
+      const onpreview = renderPreview();
+      await commitText(field(NEW_GOAL), '45.50');
+      expect(onpreview).not.toHaveBeenCalled();
+      expect(screen.getByText('Enter whole dollars.')).toBeTruthy();
+    });
+
+    it('takes a dated goal’s new target total', () => {
+      renderPreview({
+        name: 'Laptop',
+        goal: {
+          kind: 'dated',
+          target: 1_200_000,
+          targetDate: '2027-06-30',
+          monthsLeft: 7,
+          fundedBefore: 500_000,
+          snoozed: false,
+        },
+      });
+      expect(field('New target for Laptop (dollars by Jun 2027)')).toHaveProperty('value', '1200');
+    });
+
+    it('has no field for a goal suggestions cannot change', () => {
+      renderPreview({ goal: { kind: 'none' }, monthly: 0 });
+      expect(screen.queryByRole('textbox', { name: /^New/ })).toBeNull();
+    });
+
+    it('has no field when the row is shown without a preview', () => {
+      renderRow();
+      expect(screen.queryByRole('textbox', { name: /^New/ })).toBeNull();
+    });
   });
 });
