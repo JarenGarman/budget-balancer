@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { Blob as NodeBlob } from 'node:buffer';
 import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeShareFragment } from '../lib/setup/share';
@@ -32,7 +33,15 @@ function shareSetup(canImport = true) {
 }
 
 const status = () => screen.getByRole('status').textContent.trim();
-const send = () => fireEvent.click(screen.getByRole('button', { name: 'Send setup' }));
+const sendButton = () => screen.getByRole('button', { name: 'Send setup' });
+
+/** Waits until the link is ready (it is built ahead of the click), then presses Send setup. */
+async function send(): Promise<void> {
+  await waitFor(() => {
+    expect(sendButton().getAttribute('aria-disabled')).toBe('false');
+  });
+  await fireEvent.click(sendButton());
+}
 
 /** The setup a share link carries. */
 async function setupIn(url: string) {
@@ -118,7 +127,6 @@ describe('ShareSetup', () => {
     const file = createObjectURL.mock.calls[0]?.[0];
     assert(file !== undefined);
     expect(JSON.parse(await file.text())).toEqual(fullSetup('p1'));
-    expect(revokeObjectURL).toHaveBeenCalledWith('blob:setup');
   });
 
   it('reads a chosen file and offers it for import', async () => {
@@ -141,6 +149,74 @@ describe('ShareSetup', () => {
       expect(status()).toBe('Could not read that file.');
     });
     expect(onimport).not.toHaveBeenCalled();
+  });
+
+  it('calls the share sheet within the click, so Safari still counts it as a tap', async () => {
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator('share', share);
+    shareSetup();
+    await waitFor(() => {
+      expect(sendButton().getAttribute('aria-disabled')).toBe('false');
+    });
+    sendButton().click();
+    expect(share).toHaveBeenCalledOnce();
+  });
+
+  it('says the link is still being made if pressed before it is ready', () => {
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator('share', share);
+    shareSetup();
+    expect(sendButton().getAttribute('aria-disabled')).toBe('true');
+    sendButton().click();
+    flushSync();
+    expect(share).not.toHaveBeenCalled();
+    expect(status()).toBe('The link is still being made. Try again in a moment.');
+  });
+
+  it('says so when the link cannot be made', async () => {
+    vi.stubGlobal('CompressionStream', undefined);
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator('share', share);
+    shareSetup();
+    await waitFor(() => {
+      expect(status()).toBe('Could not make a link in this browser. Use Export file instead.');
+    });
+    sendButton().click();
+    expect(share).not.toHaveBeenCalled();
+    expect(status()).toBe('Could not make a link in this browser. Use Export file instead.');
+  });
+
+  it('keeps the download link alive until the download has had time to start', async () => {
+    vi.useFakeTimers();
+    try {
+      const revokeObjectURL = vi.fn();
+      Object.assign(URL, { createObjectURL: () => 'blob:setup', revokeObjectURL });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+      shareSetup();
+      await fireEvent.click(screen.getByRole('button', { name: 'Export file' }));
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(40_000);
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:setup');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('refuses a file too large to be a setup file without reading it', async () => {
+    const { onimport } = shareSetup();
+    const file = new File([new Uint8Array(1024 * 1024 + 1)], 'big.json');
+    const text = vi.spyOn(file, 'text');
+    await fireEvent.change(screen.getByLabelText('Import file'), { target: { files: [file] } });
+    expect(status()).toBe('That file is too large to be a setup file.');
+    expect(text).not.toHaveBeenCalled();
+    expect(onimport).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the file picker is closed without a file', async () => {
+    const { onimport } = shareSetup();
+    await fireEvent.change(screen.getByLabelText('Import file'), { target: { files: [] } });
+    expect(onimport).not.toHaveBeenCalled();
+    expect(status()).toBe('');
   });
 
   it('turns off importing until the plan has loaded', () => {
