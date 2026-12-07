@@ -31,6 +31,7 @@ describe('SummaryBar', () => {
         1_000_000,
       ),
       shares: DEFAULT_SHARES,
+      untaggedGoals: 0,
     });
     const needs = group('Needs').textContent;
     expect(needs).toContain('40.0%');
@@ -45,6 +46,7 @@ describe('SummaryBar', () => {
     render(SummaryBar, {
       split: split([{ group: 'need', monthly: 1_100_000 }], 1_000_000),
       shares: DEFAULT_SHARES,
+      untaggedGoals: 0,
     });
     expect(screen.getByText('Overcommitted by $100.00/month')).toBeTruthy();
   });
@@ -53,16 +55,30 @@ describe('SummaryBar', () => {
     render(SummaryBar, {
       split: split([{ group: 'untagged', monthly: 50_000 }], 1_000_000, 70_000),
       shares: DEFAULT_SHARES,
+      untaggedGoals: 1,
     });
     expect(screen.getByText('Unplanned: $950.00/month')).toBeTruthy();
     expect(screen.getByText(/Untagged: \$50\.00\/month/)).toBeTruthy();
     expect(screen.getByText(/Excluded: \$70\.00\/month/)).toBeTruthy();
   });
 
+  it('shows the Untagged line while an untagged category has a goal, even at $0 (spec §5.2)', () => {
+    render(SummaryBar, { split: split([], 1_000_000), shares: DEFAULT_SHARES, untaggedGoals: 2 });
+    expect(
+      screen.getByText(/Untagged: \$0\.00\/month across 2 categories with goals/),
+    ).toBeTruthy();
+  });
+
+  it('leaves the Untagged line out when no untagged category has a goal', () => {
+    render(SummaryBar, { split: split([], 1_000_000), shares: DEFAULT_SHARES, untaggedGoals: 0 });
+    expect(screen.queryByText(/Untagged/)).toBeNull();
+  });
+
   it('asks for income instead of showing percents when income is 0 (Review Focus 2)', () => {
     render(SummaryBar, {
       split: split([{ group: 'need', monthly: 400_000 }], 0),
       shares: DEFAULT_SHARES,
+      untaggedGoals: 0,
     });
     expect(screen.getByText(/Enter your income/)).toBeTruthy();
     const needs = group('Needs').textContent;

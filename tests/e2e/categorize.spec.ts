@@ -81,3 +81,50 @@ test('asks for income when there is none', async ({ page }) => {
     .analyze();
   expect(results.violations).toEqual([]);
 });
+
+test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async ({ page }) => {
+  await mockYnab(page);
+  await seedIncome(page);
+  await connect(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary).toContainText('Unplanned');
+
+  // Scroll to the end, then Shift+Tab back up through the controls; each one the browser scrolls
+  // into view must not sit under the summary, which is pinned to the top on phones.
+  await page.evaluate(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+  });
+  await page.getByRole('combobox').last().focus();
+  for (let step = 0; step < 40; step += 1) {
+    await page.keyboard.press('Shift+Tab');
+    const state = await page.evaluate(() => {
+      const box = (el: Element | null) => el?.getBoundingClientRect();
+      return {
+        // WebKit's Tab order skips buttons, so Shift+Tab eventually leaves for <body>.
+        inPage: document.activeElement !== document.body,
+        focusedTop: box(document.activeElement)?.top ?? 0,
+        pinnedTop: box(document.querySelector('.summary'))?.top ?? 0,
+        pinnedBottom: box(document.querySelector('.summary'))?.bottom ?? 0,
+      };
+    });
+    if (!state.inPage) break;
+    const sticky = state.pinnedTop <= 1 && state.pinnedBottom > 0;
+    if (sticky) expect(state.focusedTop).toBeGreaterThanOrEqual(state.pinnedBottom - 1);
+  }
+});
+
+test('saves a minimum typed in the goal’s own period', async ({ page }) => {
+  await mockYnab(page);
+  await seedIncome(page);
+  await connect(page);
+  const minimum = page.getByRole('textbox', {
+    name: 'Minimum for Groceries (weekly, cadence 2) (dollars per week)',
+  });
+  await minimum.fill('40.');
+  await minimum.press('Enter');
+  await minimum.blur();
+  await expect(minimum).toHaveAttribute('aria-invalid', 'false');
+
+  await page.reload();
+  await expect(minimum).toHaveValue('40');
+});

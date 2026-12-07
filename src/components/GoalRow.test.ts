@@ -22,6 +22,11 @@ describe('GoalRow', () => {
     expect(item.textContent).not.toContain('Snoozed');
   });
 
+  it('says a monthly amount past the safe integer range is too large instead of failing', () => {
+    renderRow({ monthly: Number.MAX_SAFE_INTEGER * 4 });
+    expect(screen.getByRole('listitem').textContent).toContain('too large per month');
+  });
+
   it('marks a snoozed goal', () => {
     renderRow({
       goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: true },
@@ -118,6 +123,39 @@ describe('GoalRow', () => {
     await fireEvent.input(input, { target: { value: '50' } });
     await fireEvent.change(input);
     expect(onupdate).toHaveBeenLastCalledWith({ planningMonthly: 50_000 });
+  });
+
+  it('stops asking for a planning amount once one is entered', () => {
+    renderRow({
+      goal: { kind: 'balance', target: 5_000_000, snoozed: false, reason: 'target-balance' },
+      monthly: 50_000,
+      setup: { tier: 'B', locked: false, minimumPerPeriod: 0, planningMonthly: 50_000 },
+    });
+    const item = screen.getByRole('listitem');
+    expect(item.textContent).toContain('No monthly rate in YNAB');
+    expect(item.textContent).not.toMatch(/enter a planning amount/i);
+    expect(item.textContent).toContain('Counted at your planning amount.');
+    expect(
+      screen.getByRole('textbox', { name: 'Planning amount for Groceries (dollars per month)' }),
+    ).toHaveProperty('value', '50');
+  });
+
+  it('takes the minimum of a dated goal per month', () => {
+    renderRow({
+      goal: {
+        kind: 'dated',
+        target: 1_200_000,
+        targetDate: '2027-06-30',
+        monthsLeft: 6,
+        fundedBefore: 0,
+        snoozed: false,
+      },
+      monthly: 200_000,
+    });
+    expect(screen.getByRole('listitem').textContent).toContain('$1,200 by Jun 2027');
+    expect(
+      screen.getByRole('textbox', { name: 'Minimum for Groceries (dollars per month)' }),
+    ).toBeTruthy();
   });
 
   it('says why a goal it could not read has no amount', () => {

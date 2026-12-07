@@ -5,7 +5,7 @@ import MoneyField from './MoneyField.svelte';
 function field(value = 0) {
   const onchange = vi.fn();
   // `props:` because `context` is also a Svelte mount option.
-  render(MoneyField, {
+  const { rerender } = render(MoneyField, {
     props: {
       id: 'm',
       label: 'Minimum',
@@ -15,7 +15,7 @@ function field(value = 0) {
       onchange,
     },
   });
-  return { onchange, input: screen.getByRole('textbox', { name: /Minimum/ }) };
+  return { onchange, rerender, input: screen.getByRole('textbox', { name: /Minimum/ }) };
 }
 
 async function type(input: HTMLElement, text: string): Promise<void> {
@@ -52,9 +52,30 @@ describe('MoneyField', () => {
     expect(screen.queryByText(/Enter an amount/)).toBeNull();
   });
 
-  it('rejects an amount above the setup limit', async () => {
+  it('rejects an amount above the setup limit and says what the limit is', async () => {
     const { input, onchange } = field();
     await type(input, '100000001');
     expect(onchange).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Enter $100,000,000 or less.')).toBeTruthy();
+  });
+
+  it('announces the error from a live region that is there before the error', async () => {
+    const { input } = field();
+    const region = document.getElementById('m-error');
+    expect(region?.getAttribute('aria-live')).toBe('assertive');
+    expect(region?.textContent).toBe('');
+    await type(input, 'abc');
+    expect(document.getElementById('m-error')).toBe(region);
+    expect(region?.textContent).toContain('Enter an amount');
+  });
+
+  it('clears the error when the amount changes from outside', async () => {
+    const { input, rerender } = field(1_000);
+    await type(input, 'abc');
+    await rerender({ value: 2_000 });
+    expect(input).toHaveProperty('value', '2');
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByText(/Enter an amount/)).toBeNull();
   });
 });

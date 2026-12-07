@@ -6,9 +6,11 @@
   interface Props {
     split: Split;
     shares: TargetShares;
+    /** How many untagged categories have a goal; their line shows even when they total $0. */
+    untaggedGoals: number;
   }
 
-  let { split, shares }: Props = $props();
+  let { split, shares, untaggedGoals }: Props = $props();
 
   const GROUPS: readonly { id: Group; label: string }[] = [
     { id: 'need', label: 'Needs' },
@@ -40,7 +42,7 @@
       </div>
       {#if summary.percent !== null}
         <meter aria-hidden="true" min="0" max="100" value={summary.percent}></meter>
-        <!-- Phones show only the gap, so the pinned summary stays short; wider screens show all. -->
+        <!-- Phones show the percent and gap only, so the pinned summary stays short. -->
         <p class="brief">{gapText(summary.gap)}</p>
         <p class="detail">
           {formatMoney(summary.monthly)}/month · target {shares[group.id]}% ({formatMoney(
@@ -61,9 +63,11 @@
       <li class="over">Overcommitted by {formatMoney(-split.unplanned)}/month</li>
     {/if}
   {/if}
-  {#if split.untagged > 0}
+  {#if untaggedGoals > 0}
     <li class="over">
-      Untagged: {formatMoney(split.untagged)}/month, in no group until tagged
+      Untagged: {formatMoney(split.untagged)}/month across {untaggedGoals}
+      {untaggedGoals === 1 ? 'category with a goal' : 'categories with goals'}, in no group until
+      tagged
     </li>
   {/if}
   {#if split.excluded > 0}

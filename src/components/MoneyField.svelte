@@ -1,6 +1,11 @@
+<!--
+  A dollar amount field. It reads what the user typed when they commit it (blur or Enter) and
+  calls `onchange` only with a valid amount of at most MAX_MILLI (the setup schema's limit);
+  anything else shows an inline error, announced through a live region, and changes nothing.
+-->
 <script lang="ts">
   import type { Milli } from '../lib/domain/types';
-  import { formatMoneyInput, parseMoneyInput } from '../lib/money';
+  import { formatMoney, formatMoneyInput, parseMoneyInput } from '../lib/money';
   import { MAX_MILLI } from '../lib/setup/setup-schema';
 
   interface Props {
@@ -21,12 +26,24 @@
 
   // What the user typed; follows `value` whenever it changes from outside.
   let text = $derived(formatMoneyInput(value));
-  let invalid = $state(false);
+
+  /**
+   * The error and the `value` it was raised against. Keyed by `value` so that when the amount
+   * changes from outside (an import, say) the field's new text is not shown as invalid.
+   */
+  let failure = $state<{ message: string; value: Milli } | null>(null);
+  let error = $derived(failure !== null && failure.value === value ? failure.message : null);
 
   function commit(): void {
-    const parsed = parseMoneyInput(text, MAX_MILLI);
-    invalid = parsed === null;
-    if (parsed !== null) onchange(parsed);
+    const parsed = parseMoneyInput(text);
+    if (parsed === null) {
+      failure = { message: 'Enter an amount like 40 or 40.50.', value };
+    } else if (parsed > MAX_MILLI) {
+      failure = { message: `Enter ${formatMoney(MAX_MILLI).replace(/\.00$/, '')} or less.`, value };
+    } else {
+      failure = null;
+      onchange(parsed);
+    }
   }
 </script>
 
@@ -42,8 +59,8 @@
       inputmode="decimal"
       autocomplete="off"
       value={text}
-      aria-invalid={invalid}
-      aria-describedby={invalid ? `${id}-error` : undefined}
+      aria-invalid={error !== null}
+      aria-describedby={error === null ? undefined : `${id}-error`}
       oninput={(event) => {
         text = event.currentTarget.value;
       }}
@@ -51,9 +68,8 @@
     />
     <span aria-hidden="true">{suffix}</span>
   </span>
-  {#if invalid}
-    <p id="{id}-error" class="error">Enter an amount like 40 or 40.50.</p>
-  {/if}
+  <!-- Always present, so screen readers announce the error even after focus has left. -->
+  <p id="{id}-error" class="error" aria-live="assertive">{error ?? ''}</p>
 </div>
 
 <style>
@@ -74,5 +90,9 @@
 
   .error {
     margin: 0;
+  }
+
+  .error:empty {
+    display: none;
   }
 </style>

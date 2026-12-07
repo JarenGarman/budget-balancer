@@ -23,12 +23,13 @@
     { value: 'excluded', label: 'Excluded' },
   ];
 
-  const FLAGS: Record<BalanceReason, string> = {
-    'target-balance': 'No monthly rate: enter a planning amount to count it.',
-    'no-date': 'YNAB goal has no target date: enter a planning amount to count it.',
-    'no-months': 'YNAB goal has no months left to budget: enter a planning amount to count it.',
-    'no-target': 'YNAB goal has no target amount: enter a planning amount to count it.',
-    'negative-target': 'YNAB goal has a negative target: enter a planning amount to count it.',
+  /** Why a balance goal has no monthly amount of its own. */
+  const REASONS: Record<BalanceReason, string> = {
+    'target-balance': 'No monthly rate in YNAB.',
+    'no-date': 'YNAB goal has no target date.',
+    'no-months': 'YNAB goal has no months left to budget.',
+    'no-target': 'YNAB goal has no target amount.',
+    'negative-target': 'YNAB goal has a negative target.',
   };
 
   const radios: Partial<Record<Tier, HTMLButtonElement>> = {};
@@ -36,8 +37,12 @@
   let period = $derived(goalPeriod(row.goal));
   let snoozed = $derived(row.goal.kind !== 'none' && row.goal.snoozed);
 
-  function isTag(value: string): value is Tag {
-    return TAGS.some((t) => t.value === value && value !== '');
+  /** The select's value as a tag: `''` is Untagged (`null`); anything else must be a tag. */
+  function toTag(value: string): Tag | null {
+    if (value === '') return null;
+    const tag = TAGS.find((t) => t.value === value)?.value;
+    if (tag === undefined || tag === '') throw new RangeError(`unknown tag ${value}`);
+    return tag;
   }
 
   /** Arrow keys move and select, wrapping; Home and End go to S and D (WAI-ARIA radio group). */
@@ -71,10 +76,19 @@
     {/if}
   </div>
   <p class="goal">
-    {describeGoal(row.goal)} · {formatMoney(row.monthly)}/month
+    {describeGoal(row.goal)} ·
+    <!-- YNAB bounds amounts only to safe integers, so a monthly equivalent can be past them. -->
+    {Number.isSafeInteger(row.monthly)
+      ? `${formatMoney(row.monthly)}/month`
+      : 'too large per month'}
   </p>
   {#if row.goal.kind === 'balance'}
-    <p class="flag">{FLAGS[row.goal.reason]}</p>
+    <p class="flag">
+      {REASONS[row.goal.reason]}
+      {row.setup.planningMonthly === undefined
+        ? 'Enter a planning amount to count it.'
+        : 'Counted at your planning amount.'}
+    </p>
   {/if}
 
   <div class="controls">
@@ -87,7 +101,7 @@
         value={row.setup.tag ?? ''}
         onchange={(event) => {
           const value = event.currentTarget.value;
-          onupdate({ tag: isTag(value) ? value : null });
+          onupdate({ tag: toTag(value) });
         }}
       >
         {#each TAGS as tag (tag.value)}
@@ -96,6 +110,7 @@
       </select>
     </div>
 
+    <!-- A goal with a period is one suggestions can change, so only it has tier, lock and minimum. -->
     {#if period !== null}
       <div class="field">
         <span id="tier-{row.id}">Tier <span class="visually-hidden">for {row.name}</span></span>

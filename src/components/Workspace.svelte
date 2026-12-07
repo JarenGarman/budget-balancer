@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import {
     categoryRows,
@@ -7,6 +8,7 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
+  import type { Split } from '../lib/domain/split';
   import type { Group } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
   import GroupPanel from './GroupPanel.svelte';
@@ -33,6 +35,37 @@
   const wide = new MediaQuery('min-width: 768px');
 
   let selected = $state<Group>('need');
+
+  /**
+   * On phones the summary is pinned to the top, so keep focused controls from scrolling under it
+   * (WCAG 2.2 SC 2.4.11): pad the page's scroll area by the summary's height. Set through the
+   * CSSOM, which a strict CSP allows, unlike inline style attributes.
+   */
+  let summaryHeight = $state(0);
+  let summary = $state<HTMLElement>();
+  $effect(() => {
+    const root = document.documentElement.style;
+    root.scrollPaddingTop = wide.current ? '' : `${String(summaryHeight)}px`;
+    return () => {
+      root.scrollPaddingTop = '';
+    };
+  });
+
+  /** Gap kept between the pinned summary and a control scrolled out from under it. */
+  const FOCUS_GAP = 8;
+
+  /**
+   * WebKit does not always honour `scroll-padding-top` when it scrolls a focused control into
+   * view (a control that is partly visible is left where it is), so scroll it out from under the
+   * pinned summary here too.
+   */
+  function onFocusIn(event: FocusEvent): void {
+    if (wide.current || summary === undefined || !(event.target instanceof Element)) return;
+    if (summary.contains(event.target)) return;
+    const pinned = summary.getBoundingClientRect();
+    const top = event.target.getBoundingClientRect().top;
+    if (top < pinned.bottom) window.scrollBy(0, top - pinned.bottom - FOCUS_GAP);
+  }
   const tabs: Partial<Record<Group, HTMLButtonElement>> = {};
 
   let problems = $derived(
@@ -45,7 +78,22 @@
   let unsaved = $derived(unsavedMessage(store.unsaved));
 
   let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
-  let split = $derived(store.setup === null ? null : currentSplit(rows, store.setup));
+  /**
+   * The current split, or `too-large` when YNAB's goal amounts total past the safe integer range
+   * (YNAB bounds each amount only to a safe integer). Caught here so the plan still shows.
+   */
+  let split = $derived.by((): Split | 'too-large' | null => {
+    if (store.setup === null) return null;
+    try {
+      return currentSplit(rows, store.setup);
+    } catch (error) {
+      if (error instanceof RangeError) return 'too-large';
+      throw error;
+    }
+  });
+  let untaggedGoals = $derived(
+    rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
+  );
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
   const PLACE_LABELS: Record<Place, string> = {
@@ -56,15 +104,24 @@
     untagged: 'Untagged',
   };
 
-  /** Read out when a category moves, since its controls (and focus) move with it. */
+  /**
+   * Read out when a category moves. Its row is rebuilt in another list, so its controls are new
+   * elements; the announcement says where it went.
+   */
   let announcement = $state('');
 
-  function update(id: string, patch: CategoryPatch): void {
+  async function update(id: string, patch: CategoryPatch): Promise<void> {
+    const row = rows.find((r) => r.id === id);
+    if (row === undefined) throw new RangeError(`no category ${id}`);
     store.updateSetup((s) => withCategory(s, id, patch));
-    if (patch.tag !== undefined) {
-      const name = rows.find((r) => r.id === id)?.name ?? 'Category';
-      announcement = `${name} moved to ${PLACE_LABELS[patch.tag ?? 'untagged']}.`;
-    }
+    if (patch.tag === undefined) return;
+    const place: Place = patch.tag ?? 'untagged';
+    announcement = `${row.name} moved to ${PLACE_LABELS[place]}.`;
+    // Keep keyboard users on the select they used (a closed select's arrow keys fire `change`,
+    // so they can keep choosing): open the tab the row moved to, then focus its new select.
+    if (place !== 'untagged' && place !== 'excluded') selected = place;
+    await tick();
+    document.getElementById(`tag-${id}`)?.focus();
   }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
@@ -84,7 +141,7 @@
   }
 </script>
 
-<div class="workspace">
+<div class="workspace" onfocusin={onFocusIn}>
   <header class="plan-bar">
     <h2>{store.plan?.name ?? 'Plan'}</h2>
     {#if store.plans.length > 1}
@@ -157,23 +214,35 @@
     {/if}
   </div>
 
-  <section class="summary" aria-labelledby="summary-heading">
+  <section
+    class="summary"
+    aria-labelledby="summary-heading"
+    bind:this={summary}
+    bind:offsetHeight={summaryHeight}
+  >
     <h3 id="summary-heading" class="visually-hidden">Summary</h3>
     {#if store.phase === 'loading'}
       <p role="status">Loading categories…</p>
     {:else}
       <p class="count">{store.categories.length} categories loaded</p>
     {/if}
-    {#if split !== null && store.setup !== null}
-      <SummaryBar {split} shares={store.setup.shares} />
+    {#if split === 'too-large'}
+      <p role="alert" class="banner">
+        These goals are too large to add up, so the split cannot be shown. Check the goal amounts in
+        YNAB.
+      </p>
+    {:else if split !== null && store.setup !== null}
+      <SummaryBar {split} shares={store.setup.shares} {untaggedGoals} />
     {/if}
   </section>
 
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
-  <div class="untagged">
-    <UntaggedList rows={inPlace('untagged')} onupdate={update} />
-  </div>
+  {#if store.categories.length > 0}
+    <div class="untagged">
+      <UntaggedList rows={inPlace('untagged')} onupdate={update} />
+    </div>
+  {/if}
 
   {#if !wide.current}
     <div class="tabs" role="tablist" aria-label="Groups">

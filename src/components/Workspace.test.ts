@@ -1,6 +1,9 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { category, FailingStorage, FakeStorage } from '../lib/state/test-fixtures';
+import { category, deferred, FailingStorage, FakeStorage } from '../lib/state/test-fixtures';
+import type { Result } from '../lib/result';
+import type { YnabError } from '../lib/ynab/client';
+import type { YnabCategory } from '../lib/ynab/schemas';
 import { storeRig, stubViewport, type StoreRig } from './test-fixtures';
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
@@ -272,11 +275,112 @@ describe('Workspace', () => {
       );
     });
 
+    it('keeps focus on the group select after the category moves', async () => {
+      stubViewport(true);
+      const { store } = await categorized();
+      render(Workspace, { store });
+      const select = screen.getByRole('combobox', { name: 'Group for Rent' });
+      select.focus();
+      await fireEvent.change(select, { target: { value: 'want' } });
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(
+          screen.getByRole('combobox', { name: 'Group for Rent' }),
+        );
+      });
+      expect(within(panel('Wants')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+    });
+
+    it('on a phone, opens the tab the category moved to and keeps focus on its select', async () => {
+      stubViewport(false);
+      const { store } = await categorized();
+      render(Workspace, { store });
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: 'savings' },
+      });
+      await vi.waitFor(() => {
+        expect(screen.getByRole('tab', { name: 'Savings' }).getAttribute('aria-selected')).toBe(
+          'true',
+        );
+        expect(document.activeElement).toBe(
+          screen.getByRole('combobox', { name: 'Group for Rent' }),
+        );
+      });
+    });
+
+    it('announces a move back to Untagged', async () => {
+      stubViewport(true);
+      const { store } = await categorized();
+      render(Workspace, { store });
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: 'need' },
+      });
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: '' },
+      });
+      expect(screen.getByText('Rent moved to Untagged.')).toBeTruthy();
+    });
+
+    it('counts a planning amount entered for a goal with no monthly rate', async () => {
+      stubViewport(true);
+      const rig = storeRig();
+      rig.ynab.categories.set('p1', {
+        ok: true,
+        value: [{ ...category('fund', 'Fund'), goal_type: 'TB', goal_target: 9_000_000 }],
+      });
+      await rig.store.start('');
+      render(Workspace, { store: rig.store });
+      const input = screen.getByRole('textbox', {
+        name: 'Planning amount for Fund (dollars per month)',
+      });
+      await fireEvent.input(input, { target: { value: '120' } });
+      await fireEvent.change(input);
+      expect(rig.store.setup?.categories.fund?.planningMonthly).toBe(120_000);
+      expect(panel('Summary').textContent).toContain('Untagged: $120.00/month');
+    });
+
+    it('shows a notice instead of failing when goal totals are too large to add up', async () => {
+      stubViewport(true);
+      const rig = storeRig();
+      rig.ynab.categories.set('p1', {
+        ok: true,
+        value: [
+          {
+            ...category('huge', 'Huge'),
+            goal_type: 'NEED',
+            goal_target: Number.MAX_SAFE_INTEGER - 1,
+            goal_cadence: 2,
+          },
+        ],
+      });
+      await rig.store.start('');
+      render(Workspace, { store: rig.store });
+      expect(panel('Summary').textContent).toContain('too large to add up');
+      expect(screen.getByText('Huge', { selector: 'strong' })).toBeTruthy();
+    });
+
     it('asks for income while there is none (Review Focus 2)', async () => {
       stubViewport(true);
       const { store } = await ready();
       render(Workspace, { store });
       expect(panel('Summary').textContent).toContain('Enter your income');
+    });
+  });
+
+  it('shows no Untagged list until the categories have loaded', async () => {
+    stubViewport(true);
+    const rig = storeRig();
+    const reply = deferred<Result<YnabCategory[], YnabError>>();
+    rig.ynab.categories.set('p1', reply.promise);
+    const starting = rig.store.start('');
+    await vi.waitFor(() => {
+      expect(rig.store.phase).toBe('loading');
+    });
+    render(Workspace, { store: rig.store });
+    expect(screen.queryByRole('region', { name: /Untagged/ })).toBeNull();
+    reply.resolve({ ok: true, value: [category('c1')] });
+    await starting;
+    await vi.waitFor(() => {
+      expect(screen.getByRole('region', { name: 'Untagged (1)' })).toBeTruthy();
     });
   });
 
