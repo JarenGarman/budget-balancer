@@ -3,7 +3,8 @@ import { saveToken } from '../lib/auth/oauth';
 import { DEFAULT_CATEGORY_SETUP, type CategoryRow } from '../lib/domain/categorize';
 import { createAppStore, type AppStore } from '../lib/state/app.svelte';
 import { FakeStorage, FakeYnab, plan } from '../lib/state/test-fixtures';
-import { vi } from 'vitest';
+import { fireEvent } from '@testing-library/svelte';
+import { onTestFinished, vi } from 'vitest';
 
 /**
  * Stubs `matchMedia` (jsdom has none) so that `(min-width: 768px)` matches only when `wide`.
@@ -66,4 +67,27 @@ export function goalRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
     place: 'untagged',
     ...overrides,
   };
+}
+
+/** Types `text` into a field and commits it, as leaving the field does. */
+export async function commitText(input: HTMLElement, text: string): Promise<void> {
+  await fireEvent.input(input, { target: { value: text } });
+  await fireEvent.change(input);
+}
+
+/**
+ * Collects errors thrown by event handlers for the rest of the test, instead of letting jsdom
+ * report them. Returns a reader for the errors caught so far.
+ */
+export function catchUncaught(): () => unknown[] {
+  const errors: unknown[] = [];
+  const listener = (event: ErrorEvent): void => {
+    event.preventDefault();
+    errors.push(event.error);
+  };
+  window.addEventListener('error', listener);
+  onTestFinished(() => {
+    window.removeEventListener('error', listener);
+  });
+  return () => errors;
 }
