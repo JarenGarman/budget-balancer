@@ -454,6 +454,7 @@ Priority P2 · Depends on: 4, 5, 9 · Branch: `feat/app-shell`
 **Produces (`app.svelte.ts`):** `createAppStore(deps: { storage: Storage; session: Storage; client: (token: string) => YnabClient; now: () => number })` with runes state `phase: 'signed-out' | 'choosing-plan' | 'loading' | 'ready' | 'expired' | 'error'`, `plans`, `planId`, `categories: YnabCategory[]`, `setup: Setup`, `preview: Preview`, and methods `handleCallback(hash)`, `choosePlan(id)`, `reload()`, `updateSetup(fn: (s: Setup) => Setup)`, `updatePreview(fn)`. Setup and preview save on every change.
 
 _As built (PR #31):_ `createAppStore` returns an `AppStore` class. Its state:
+
 - `setup` is `Setup | null` (null until a plan is open).
 - `error: AppError | null` is either `{ source: 'auth', reason }` or `{ source: 'ynab', error }`. The YNAB error is never `aborted` or `unauthorized`.
 - `plan` is derived: the open plan's summary.
@@ -461,12 +462,14 @@ _As built (PR #31):_ `createAppStore` returns an `AppStore` class. Its state:
 - `saveFailed`.
 
 Extra methods:
+
 - `start(hash)` runs on page load. Only a fragment that `isOAuthResponse` accepts (new in `oauth.ts`) consumes the login state. `boot()` in `state/boot.ts` removes that fragment from the URL first.
 - `switchPlan()` cancels any request in flight and shows the picker.
 - `retry()` reloads the open plan, or lists the plans again if none is open.
 - `replaceSavedData()` saves over unreadable entries.
 
 Behaviour:
+
 - All YNAB calls share one `AbortController`, so a new request cancels the old one, and an aborted result is dropped.
 - A 401, or a token past its expiry, sets `expired` and clears the token. Categories, setup and preview are kept, and `Workspace` stays on screen with a Reconnect banner.
 - While a `loadProblems` entry is set, changes to that entry stay in memory and are not saved.
@@ -475,6 +478,7 @@ Behaviour:
 - The last plan ID is kept in `localStorage` under `bb:last-plan` and opens directly if it is still in the plan list (spec §5.1 and §5.11 updated to match).
 
 Exports and conventions:
+
 - `setup/storage.ts` now exports `PreviewSchema`.
 - `config/config.ts` `readClientId` treats the `.env.example` placeholder as unset; `ConnectScreen` then disables Connect.
 - Components take the store, plus `connect: (() => void) | null`.
