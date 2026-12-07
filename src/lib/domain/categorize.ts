@@ -7,7 +7,7 @@ import type { YnabCategory } from '../ynab/schemas';
 import { monthlyEquivalent, toGoal, type Goal } from './goals';
 import { planningIncome } from './income';
 import { computeSplit, type Split, type SplitRow } from './split';
-import type { CategorySetup, Group, Milli, Setup, Tag } from './types';
+import type { CategorySetup, Milli, Setup, Tag, Tier } from './types';
 
 /** Settings of a category the user has not changed: untagged, tier B, unlocked, no minimum. */
 export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
@@ -17,7 +17,7 @@ export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
 });
 
 /** Where a category shows: its group, or the Untagged or Excluded list. */
-export type Place = Group | 'untagged' | 'excluded';
+export type Place = Tag | 'untagged';
 
 /** One category as the UI shows it. */
 export interface CategoryRow {
@@ -27,7 +27,7 @@ export interface CategoryRow {
   /** Monthly equivalent; for a balance goal, its planning amount or 0. */
   monthly: Milli;
   /** The saved settings, or {@link DEFAULT_CATEGORY_SETUP}. */
-  setup: CategorySetup;
+  setup: Readonly<CategorySetup>;
   place: Place;
 }
 
@@ -54,8 +54,9 @@ export function categoryRows(categories: readonly YnabCategory[], setup: Setup):
 /**
  * The split of the current goals against the setup's planning income and target shares.
  *
- * @throws RangeError as `computeSplit` does, for example when the goals total past the safe
- * integer range.
+ * @throws RangeError as `planningIncome` and `computeSplit` do: in practice when YNAB's goal
+ * amounts total past the safe integer range (YNAB amounts are bounded only to safe integers, and
+ * a valid setup never makes either function throw). The caller must catch it.
  */
 export function currentSplit(rows: readonly CategoryRow[], setup: Setup): Split {
   const splitRows: SplitRow[] = [];
@@ -70,8 +71,9 @@ export function currentSplit(rows: readonly CategoryRow[], setup: Setup): Split 
 /** A change to one category's settings. `null` removes the tag or planning amount. */
 export interface CategoryPatch {
   tag?: Tag | null;
-  tier?: CategorySetup['tier'];
+  tier?: Tier;
   locked?: boolean;
+  /** In the goal's own period (see {@link goalPeriod}), not per month. */
   minimumPerPeriod?: Milli;
   planningMonthly?: Milli | null;
 }
@@ -79,8 +81,12 @@ export interface CategoryPatch {
 /** Returns a copy of `setup` with one category's settings changed; `setup` is not modified. */
 export function withCategory(setup: Setup, id: string, patch: CategoryPatch): Setup {
   const before = Object.hasOwn(setup.categories, id) ? setup.categories[id] : undefined;
-  const { tag, planningMonthly, ...rest } = patch;
-  const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before, ...rest };
+  const { tag, tier, locked, minimumPerPeriod, planningMonthly } = patch;
+  const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before };
+  // Each key is copied only when given: a spread would write `undefined` into a required field.
+  if (tier !== undefined) next.tier = tier;
+  if (locked !== undefined) next.locked = locked;
+  if (minimumPerPeriod !== undefined) next.minimumPerPeriod = minimumPerPeriod;
   if (tag === null) delete next.tag;
   else if (tag !== undefined) next.tag = tag;
   if (planningMonthly === null) delete next.planningMonthly;

@@ -119,6 +119,23 @@ describe('currentSplit', () => {
 });
 
 describe('withCategory', () => {
+  it('ignores fields given as undefined instead of clearing them', () => {
+    const before = setupWith({ c1: { ...DEFAULT_CATEGORY_SETUP, tier: 'S', locked: true } });
+    const next = withCategory(before, 'c1', {
+      tier: undefined,
+      locked: undefined,
+      minimumPerPeriod: undefined,
+    });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tier: 'S', locked: true });
+  });
+
+  it('sets a planning amount and leaves other categories alone', () => {
+    const before = setupWith({ other: { ...DEFAULT_CATEGORY_SETUP, tag: 'want' } });
+    const next = withCategory(before, 'c1', { planningMonthly: 50_000 });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, planningMonthly: 50_000 });
+    expect(next.categories.other).toBe(before.categories.other);
+  });
+
   it('adds settings for a category that had none, from the defaults', () => {
     const next = withCategory(defaultSetup('p1'), 'c1', { tag: 'want' });
     expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'want' });

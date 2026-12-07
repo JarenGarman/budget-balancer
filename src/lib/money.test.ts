@@ -176,13 +176,17 @@ describe('parseMoneyInput', () => {
     ['  $1,200.25 ', 1_200_250],
     ['0', 0],
     ['.75', 750],
+    ['40.', 40_000],
   ])('reads %j as %i milliunits', (text, milli) => {
     expect(parseMoneyInput(text)).toBe(milli);
   });
 
-  it.each(['', 'abc', '-5', '1.234', '1e3', '12..5', '$', '1,2,'])('rejects %j', (text) => {
-    expect(parseMoneyInput(text)).toBeNull();
-  });
+  it.each(['', 'abc', '-5', '1.234', '1e3', '12..5', '$', '1,2,', '.', '$.'])(
+    'rejects %j',
+    (text) => {
+      expect(parseMoneyInput(text)).toBeNull();
+    },
+  );
 
   it('rejects amounts above the given maximum', () => {
     expect(parseMoneyInput('101', 100_000)).toBeNull();
@@ -195,6 +199,14 @@ describe('formatMoneyInput', () => {
     expect(formatMoneyInput(40_000)).toBe('40');
     expect(formatMoneyInput(40_500)).toBe('40.50');
     expect(formatMoneyInput(1_200_250)).toBe('1200.25');
+  });
+
+  it('rounds amounts that are not whole cents to the nearest cent with integer arithmetic', () => {
+    // 40.505 and 1.005 are not exact binary floats, so toFixed(2) rounds them unevenly.
+    expect(formatMoneyInput(40_505)).toBe('40.51');
+    expect(formatMoneyInput(1_005)).toBe('1.01');
+    expect(formatMoneyInput(1_004)).toBe('1');
+    expect(formatMoneyInput(999_995)).toBe('1000');
     expect(formatMoneyInput(0)).toBe('0');
   });
 });

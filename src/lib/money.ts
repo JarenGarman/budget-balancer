@@ -112,11 +112,14 @@ export function distribute(total: Milli, weights: readonly number[]): Milli[] {
   return parts.map((p) => (total < 0 ? -Number(p.share) + 0 : Number(p.share)));
 }
 
-/** A non-negative amount with at most two decimals and optional `$` and thousands commas. */
-const MONEY_INPUT = /^\$?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{1,2}))?$/;
+/**
+ * A non-negative amount with at most two decimals and optional `$` and thousands commas. A
+ * trailing point (`40.`) is allowed, as the iOS decimal keypad leaves one.
+ */
+const MONEY_INPUT = /^\$?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{0,2}))?$/;
 
 /**
- * Reads an amount the user typed, such as `40`, `40.5` or `$1,200.25`, as milliunits.
+ * Reads an amount the user typed, such as `40`, `40.`, `40.5` or `$1,200.25`, as milliunits.
  *
  * @param text - What the user typed; surrounding spaces are ignored.
  * @param max - Largest amount accepted, in milliunits. Defaults to no limit beyond a safe integer.
@@ -126,7 +129,7 @@ const MONEY_INPUT = /^\$?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{1,2}))?$/;
 export function parseMoneyInput(text: string, max = Number.MAX_SAFE_INTEGER): Milli | null {
   const trimmed = text.trim();
   const match = MONEY_INPUT.exec(trimmed);
-  // The pattern also matches "", "$" and "$." style text with no digits.
+  // The pattern also matches text with no digits at all: "", "$", "." and "$.".
   if (match === null || !/\d/.test(trimmed)) return null;
   const [whole = '', cents = ''] = trimmed.replace(/[$,]/g, '').split('.');
   const milli =
@@ -136,13 +139,17 @@ export function parseMoneyInput(text: string, max = Number.MAX_SAFE_INTEGER): Mi
 
 /**
  * Writes milliunits for an input field: `40` for whole amounts, `40.50` otherwise. No currency
- * sign or thousands commas, so the text reads back with {@link parseMoneyInput}.
+ * sign or thousands commas. Amounts that are not whole cents (possible in a shared or hand-edited
+ * setup) are rounded to the nearest cent, halves up, with integer arithmetic so the result does
+ * not depend on float error; only whole-cent amounts read back exactly with
+ * {@link parseMoneyInput}.
  *
  * @throws RangeError if `milli` is not a non-negative safe integer.
  */
 export function formatMoneyInput(milli: Milli): string {
   assertNonNegativeInteger('milli', milli);
-  return milli % MILLI_PER_UNIT === 0
-    ? String(milli / MILLI_PER_UNIT)
-    : (milli / MILLI_PER_UNIT).toFixed(2);
+  const cents = Math.floor((milli + 5) / 10);
+  const whole = Math.floor(cents / 100);
+  const rest = cents % 100;
+  return rest === 0 ? String(whole) : `${String(whole)}.${String(rest).padStart(2, '0')}`;
 }
