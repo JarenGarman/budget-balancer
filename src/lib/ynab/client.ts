@@ -61,13 +61,19 @@ export type YnabError =
 
 /** Options for one YNAB call. */
 export interface RequestOptions {
-  /** Cancels the call; it then resolves to an `aborted` error, never rejects. */
+  /**
+   * Cancels the call. Once this signal is aborted, the call resolves to an `aborted` error (never
+   * rejects), even if the response had already arrived, so a stale result never reaches the
+   * caller. Any abort counts as a cancel, whatever its reason: pass a signal that only the user's
+   * actions abort, not one that carries a timeout of its own (the client has one).
+   */
   signal?: AbortSignal;
 }
 
 /**
- * The read-only YNAB operations the app uses. Every call settles within 30 seconds and never
- * rejects: failures, timeouts and cancels are all returned as errors.
+ * The read-only YNAB operations the app uses. Every call settles within 30 seconds (given a
+ * `fetch` that honours its `signal`, as the real one does) and never rejects: failures, timeouts
+ * and cancels are all returned as errors.
  */
 export interface YnabClient {
   /** Lists the user's plans (formerly "budgets"). */
@@ -87,7 +93,8 @@ export interface YnabClient {
  * Creates a YNAB client that authenticates with `token`.
  *
  * @param token - OAuth access token with read-only scope.
- * @param fetchFn - `fetch` to use; inject a fake in tests. Defaults to the global `fetch`.
+ * @param fetchFn - `fetch` to use; inject a fake in tests. Defaults to the global `fetch`. It
+ *   must reject, and fail the body, when `init.signal` aborts; the timeout relies on that.
  */
 export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): YnabClient {
   async function get<TSchema extends v.GenericSchema>(
@@ -95,12 +102,15 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     schema: TSchema,
     callerSignal: AbortSignal | undefined,
   ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
+    // A cancel wins over every other outcome, so it is checked first and again at the end. A
+    // function, so TypeScript does not narrow `aborted` to `false` after the first check.
+    const cancelled = () => callerSignal?.aborted === true;
+    if (cancelled()) return { ok: false, error: { kind: 'aborted' } };
     if (!BEARER_TOKEN.test(token)) return { ok: false, error: { kind: 'unauthorized' } };
-    if (callerSignal?.aborted === true) return { ok: false, error: { kind: 'aborted' } };
 
-    // One controller aborts the request on a timeout or a cancel by the caller. It is combined by
-    // hand rather than with `AbortSignal.any`/`AbortSignal.timeout` so fake timers control it in
-    // tests and older WebKit needs no support for those (ADR 0005).
+    // One controller aborts the request on a timeout or a cancel by the caller. A `setTimeout`
+    // is used rather than `AbortSignal.timeout`, which Vitest's fake timers do not control; with
+    // it, `AbortSignal.any` is not needed either (ADR 0005).
     const controller = new AbortController();
     const abort = () => {
       controller.abort();
@@ -108,25 +118,22 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     callerSignal?.addEventListener('abort', abort);
     const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
     try {
-      return await send(path, schema, controller.signal, callerSignal);
+      const result = await send(path, schema, controller.signal);
+      // The caller may have cancelled after the response arrived (no rejection then), or `send`
+      // may have reported the cancel as a failure: either way the caller has moved on.
+      return cancelled() ? { ok: false, error: { kind: 'aborted' } } : result;
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', abort);
     }
   }
 
+  /** Sends one request; `get` must check the token first and handle a cancel by the caller. */
   async function send<TSchema extends v.GenericSchema>(
     path: string,
     schema: TSchema,
     signal: AbortSignal,
-    callerSignal: AbortSignal | undefined,
   ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
-    // A rejection after the caller cancelled is that cancel, whatever error `fetch` reports.
-    const failed = (): Result<never, YnabError> =>
-      callerSignal?.aborted === true
-        ? { ok: false, error: { kind: 'aborted' } }
-        : { ok: false, error: { kind: 'network' } };
-
     let response: Response;
     try {
       response = await fetchFn(`${BASE_URL}${path}`, {
@@ -135,10 +142,10 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
         signal,
       });
     } catch {
-      // The token was checked above, so the request is well formed and a rejection means it did
-      // not complete (or was aborted). The error is dropped, not logged: its message could echo
-      // the request.
-      return failed();
+      // `get` checked the token before calling `send`, so the request is well formed and a
+      // rejection means it did not complete (offline, timed out or cancelled). The error is
+      // dropped, not logged: its message could echo the request.
+      return { ok: false, error: { kind: 'network' } };
     }
 
     if (response.status === 401) return { ok: false, error: { kind: 'unauthorized' } };
@@ -149,12 +156,12 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     try {
       body = await response.json();
     } catch (error) {
-      if (callerSignal?.aborted !== true && error instanceof SyntaxError) {
+      if (error instanceof SyntaxError) {
         return { ok: false, error: { kind: 'invalid_response', detail: 'body is not JSON' } };
       }
-      // Not a parse error, so the body stream itself failed (the connection dropped, the request
-      // timed out, or the caller cancelled it).
-      return failed();
+      // Not a parse error, so the body stream itself failed (the connection dropped, or the
+      // request timed out or was cancelled).
+      return { ok: false, error: { kind: 'network' } };
     }
 
     const parsed = v.safeParse(schema, body);
