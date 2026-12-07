@@ -1,0 +1,81 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it, vi } from 'vitest';
+import MoneyField from './MoneyField.svelte';
+
+function field(value = 0) {
+  const onchange = vi.fn();
+  // `props:` because `context` is also a Svelte mount option.
+  const { rerender } = render(MoneyField, {
+    props: {
+      id: 'm',
+      label: 'Minimum',
+      context: 'for Groceries',
+      suffix: 'per week',
+      value,
+      onchange,
+    },
+  });
+  return { onchange, rerender, input: screen.getByRole('textbox', { name: /Minimum/ }) };
+}
+
+async function type(input: HTMLElement, text: string): Promise<void> {
+  await fireEvent.input(input, { target: { value: text } });
+  await fireEvent.change(input);
+}
+
+describe('MoneyField', () => {
+  it('shows the amount and names it with its context and period', () => {
+    const { input } = field(40_500);
+    expect(input).toHaveProperty('value', '40.50');
+    expect(screen.getByRole('textbox', { name: 'Minimum for Groceries (dollars per week)' })).toBe(
+      input,
+    );
+  });
+
+  it('reports a valid amount in milliunits when the user commits it', async () => {
+    const { input, onchange } = field();
+    await type(input, '$1,200');
+    expect(onchange).toHaveBeenCalledWith(1_200_000);
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('flags an invalid amount inline and reports nothing', async () => {
+    const { input, onchange } = field();
+    await type(input, '-5');
+    expect(onchange).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    const error = document.getElementById(input.getAttribute('aria-describedby') ?? '');
+    expect(error?.textContent).toContain('Enter an amount');
+
+    await type(input, '5');
+    expect(onchange).toHaveBeenCalledWith(5_000);
+    expect(screen.queryByText(/Enter an amount/)).toBeNull();
+  });
+
+  it('rejects an amount above the setup limit and says what the limit is', async () => {
+    const { input, onchange } = field();
+    await type(input, '100000001');
+    expect(onchange).not.toHaveBeenCalled();
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Enter $100,000,000 or less.')).toBeTruthy();
+  });
+
+  it('announces the error from a live region that is there before the error', async () => {
+    const { input } = field();
+    const region = document.getElementById('m-error');
+    expect(region?.getAttribute('aria-live')).toBe('assertive');
+    expect(region?.textContent).toBe('');
+    await type(input, 'abc');
+    expect(document.getElementById('m-error')).toBe(region);
+    expect(region?.textContent).toContain('Enter an amount');
+  });
+
+  it('clears the error when the amount changes from outside', async () => {
+    const { input, rerender } = field(1_000);
+    await type(input, 'abc');
+    await rerender({ value: 2_000 });
+    expect(input).toHaveProperty('value', '2');
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByText(/Enter an amount/)).toBeNull();
+  });
+});

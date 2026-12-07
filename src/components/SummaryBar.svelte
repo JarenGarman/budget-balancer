@@ -1,0 +1,134 @@
+<script lang="ts">
+  import type { Split } from '../lib/domain/split';
+  import type { Group, Milli, TargetShares } from '../lib/domain/types';
+  import { formatMoney } from '../lib/money';
+
+  interface Props {
+    split: Split;
+    shares: TargetShares;
+    /** How many untagged categories have a goal; their line shows even when they total $0. */
+    untaggedGoals: number;
+  }
+
+  let { split, shares, untaggedGoals }: Props = $props();
+
+  const GROUPS: readonly { id: Group; label: string }[] = [
+    { id: 'need', label: 'Needs' },
+    { id: 'want', label: 'Wants' },
+    { id: 'savings', label: 'Savings' },
+  ];
+
+  let hasIncome = $derived(split.income > 0);
+
+  function gapText(gap: Milli): string {
+    if (gap === 0) return 'on target';
+    return gap > 0 ? `${formatMoney(gap)} under target` : `${formatMoney(-gap)} over target`;
+  }
+</script>
+
+<!-- Every figure is in text; the meters only repeat the percent for sighted users (spec §5.10). -->
+{#if !hasIncome}
+  <p class="notice">Enter your income to compare your goals with your target shares.</p>
+{/if}
+<ul class="groups">
+  {#each GROUPS as group (group.id)}
+    {@const summary = split.groups[group.id]}
+    <li aria-labelledby="summary-{group.id}">
+      <div class="line">
+        <span id="summary-{group.id}" class="name">{group.label}</span>
+        {#if summary.percent !== null}
+          <span class="percent">{summary.percent.toFixed(1)}%</span>
+        {/if}
+      </div>
+      {#if summary.percent !== null}
+        <meter aria-hidden="true" min="0" max="100" value={summary.percent}></meter>
+        <!-- Phones show the percent and gap only, so the pinned summary stays short. -->
+        <p class="brief">{gapText(summary.gap)}</p>
+        <p class="detail">
+          {formatMoney(summary.monthly)}/month · target {shares[group.id]}% ({formatMoney(
+            summary.target,
+          )}) · {gapText(summary.gap)}
+        </p>
+      {:else}
+        <p>{formatMoney(summary.monthly)}/month</p>
+      {/if}
+    </li>
+  {/each}
+</ul>
+<ul class="totals">
+  {#if hasIncome}
+    {#if split.unplanned >= 0}
+      <li>Unplanned: {formatMoney(split.unplanned)}/month</li>
+    {:else}
+      <li class="over">Overcommitted by {formatMoney(-split.unplanned)}/month</li>
+    {/if}
+  {/if}
+  {#if untaggedGoals > 0}
+    <li class="over">
+      Untagged: {formatMoney(split.untagged)}/month across {untaggedGoals}
+      {untaggedGoals === 1 ? 'category with a goal' : 'categories with goals'}, in no group until
+      tagged
+    </li>
+  {/if}
+  {#if split.excluded > 0}
+    <li>Excluded: {formatMoney(split.excluded)}/month, not in the percentages</li>
+  {/if}
+</ul>
+
+<style>
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: var(--space-2);
+  }
+
+  .totals {
+    margin-block-start: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  .line {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 700;
+  }
+
+  meter {
+    display: block;
+    width: 100%;
+    height: 0.75rem;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  .notice,
+  .over {
+    font-weight: 600;
+  }
+
+  /* Phones: the three groups side by side, so the pinned summary takes little height. */
+  @media (max-width: 767.98px) {
+    .groups {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      font-size: 0.875rem;
+    }
+
+    .line {
+      flex-direction: column;
+    }
+
+    .detail {
+      display: none;
+    }
+  }
+
+  @media (min-width: 768px) {
+    .brief {
+      display: none;
+    }
+  }
+</style>

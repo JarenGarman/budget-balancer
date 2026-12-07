@@ -1,7 +1,19 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
+  import {
+    categoryRows,
+    currentSplit,
+    withCategory,
+    type CategoryPatch,
+    type Place,
+  } from '../lib/domain/categorize';
+  import type { Split } from '../lib/domain/split';
   import type { Group } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
+  import GroupPanel from './GroupPanel.svelte';
+  import SummaryBar from './SummaryBar.svelte';
+  import UntaggedList from './UntaggedList.svelte';
   import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
 
   interface Props {
@@ -23,6 +35,37 @@
   const wide = new MediaQuery('min-width: 768px');
 
   let selected = $state<Group>('need');
+
+  /**
+   * On phones the summary is pinned to the top, so keep focused controls from scrolling under it
+   * (WCAG 2.2 SC 2.4.11): pad the page's scroll area by the summary's height. Set through the
+   * CSSOM, which a strict CSP allows, unlike inline style attributes.
+   */
+  let summaryHeight = $state(0);
+  let summary = $state<HTMLElement>();
+  $effect(() => {
+    const root = document.documentElement.style;
+    root.scrollPaddingTop = wide.current ? '' : `${String(summaryHeight)}px`;
+    return () => {
+      root.scrollPaddingTop = '';
+    };
+  });
+
+  /** Gap kept between the pinned summary and a control scrolled out from under it. */
+  const FOCUS_GAP = 8;
+
+  /**
+   * WebKit does not always honour `scroll-padding-top` when it scrolls a focused control into
+   * view (a control that is partly visible is left where it is), so scroll it out from under the
+   * pinned summary here too.
+   */
+  function onFocusIn(event: FocusEvent): void {
+    if (wide.current || summary === undefined || !(event.target instanceof Element)) return;
+    if (summary.contains(event.target)) return;
+    const pinned = summary.getBoundingClientRect();
+    const top = event.target.getBoundingClientRect().top;
+    if (top < pinned.bottom) window.scrollBy(0, top - pinned.bottom - FOCUS_GAP);
+  }
   const tabs: Partial<Record<Group, HTMLButtonElement>> = {};
 
   let problems = $derived(
@@ -33,6 +76,53 @@
   );
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
+  /**
+   * The current split, or `too-large` when YNAB's goal amounts total past the safe integer range
+   * (YNAB bounds each amount only to a safe integer). Caught here so the plan still shows.
+   */
+  let split = $derived.by((): Split | 'too-large' | null => {
+    if (store.setup === null) return null;
+    try {
+      return currentSplit(rows, store.setup);
+    } catch (error) {
+      if (error instanceof RangeError) return 'too-large';
+      throw error;
+    }
+  });
+  let untaggedGoals = $derived(
+    rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
+  );
+  const inPlace = (place: Place) => rows.filter((r) => r.place === place);
+
+  const PLACE_LABELS: Record<Place, string> = {
+    need: 'Needs',
+    want: 'Wants',
+    savings: 'Savings',
+    excluded: 'Excluded',
+    untagged: 'Untagged',
+  };
+
+  /**
+   * Read out when a category moves. Its row is rebuilt in another list, so its controls are new
+   * elements; the announcement says where it went.
+   */
+  let announcement = $state('');
+
+  async function update(id: string, patch: CategoryPatch): Promise<void> {
+    const row = rows.find((r) => r.id === id);
+    if (row === undefined) throw new RangeError(`no category ${id}`);
+    store.updateSetup((s) => withCategory(s, id, patch));
+    if (patch.tag === undefined) return;
+    const place: Place = patch.tag ?? 'untagged';
+    announcement = `${row.name} moved to ${PLACE_LABELS[place]}.`;
+    // Keep keyboard users on the select they used (a closed select's arrow keys fire `change`,
+    // so they can keep choosing): open the tab the row moved to, then focus its new select.
+    if (place !== 'untagged' && place !== 'excluded') selected = place;
+    await tick();
+    document.getElementById(`tag-${id}`)?.focus();
+  }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
   function onTabKey(event: KeyboardEvent, index: number): void {
@@ -51,7 +141,7 @@
   }
 </script>
 
-<div class="workspace">
+<div class="workspace" onfocusin={onFocusIn}>
   <header class="plan-bar">
     <h2>{store.plan?.name ?? 'Plan'}</h2>
     {#if store.plans.length > 1}
@@ -124,14 +214,35 @@
     {/if}
   </div>
 
-  <section class="summary" aria-labelledby="summary-heading">
+  <section
+    class="summary"
+    aria-labelledby="summary-heading"
+    bind:this={summary}
+    bind:offsetHeight={summaryHeight}
+  >
     <h3 id="summary-heading" class="visually-hidden">Summary</h3>
     {#if store.phase === 'loading'}
       <p role="status">Loading categories…</p>
     {:else}
-      <p>{store.categories.length} categories loaded</p>
+      <p class="count">{store.categories.length} categories loaded</p>
+    {/if}
+    {#if split === 'too-large'}
+      <p role="alert" class="banner">
+        These goals are too large to add up, so the split cannot be shown. Check the goal amounts in
+        YNAB.
+      </p>
+    {:else if split !== null && store.setup !== null}
+      <SummaryBar {split} shares={store.setup.shares} {untaggedGoals} />
     {/if}
   </section>
+
+  <p class="visually-hidden" aria-live="polite">{announcement}</p>
+
+  {#if store.categories.length > 0}
+    <div class="untagged">
+      <UntaggedList rows={inPlace('untagged')} onupdate={update} />
+    </div>
+  {/if}
 
   {#if !wide.current}
     <div class="tabs" role="tablist" aria-label="Groups">
@@ -162,7 +273,7 @@
       {#if wide.current}
         <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
           <h3 id="heading-{group.id}">{group.label}</h3>
-          <p class="empty">No categories in {group.label} yet.</p>
+          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
         </section>
       {:else}
         <div
@@ -173,11 +284,19 @@
           hidden={selected !== group.id}
           tabindex="0"
         >
-          <p class="empty">No categories in {group.label} yet.</p>
+          <GroupPanel label={group.label} rows={inPlace(group.id)} onupdate={update} />
         </div>
       {/if}
     {/each}
   </div>
+
+  {#if inPlace('excluded').length > 0}
+    <section class="excluded" aria-labelledby="excluded-heading">
+      <h3 id="excluded-heading">Excluded</h3>
+      <p>Listed here, but left out of the percentages.</p>
+      <GroupPanel label="Excluded" rows={inPlace('excluded')} onupdate={update} />
+    </section>
+  {/if}
 
   <section class="changes" aria-labelledby="changes-heading">
     <h3 id="changes-heading">Changes</h3>
@@ -236,6 +355,7 @@
   }
 
   .group,
+  .excluded,
   .changes {
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -243,12 +363,18 @@
   }
 
   .group h3,
+  .excluded h3,
   .changes h3 {
     margin-block-start: 0;
   }
 
-  .empty {
+  .empty,
+  .count {
     color: var(--muted);
+  }
+
+  .count {
+    margin-block-start: 0;
   }
 
   @media (min-width: 768px) {
@@ -267,7 +393,8 @@
   @media (min-width: 1024px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) 20rem;
-      grid-template-rows: auto auto 1fr;
+      grid-template-rows: auto auto auto auto 1fr;
+      align-content: start;
       align-items: start;
     }
 
@@ -279,19 +406,28 @@
       grid-area: 2 / 1;
     }
 
-    .groups {
+    .untagged {
       grid-area: 3 / 1;
     }
 
+    .groups {
+      grid-area: 4 / 1;
+    }
+
+    .excluded {
+      grid-area: 5 / 1;
+    }
+
+    /* Spanning the Untagged row too, so a tall summary never stretches the plan bar. */
     .summary {
-      grid-area: 1 / 2 / 3 / 3;
+      grid-area: 1 / 2 / 4 / 3;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: var(--space-3);
     }
 
     .changes {
-      grid-area: 3 / 2;
+      grid-area: 4 / 2 / 6 / 3;
     }
   }
 </style>

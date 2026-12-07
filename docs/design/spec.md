@@ -119,8 +119,9 @@ YNAB category notes (more manual, and the income setup would still need a file).
   safe).
 - Hidden and deleted categories are ignored. _(Builder's call: the "Credit Card
   Payments" group and the internal "Inflow: Ready to Assign" category are skipped.)_
-- Untagged categories that have a goal appear in an **Untagged** slice of the summary,
-  highlighted until tagged. They never disappear from the math.
+- Untagged categories that have a goal appear in an **Untagged** slice of the summary (with
+  their count, even when they total $0), highlighted until tagged. They never disappear from
+  the math.
 - Excluded categories (for example the summer-pay smoothing fund) are listed but left
   out of the percentages.
 
@@ -168,7 +169,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 ### 5.6 Tiers, locks, minimums
 
 - Each goal has a tier **S, A, B, C, D** (default B), a **lock** flag, and a **minimum**
-  (default $0).
+  (default $0). Only goals the suggestion engine can change (repeating and dated goals) have
+  them; target-balance goals and categories with no goal do not.
 - Flexibility weights, editable in settings: S=1, A=2, B=4, C=8, D=16.
 - Locked goals never move, whatever their tier.
 
@@ -232,8 +234,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.10 Layout
 
-- **iPhone:** one column; Needs/Wants/Savings tabs; the summary bar is pinned to the top;
-  thumb-sized controls; respects safe areas.
+- **iPhone:** one column; Needs/Wants/Savings tabs; the summary bar is pinned to the top and
+  shows each group's percent and gap (monthly totals and targets show from 768 px wide); a
+  focused control scrolls clear of it; thumb-sized controls; respects safe areas.
 - **Desktop:** three group columns side by side; summary and change list in a side
   panel; full keyboard operation (tab through goals, type amounts, arrow keys for
   tiers).

@@ -1,0 +1,112 @@
+/**
+ * Joins the plan's categories with the user's setup: each category's goal, monthly amount,
+ * settings and where it shows (a group, Untagged or Excluded), and the current split
+ * (spec §5.2, §5.5).
+ */
+import type { YnabCategory } from '../ynab/schemas';
+import { monthlyEquivalent, toGoal, type Goal } from './goals';
+import { planningIncome } from './income';
+import { computeSplit, type Split, type SplitRow } from './split';
+import type { CategorySetup, Milli, Setup, Tag, Tier } from './types';
+
+/** Settings of a category the user has not changed: untagged, tier B, unlocked, no minimum. */
+export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
+  tier: 'B',
+  locked: false,
+  minimumPerPeriod: 0,
+});
+
+/** Where a category shows: its group, or the Untagged or Excluded list. */
+export type Place = Tag | 'untagged';
+
+/** One category as the UI shows it. */
+export interface CategoryRow {
+  id: string;
+  name: string;
+  goal: Goal;
+  /** Monthly equivalent; for a balance goal, its planning amount or 0. */
+  monthly: Milli;
+  /** The saved settings, or {@link DEFAULT_CATEGORY_SETUP}. */
+  setup: Readonly<CategorySetup>;
+  place: Place;
+}
+
+/**
+ * Builds one row per category, in YNAB's order. Categories with no goal are kept (at 0), so
+ * every category can be tagged and none drops out of view.
+ */
+export function categoryRows(categories: readonly YnabCategory[], setup: Setup): CategoryRow[] {
+  return categories.map((c) => {
+    const saved = Object.hasOwn(setup.categories, c.id) ? setup.categories[c.id] : undefined;
+    const settings = saved ?? DEFAULT_CATEGORY_SETUP;
+    const goal = toGoal(c);
+    return {
+      id: c.id,
+      name: c.name,
+      goal,
+      monthly: monthlyEquivalent(goal, settings.planningMonthly),
+      setup: settings,
+      place: settings.tag ?? 'untagged',
+    };
+  });
+}
+
+/**
+ * The split of the current goals against the setup's planning income and target shares.
+ *
+ * @throws RangeError as `planningIncome` and `computeSplit` do: in practice when YNAB's goal
+ * amounts total past the safe integer range (YNAB amounts are bounded only to safe integers, and
+ * a valid setup never makes either function throw). The caller must catch it.
+ */
+export function currentSplit(rows: readonly CategoryRow[], setup: Setup): Split {
+  const splitRows: SplitRow[] = [];
+  let excluded = 0;
+  for (const r of rows) {
+    if (r.place === 'excluded') excluded += r.monthly;
+    else splitRows.push({ categoryId: r.id, group: r.place, monthly: r.monthly });
+  }
+  return computeSplit(splitRows, excluded, planningIncome(setup.incomeSources), setup.shares);
+}
+
+/** A change to one category's settings. `null` removes the tag or planning amount. */
+export interface CategoryPatch {
+  tag?: Tag | null;
+  tier?: Tier;
+  locked?: boolean;
+  /** In the goal's own period (see {@link goalPeriod}), not per month. */
+  minimumPerPeriod?: Milli;
+  planningMonthly?: Milli | null;
+}
+
+/** Returns a copy of `setup` with one category's settings changed; `setup` is not modified. */
+export function withCategory(setup: Setup, id: string, patch: CategoryPatch): Setup {
+  const before = Object.hasOwn(setup.categories, id) ? setup.categories[id] : undefined;
+  const { tag, tier, locked, minimumPerPeriod, planningMonthly } = patch;
+  const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before };
+  // Each key is copied only when given: a spread would write `undefined` into a required field.
+  if (tier !== undefined) next.tier = tier;
+  if (locked !== undefined) next.locked = locked;
+  if (minimumPerPeriod !== undefined) next.minimumPerPeriod = minimumPerPeriod;
+  if (tag === null) delete next.tag;
+  else if (tag !== undefined) next.tag = tag;
+  if (planningMonthly === null) delete next.planningMonthly;
+  else if (planningMonthly !== undefined) next.planningMonthly = planningMonthly;
+  return { ...setup, categories: { ...setup.categories, [id]: next } };
+}
+
+/**
+ * The period a goal's minimum is entered in, as text after the amount (`per week`,
+ * `every 3 months`; dated goals `per month`). `null` for goals suggestions never change
+ * (balance and no goal), which have no minimum.
+ */
+export function goalPeriod(goal: Goal): string | null {
+  switch (goal.kind) {
+    case 'repeating':
+      return goal.every === 1 ? `per ${goal.unit}` : `every ${String(goal.every)} ${goal.unit}s`;
+    case 'dated':
+      return 'per month';
+    case 'balance':
+    case 'none':
+      return null;
+  }
+}
