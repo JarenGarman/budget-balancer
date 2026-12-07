@@ -65,6 +65,28 @@ describe('Settings', () => {
     expect(share('Needs')).toHaveProperty('value', '60');
   });
 
+  it('drops typed, unsaved shares and their error when the shares change from outside', async () => {
+    const { rerender } = settings();
+    await fireEvent.input(share('Needs'), { target: { value: '70' } });
+    await saveShares();
+    expect(share('Needs').getAttribute('aria-invalid')).toBe('true');
+
+    await rerender({ shares: { need: 40, want: 40, savings: 20 } });
+    expect(share('Needs')).toHaveProperty('value', '40');
+    expect(share('Needs').getAttribute('aria-invalid')).toBe('false');
+    expect(screen.getByText('Total: 100%')).toBeTruthy();
+    expect(screen.queryByText(/must total 100%/)).toBeNull();
+  });
+
+  it('says that goals already in the preview keep their amounts', () => {
+    settings();
+    const select = screen.getByRole('combobox', { name: 'Round goals to' });
+    const help = document.getElementById(select.getAttribute('aria-describedby') ?? '');
+    expect(help?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Suggestions and new edits use this unit. Goals already in the preview keep their amounts until you apply suggestions again; hand edits keep theirs until you reset the preview.',
+    );
+  });
+
   it('saves the rounding unit when one is chosen', async () => {
     const { onchange } = settings();
     const select = screen.getByRole('combobox', { name: 'Round goals to' });

@@ -33,16 +33,25 @@
     { id: 'savings', label: 'Savings' },
   ];
 
-  /** What the user has typed for the shares; `null` shows the saved shares. */
-  let draft = $state<ShareTexts | null>(null);
+  const sameShares = (a: TargetShares, b: TargetShares) =>
+    a.need === b.need && a.want === b.want && a.savings === b.savings;
+
+  /**
+   * What the user has typed for the shares, and the error from saving it, each recorded with the
+   * saved shares it was typed over. When the saved shares change (an import, or a save), both
+   * lapse, so the fields never hide what is now saved and Save cannot write old text over it.
+   */
+  let draft = $state.raw<{ over: TargetShares; texts: ShareTexts } | null>(null);
+  let failed = $state.raw<{ over: TargetShares; message: string } | null>(null);
+
   let texts = $derived<ShareTexts>(
-    draft ?? {
-      need: String(shares.need),
-      want: String(shares.want),
-      savings: String(shares.savings),
-    },
+    draft !== null && sameShares(draft.over, shares)
+      ? draft.texts
+      : { need: String(shares.need), want: String(shares.want), savings: String(shares.savings) },
   );
-  let sharesError = $state<string | null>(null);
+  let sharesError = $derived(
+    failed !== null && sameShares(failed.over, shares) ? failed.message : null,
+  );
 
   /** The total of the shares typed so far, while each is a whole number. */
   let total = $derived.by(() => {
@@ -53,17 +62,17 @@
   });
 
   function typeShare(group: Group, text: string): void {
-    draft = { ...texts, [group]: text };
+    draft = { over: shares, texts: { ...texts, [group]: text } };
   }
 
   function saveShares(event: SubmitEvent): void {
     event.preventDefault();
     const checked = checkShares(texts);
     if (!checked.ok) {
-      sharesError = checked.error;
+      failed = { over: shares, message: checked.error };
       return;
     }
-    sharesError = null;
+    failed = null;
     onchange({ shares: checked.value });
     draft = null;
   }
@@ -127,6 +136,7 @@
     <label for="rounding-unit">Round goals to</label>
     <select
       id="rounding-unit"
+      aria-describedby="rounding-help"
       value={String(roundingUnit)}
       onchange={(event) => {
         chooseUnit(event.currentTarget.value);
@@ -136,6 +146,10 @@
         <option value={String(unit)}>{formatGoalAmount(unit)}</option>
       {/each}
     </select>
+    <p id="rounding-help" class="help">
+      Suggestions and new edits use this unit. Goals already in the preview keep their amounts until
+      you apply suggestions again; hand edits keep theirs until you reset the preview.
+    </p>
   </div>
 </div>
 
