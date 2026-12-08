@@ -252,6 +252,11 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   tiers).
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver.
+- **Footer:** every page (the app's screens and the privacy policy) ends with the same
+  static footer (ADR 0010): the privacy policy link and YNAB's required attribution, word for
+  word, after the content in normal flow, so it never covers the pinned summary or the desktop
+  side panel. In UI text, YNAB's plan is a "plan", never a "budget"; no YNAB logo or
+  artwork is used (YNAB API Terms, "Attribution & Intellectual Property").
 
 ### 5.11 Storage and privacy
 
@@ -263,7 +268,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   `api.ynab.com`.
 - No financial data or tokens in logs.
 - A privacy policy at `/privacy.html` (static, no script; ADR 0009), linked on the Connect
-  screen before sign-in and in Setup, states what is read, where it is kept and for how long,
+  screen before sign-in, in Setup and in the footer of every page, states what is read, where it is kept and for how long,
   that it reaches no third party, how to delete it, and a contact. Update it, and its "Last
   updated" date, whenever this section changes; a new kind of data needs the user's consent
   before it is read (YNAB OAuth requirements).
