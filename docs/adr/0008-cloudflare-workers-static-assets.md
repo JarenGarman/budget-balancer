@@ -36,9 +36,9 @@ differ from Cloudflare. CI runs `wrangler deploy --dry-run` to check the config 
 
 - **Cloudflare Pages:** also honours `_headers`, but Cloudflare publishes a guide for moving
   from Pages to Workers, not the reverse, and Pages offers nothing this app needs.
-- **`wrangler dev` as the e2e server:** applies `_headers` with Cloudflare's own code, but needs
-  the local Workers runtime (`workerd`, whose install script is not allowed here) and the docs do
-  not say it applies `_headers` locally.
+- **`wrangler dev` as the e2e server:** applies `_headers` with Cloudflare's own code, but adds a
+  second local server, the Workers runtime (`workerd`), to every e2e run, and the docs do not say
+  it applies `_headers` locally.
 - **A Worker script that sets headers:** more code and a runtime to test, for headers a static
   file already sets.
 

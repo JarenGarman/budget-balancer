@@ -1,5 +1,6 @@
-# Install scripts that pnpm may run. wrangler only uploads dist/ (no Worker script, no local
-# runtime), so neither esbuild's nor workerd's postinstall is needed.
+# Install scripts pnpm is told not to run. Both packages come in through wrangler (esbuild also
+# as an optional peer of Vite, which does not need its script either). wrangler here only uploads
+# dist/: no Worker script to bundle and no local runtime, so neither postinstall is needed.
 allowBuilds:
   esbuild: false
   workerd: false

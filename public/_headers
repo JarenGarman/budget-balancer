@@ -1,9 +1,12 @@
-# Cloudflare Workers static assets applies these to every asset response
-# (https://developers.cloudflare.com/workers/static-assets/headers/). `vite preview` serves them
-# too, through build/headers.ts, so the e2e tests run under the same policy.
+# Cloudflare Workers static assets applies these to asset responses
+# (https://developers.cloudflare.com/workers/static-assets/headers/); whether that includes the
+# single-page-application fallback is not documented, so check a deep link after deploying
+# (README → Deploy). `vite preview` serves them too, through build/headers.ts, so the e2e tests
+# run under the same policy.
 #
 # connect-src: the app talks only to YNAB's API (spec §5.11).
-# form-action: YNAB's OAuth authorize page.
+# form-action: no form submits today (login navigates with location.assign); this allows only
+# YNAB, should login ever post a form.
 /*
   Content-Security-Policy: default-src 'self'; connect-src https://api.ynab.com; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action https://app.ynab.com
   Referrer-Policy: no-referrer

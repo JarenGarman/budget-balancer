@@ -267,7 +267,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 - Exact screen and component structure, styling and visual design.
 - Choice between Valibot and Zod, and of Cloudflare Pages versus Workers static assets,
-  after checking current docs.
+  after checking current docs (decided: Workers static assets, ADR 0008).
 - Error-state wording, empty states, loading states.
 - Project layout, ADR topics (at least: OAuth implicit grant, tier weighting, setup
   sharing).
