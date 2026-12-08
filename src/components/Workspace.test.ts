@@ -511,6 +511,20 @@ describe('Workspace', () => {
       });
     });
 
+    it("links the privacy policy and offers to delete this device's data", async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      await fireEvent.click(toggle());
+      const setup = panel('Setup');
+      expect(within(setup).getByRole('link', { name: 'Privacy policy' }).getAttribute('href')).toBe(
+        '/privacy.html',
+      );
+      expect(
+        within(setup).getByRole('button', { name: 'Delete my data on this device' }),
+      ).toBeTruthy();
+    });
+
     it('asks before replacing the setup with an imported one', async () => {
       stubViewport(true);
       const { store } = await ready();

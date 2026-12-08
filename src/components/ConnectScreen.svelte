@@ -41,6 +41,7 @@
       Your data on this device has been deleted.
     </p>
   {/if}
+  <p><a href="/privacy.html">Privacy policy</a></p>
   {#if error !== null}
     <p role="alert" class="error">{authErrorMessage(error)}</p>
   {/if}

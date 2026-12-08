@@ -1,0 +1,9 @@
+/* The privacy policy page (privacy.html): a readable line length on top of app.css. */
+.policy {
+  max-width: 42rem;
+}
+
+.policy h2 {
+  font-size: 1.2rem;
+  margin-top: var(--space-4);
+}

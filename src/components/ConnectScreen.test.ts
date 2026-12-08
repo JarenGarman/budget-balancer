@@ -59,4 +59,12 @@ describe('ConnectScreen', () => {
     expect(status.textContent).toContain('Your data on this device has been deleted.');
     expect(document.activeElement).toBe(status);
   });
+
+  it('links the privacy policy before the user connects', () => {
+    render(ConnectScreen, { ...rest, connect: vi.fn(), error: null, expired: false });
+    const link = screen.getByRole('link', { name: 'Privacy policy' });
+    expect(link.getAttribute('href')).toBe('/privacy.html');
+    const connect = screen.getByRole('button', { name: 'Connect YNAB' });
+    expect(link.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

@@ -1,5 +1,47 @@
-/** Deleting this device's data, as the privacy policy promises (spec §5.11). */
+/** The privacy policy page and deleting this device's data, as it promises (spec §5.11). */
+import AxeBuilder from '@axe-core/playwright';
 import { connect, expect, mockYnab, test } from './fixtures';
+
+test('links the privacy policy from the Connect screen, before sign-in', async ({ page }) => {
+  await mockYnab(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Privacy policy' }).click();
+
+  await expect(page).toHaveURL(/\/privacy(\.html)?$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
+  await expect(page.getByText(/^Last updated:/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'privacy@garman.one' })).toHaveAttribute(
+    'href',
+    'mailto:privacy@garman.one',
+  );
+  const results = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(results.violations).toEqual([]);
+
+  await page.getByRole('link', { name: 'Back to Budget Balancer' }).click();
+  await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+});
+
+test('serves the policy with the security headers and no script', async ({ page }) => {
+  const response = await page.request.get('/privacy.html');
+  expect(response.status()).toBe(200);
+  expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
+  const html = await response.text();
+  expect(html).toContain('Privacy policy');
+  expect(html).not.toContain('<script');
+});
+
+test('links the privacy policy from Setup', async ({ page }) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await page.getByRole('button', { name: /^Setup/ }).click();
+  await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
+    'href',
+    '/privacy.html',
+  );
+});
 
 test("deletes this device's data from Setup and signs out", async ({ page }) => {
   await mockYnab(page);

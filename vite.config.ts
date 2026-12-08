@@ -1,6 +1,7 @@
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { svelteTesting } from '@testing-library/svelte/vite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { previewHeaders } from './build/headers.ts';
 
@@ -11,6 +12,15 @@ export default defineConfig({
     // `vite preview` sends Cloudflare's headers, so e2e runs under the production CSP.
     previewHeaders(readFileSync(new URL('public/_headers', import.meta.url), 'utf8')),
   ],
+  build: {
+    // The privacy policy is its own static page (ADR 0009); Vite bundles its stylesheets.
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL('index.html', import.meta.url)),
+        privacy: fileURLToPath(new URL('privacy.html', import.meta.url)),
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'build/**/*.test.ts'],

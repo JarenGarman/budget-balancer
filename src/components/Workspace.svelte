@@ -433,6 +433,7 @@
           }}
         />
         <h4>Your data</h4>
+        <p><a href="/privacy.html">Privacy policy</a></p>
         <ForgetDevice
           forget={() => {
             store.forgetDevice();
