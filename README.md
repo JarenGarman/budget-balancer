@@ -69,6 +69,10 @@ The site is an assets-only Cloudflare Worker that serves `dist/` (see
 Content-Security-Policy and other security headers; `pnpm preview` and the e2e tests serve the
 same headers.
 
+Production: <https://budget.garman.one/>, with the privacy policy at
+<https://budget.garman.one/privacy> (Cloudflare redirects `/privacy.html` there). First
+deployed 2026-12-08.
+
 Before the first deploy:
 
 1. In [`wrangler.jsonc`](wrangler.jsonc), add your subdomain as a custom domain:

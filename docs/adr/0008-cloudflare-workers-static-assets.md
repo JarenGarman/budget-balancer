@@ -49,3 +49,11 @@ differ from Cloudflare. CI runs `wrangler deploy --dry-run` to check the config 
 - The docs do not say outright that `_headers` applies to the single-page-application fallback.
   After the first deploy, check the CSP header on a deep link (README → Deploy).
 - Deploying is a manual step the owner runs or approves.
+
+## As built
+
+_As built (PR #47, issue #39):_ first deployed 2026-12-08 to the custom domain
+`budget.garman.one`, set in `wrangler.jsonc`'s `routes`. A deep link (`/any/path`) returns the
+full `_headers` set, so `_headers` does apply to the single-page-application fallback. Workers
+static assets redirects `/privacy.html` to `/privacy` (307); the app's links to `/privacy.html`
+still work through that redirect, and `/privacy` is the policy's public URL.
