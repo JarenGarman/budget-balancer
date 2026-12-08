@@ -32,4 +32,6 @@ The owner chose this on 2026-12-07 (issue #38).
 - The attribution shows on every screen, before and without the app's script, and needs no CSP
   change.
 - The markup exists twice; the unit test keeps the copies identical. Change both together.
-- Before `app.css` loads with the app's script, the footer on `index.html` is briefly unstyled.
+- In the production build, Vite links `app.css` in each page's `<head>`, so the footer is styled
+  even when the app's script fails. Only under `pnpm dev`, where the script injects the CSS, is
+  it briefly unstyled.

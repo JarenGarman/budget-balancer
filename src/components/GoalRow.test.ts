@@ -167,7 +167,7 @@ describe('GoalRow', () => {
     expect(screen.getByText(/YNAB goal has no target amount/)).toBeTruthy();
   });
 
-  it('says "plan", not "budget", for a dated goal with no months left (YNAB brand rules)', () => {
+  it('says "plan", not "budget", for a dated goal with no months left (YNAB OAuth review)', () => {
     renderRow({
       goal: { kind: 'balance', target: 1_200_000, snoozed: false, reason: 'no-months' },
       monthly: 0,
