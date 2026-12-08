@@ -1,6 +1,6 @@
 # Budget Balancer 50/30/20
 
-A personal, read-only companion to [YNAB](https://www.ynab.com). It reads the goals
+A personal, read-only tool for people who plan with [YNAB](https://www.ynab.com). It reads the goals
 (targets) on a plan's categories, shows how they split across **Needs / Wants / Savings**
 against the 50/30/20 rule, suggests tier-weighted goal changes, and gives you a checklist
 of changes to make by hand in YNAB.
@@ -11,6 +11,12 @@ It is a static site with no backend. Your data goes only between your browser an
 
 The [privacy policy](privacy.html) is served at `/privacy.html`. Users can delete everything the
 app keeps with **Delete my data on this device** (Connect screen or Setup).
+
+Budget Balancer is an independent project. It is not affiliated, associated, or in any way
+officially connected with YNAB, which does not endorse it. The names YNAB and You Need A Budget
+are registered trademarks of YNAB. Every page carries YNAB's required attribution in its footer
+([ADR 0010](docs/adr/0010-static-attribution-footer.md)), and the app uses no YNAB logo or
+artwork.
 
 ## Setup
 

@@ -5,7 +5,11 @@ import { connect, expect, mockYnab, test } from './fixtures';
 test('links the privacy policy from the Connect screen, before sign-in', async ({ page }) => {
   await mockYnab(page);
   await page.goto('/');
-  await page.getByRole('link', { name: 'Privacy policy' }).click();
+  // The footer links it too; this is the link above Connect.
+  await page
+    .getByRole('region', { name: 'Connect to YNAB' })
+    .getByRole('link', { name: 'Privacy policy' })
+    .click();
 
   await expect(page).toHaveURL(/\/privacy(\.html)?$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Privacy policy' })).toBeVisible();
@@ -37,10 +41,9 @@ test('links the privacy policy from Setup', async ({ page }) => {
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
   await page.getByRole('button', { name: /^Setup/ }).click();
-  await expect(page.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
-    'href',
-    '/privacy.html',
-  );
+  await expect(
+    page.getByRole('region', { name: 'Setup' }).getByRole('link', { name: 'Privacy policy' }),
+  ).toHaveAttribute('href', '/privacy.html');
 });
 
 test("deletes this device's data from Setup and signs out", async ({ page }) => {

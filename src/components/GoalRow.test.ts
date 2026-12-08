@@ -167,6 +167,16 @@ describe('GoalRow', () => {
     expect(screen.getByText(/YNAB goal has no target amount/)).toBeTruthy();
   });
 
+  it('says "plan", not "budget", for a dated goal with no months left (YNAB OAuth review)', () => {
+    renderRow({
+      goal: { kind: 'balance', target: 1_200_000, snoozed: false, reason: 'no-months' },
+      monthly: 0,
+    });
+    const text = screen.getByRole('listitem').textContent;
+    expect(text).toContain('YNAB goal has no months left in its period.');
+    expect(text).not.toMatch(/budget/i);
+  });
+
   it('offers only the tag for a category with no goal', () => {
     renderRow({ goal: { kind: 'none' }, monthly: 0 });
     expect(screen.getByRole('listitem').textContent).toContain('No goal');

@@ -252,6 +252,14 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   tiers).
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver.
+- **Footer:** every page (the app's screens and the privacy policy) ends with the same
+  static footer (ADR 0010): the privacy policy link and YNAB's required attribution, word for
+  word, after the content in normal flow, so it never covers the pinned summary or the desktop
+  side panel. The attribution text is required by YNAB's API Terms ("Attribution &
+  Intellectual Property"). In UI text, YNAB's plan is a "plan", never a "budget", as YNAB's
+  OAuth app review form asks and as YNAB itself renamed budgets to plans. No YNAB logo or
+  artwork is used; the Terms allow the "Works with YNAB" image, but it needs the owner's
+  approval and must be self-hosted for the CSP.
 
 ### 5.11 Storage and privacy
 
@@ -263,10 +271,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   `api.ynab.com`.
 - No financial data or tokens in logs.
 - A privacy policy at `/privacy.html` (static, no script; ADR 0009), linked on the Connect
-  screen before sign-in and in Setup, states what is read, where it is kept and for how long,
-  that it reaches no third party, how to delete it, and a contact. Update it, and its "Last
-  updated" date, whenever this section changes; a new kind of data needs the user's consent
-  before it is read (YNAB OAuth requirements).
+  screen before sign-in, in Setup and in the footer of every page, states what is read, where
+  it is kept and for how long, that it reaches no third party, how to delete it, and a contact.
+  Update it, and its "Last updated" date, whenever this section changes; a new kind of data
+  needs the user's consent before it is read (YNAB OAuth requirements).
 - "Delete my data on this device", on the Connect screen and in Setup, asks to confirm, then
   removes every key of the app (`bb.*`, `bb:*`) from both storages (the token's first, trying
   both even if one fails), cancels any YNAB request and signs out. The app's other open tabs

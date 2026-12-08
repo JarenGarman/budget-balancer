@@ -40,7 +40,7 @@
   const REASONS: Record<BalanceReason, string> = {
     'target-balance': 'No monthly rate in YNAB.',
     'no-date': 'YNAB goal has no target date.',
-    'no-months': 'YNAB goal has no months left to budget.',
+    'no-months': 'YNAB goal has no months left in its period.',
     'no-target': 'YNAB goal has no target amount.',
     'negative-target': 'YNAB goal has a negative target.',
   };
