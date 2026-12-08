@@ -16,7 +16,9 @@ When a task's PR builds something the plan did not spell out, or builds it diffe
 record it in the same PR:
 
 - **Plan:** in the task's section of `docs/design/plan.md`, after its interfaces and before
-  its steps, add one paragraph starting `_As built (PR #<n>):_`. Record only what a later
+  its steps, add one paragraph starting `_As built (PR #<n>):_`. An issue outside the plan
+  (no task of its own) puts its note in the nearest task's section, starting
+  `_As built (PR #<n>, issue #<m>):_`; do not add a section for it. Record only what a later
   task or reviewer needs and cannot get from the plan: new or changed signatures and exports,
   what throws and when, edge-case rules, and limits a later task must enforce (name that
   task). Do not restate the plan or walk through the code.
