@@ -1,0 +1,78 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+
+  interface Props {
+    /** Deletes this app's data from the browser and signs out. */
+    forget: () => void;
+  }
+
+  let { forget }: Props = $props();
+
+  let confirming = $state(false);
+  let openButton = $state<HTMLButtonElement>();
+  let cancelButton = $state<HTMLButtonElement>();
+
+  // An id per instance: the control appears on the Connect screen and in Setup.
+  const id = $props.id();
+
+  async function ask(): Promise<void> {
+    confirming = true;
+    await tick();
+    // Start on the safe choice: Enter or a stray tap must not delete.
+    cancelButton?.focus();
+  }
+
+  async function cancel(): Promise<void> {
+    confirming = false;
+    await tick();
+    openButton?.focus();
+  }
+
+  /** Escape on either button cancels, as it would close a dialog. */
+  function onkeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') void cancel();
+  }
+</script>
+
+{#if confirming}
+  <div class="confirm" role="group" aria-labelledby="{id}-title">
+    <p id="{id}-title" class="title">Delete your data on this device?</p>
+    <p>
+      This deletes your setup, preview and YNAB sign-in from this browser. It cannot be undone.
+      Nothing in YNAB changes.
+    </p>
+    <div class="actions">
+      <button type="button" class="danger" onclick={forget} {onkeydown}>Delete</button>
+      <button type="button" bind:this={cancelButton} onclick={() => void cancel()} {onkeydown}>
+        Cancel
+      </button>
+    </div>
+  </div>
+{:else}
+  <button type="button" class="danger" bind:this={openButton} onclick={() => void ask()}>
+    Delete my data on this device
+  </button>
+{/if}
+
+<style>
+  .confirm {
+    border: 2px solid var(--danger);
+    border-radius: var(--radius);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .danger {
+    border-color: var(--danger);
+    color: var(--danger);
+  }
+</style>

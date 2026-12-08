@@ -1,31 +1,62 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ConnectScreen from './ConnectScreen.svelte';
+
+const rest = { forgotten: false, forget: () => undefined };
 
 describe('ConnectScreen', () => {
   it('starts the YNAB login from the Connect button', async () => {
     const connect = vi.fn();
-    render(ConnectScreen, { connect, error: null, expired: false });
+    render(ConnectScreen, { connect, error: null, expired: false, ...rest });
     expect(screen.getByText(/read-only/i)).toBeTruthy();
     await fireEvent.click(screen.getByRole('button', { name: 'Connect YNAB' }));
     expect(connect).toHaveBeenCalledOnce();
   });
 
   it('says why the last sign-in failed', () => {
-    render(ConnectScreen, { connect: vi.fn(), error: 'access_denied', expired: false });
+    render(ConnectScreen, { connect: vi.fn(), error: 'access_denied', expired: false, ...rest });
     expect(screen.getByRole('alert').textContent).toContain('YNAB access was not granted');
   });
 
   it('offers to reconnect when the connection expired', () => {
-    render(ConnectScreen, { connect: vi.fn(), error: null, expired: true });
+    render(ConnectScreen, { connect: vi.fn(), error: null, expired: true, ...rest });
     expect(screen.getByText(/connection to YNAB has expired/i)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 
   it('disables connecting when the build has no client ID', () => {
-    render(ConnectScreen, { connect: null, error: null, expired: false });
+    render(ConnectScreen, { connect: null, error: null, expired: false, ...rest });
     const button = screen.getByRole('button', { name: 'Connect YNAB' });
     expect(button).toHaveProperty('disabled', true);
     expect(screen.getByText(/VITE_YNAB_CLIENT_ID/)).toBeTruthy();
+  });
+
+  it("deletes this device's data after confirming", async () => {
+    const forget = vi.fn();
+    render(ConnectScreen, {
+      connect: vi.fn(),
+      error: null,
+      expired: false,
+      forgotten: false,
+      forget,
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(forget).toHaveBeenCalledOnce();
+  });
+
+  it('says the data was deleted and moves focus to that message', async () => {
+    render(ConnectScreen, {
+      ...rest,
+      connect: vi.fn(),
+      error: null,
+      expired: false,
+      forgotten: true,
+    });
+    await tick();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('Your data on this device has been deleted.');
+    expect(document.activeElement).toBe(status);
   });
 });

@@ -262,6 +262,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.
 - No financial data or tokens in logs.
+- "Delete my data on this device", on the Connect screen and in Setup, asks to confirm, then
+  removes every key of the app (`bb.*`, `bb:*`) from both storages, cancels any YNAB request
+  and signs out. The Connect screen then says the data was deleted.
 
 ## 6. Left to the builder
 

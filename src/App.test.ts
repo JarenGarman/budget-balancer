@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import { storeRig, stubViewport } from './components/test-fixtures';
@@ -110,5 +111,23 @@ describe('App', () => {
     await store.start('');
     render(App, { store });
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
+  });
+
+  it("deletes this device's data from Setup and returns to Connect with a notice", async () => {
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [] });
+    await rig.store.start('');
+    render(App, { store: rig.store });
+    await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await tick();
+
+    expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toContain('has been deleted');
+    expect(document.activeElement).toBe(status);
+    expect(rig.storage.length).toBe(0);
+    expect(rig.session.length).toBe(0);
   });
 });

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AuthError } from '../lib/auth/oauth';
   import { authErrorMessage } from '../lib/state/messages';
+  import ForgetDevice from './ForgetDevice.svelte';
 
   interface Props {
     /** Starts the YNAB login; `null` when this build has no OAuth client ID. */
@@ -9,9 +10,20 @@
     error: AuthError | null;
     /** The connection expired, so this is a reconnect. */
     expired: boolean;
+    /** This device's data was just deleted. */
+    forgotten: boolean;
+    /** Deletes this app's data from the browser and signs out. */
+    forget: () => void;
   }
 
-  let { connect, error, expired }: Props = $props();
+  let { connect, error, expired, forgotten, forget }: Props = $props();
+
+  let deletedNote = $state<HTMLParagraphElement>();
+
+  // The control that deleted the data may have just left the page, so move focus to the outcome.
+  $effect(() => {
+    if (forgotten) deletedNote?.focus();
+  });
 </script>
 
 <section class="connect" aria-labelledby="connect-heading">
@@ -22,6 +34,11 @@
     <p>
       Budget Balancer reads your plan's goals with a read-only token. It never changes anything in
       YNAB.
+    </p>
+  {/if}
+  {#if forgotten}
+    <p role="status" tabindex="-1" bind:this={deletedNote}>
+      Your data on this device has been deleted.
     </p>
   {/if}
   {#if error !== null}
@@ -36,6 +53,8 @@
       rebuild.
     </p>
   {/if}
+  <h3>Your data</h3>
+  <ForgetDevice {forget} />
 </section>
 
 <style>

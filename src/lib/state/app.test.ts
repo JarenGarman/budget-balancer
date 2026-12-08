@@ -11,7 +11,7 @@ import {
   type Preview,
 } from '../setup/storage';
 import { fullSetup } from '../setup/test-fixtures';
-import type { YnabCategory } from '../ynab/schemas';
+import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 import { createAppStore, LAST_PLAN_KEY, type AppStore } from './app.svelte';
 import {
   category,
@@ -622,5 +622,73 @@ describe('connecting', () => {
     store.connect();
     expect(store.phase).toBe('error');
     expect(store.error).toEqual({ source: 'storage' });
+  });
+});
+
+describe("deleting this device's data", () => {
+  async function openPlan(): Promise<AppStore> {
+    saveSetup(storage, fullSetup('a'));
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    ynab.categories.set('a', { ok: true, value: [category('c1')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('ready');
+    return store;
+  }
+
+  it('removes the token, setup, preview and last plan, and signs out', async () => {
+    const store = await openPlan();
+    store.updatePreview((p) => withAmount(p, 'c1', 5000));
+    session.setItem('bb:pending-share', '#setup=x');
+    storage.setItem('not-ours', 'kept');
+
+    store.forgetDevice();
+
+    expect([...storage.items.keys()]).toEqual(['not-ours']);
+    expect(session.length).toBe(0);
+    expect(store.phase).toBe('signed-out');
+    expect(store.error).toBeNull();
+    expect(store.forgotten).toBe(true);
+    expect(store.planId).toBeNull();
+    expect(store.setup).toBeNull();
+    expect(store.plans).toEqual([]);
+    expect(store.categories).toEqual([]);
+    expect(store.preview).toEqual(emptyPreview());
+  });
+
+  it('cancels a request in flight and drops its result', async () => {
+    loginStarted();
+    const slow = deferred<Result<PlanSummary[], YnabError>>();
+    ynab.plans = slow.promise;
+    const store = newStore();
+    const started = store.start(CALLBACK);
+
+    store.forgetDevice();
+    expect(callsTo('listPlans')[0]?.signal?.aborted).toBe(true);
+
+    slow.resolve({ ok: true, value: [plan('a')] });
+    await started;
+    expect(store.phase).toBe('signed-out');
+    expect(store.plans).toEqual([]);
+  });
+
+  it('shows a storage error when the browser refuses to delete', async () => {
+    const store = await openPlan();
+    storage.removeItem = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    store.forgetDevice();
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'storage' });
+    expect(store.forgotten).toBe(false);
+    expect(store.planId).toBeNull();
+  });
+
+  it('clears the deleted notice when the user connects again', async () => {
+    const store = await openPlan();
+    store.forgetDevice();
+    store.connect();
+    expect(store.forgotten).toBe(false);
   });
 });

@@ -36,6 +36,7 @@ import {
   type Preview,
 } from '../setup/storage';
 import type { YnabClient, YnabError } from '../ynab/client';
+import { forgetAppData } from './forget';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 
 /** `localStorage` key of the last plan the user opened (spec §5.1, §5.11). */
@@ -155,6 +156,8 @@ export class AppStore {
   pendingImport = $state.raw<PendingImport | null>(null);
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
   categoriesLoaded = $state(false);
+  /** This device's data was just deleted ({@link forgetDevice}); cleared on the next connect. */
+  forgotten = $state(false);
 
   /** The open plan's summary, if it is in the plan list. */
   plan = $derived(this.plans.find((p) => p.id === this.planId));
@@ -185,6 +188,7 @@ export class AppStore {
   connect(): void {
     const begin = this.#deps.beginLogin;
     if (begin === null) return;
+    this.forgotten = false;
     try {
       begin();
     } catch (error) {
@@ -278,6 +282,29 @@ export class AppStore {
   /** Opens a plan: loads its saved setup and preview, remembers it, and loads its categories. */
   async choosePlan(id: string): Promise<void> {
     await this.#guard(() => this.#choosePlan(id));
+  }
+
+  /**
+   * Deletes this app's data from the browser (token, login state, setup, preview, last plan, held
+   * share link) and signs out, as the privacy policy promises. A request in flight is cancelled
+   * and its result dropped. If the browser refuses, the app shows a storage error; keys already
+   * removed stay removed.
+   */
+  forgetDevice(): void {
+    this.#cancel();
+    this.#closePlan();
+    this.plans = [];
+    this.#heldInMemory = null;
+    this.forgotten = false;
+    try {
+      forgetAppData([this.#deps.storage, this.#deps.session]);
+    } catch (error) {
+      this.#fail(error);
+      return;
+    }
+    this.error = null;
+    this.phase = 'signed-out';
+    this.forgotten = true;
   }
 
   /** Goes back to the plan picker, keeping the plan list already loaded. */
