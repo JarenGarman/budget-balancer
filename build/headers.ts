@@ -15,9 +15,12 @@ export type Header = readonly [name: string, value: string];
 
 /** One rule: a path pattern (`*` matches anything) and the headers its responses get. */
 export interface HeaderRule {
-  pattern: string;
-  headers: Header[];
+  readonly pattern: string;
+  readonly headers: readonly Header[];
 }
+
+/** An HTTP field name (RFC 9110 token). */
+const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
 
 /**
  * Parses a `_headers` file: a path pattern on its own line, then indented `Name: value` lines.
@@ -29,26 +32,26 @@ export interface HeaderRule {
  * {@link MAX_LINE_LENGTH} characters a line), whose excess Cloudflare would ignore.
  */
 export function parseHeaders(text: string): HeaderRule[] {
-  const rules: HeaderRule[] = [];
+  const rules: { pattern: string; headers: Header[] }[] = [];
   text.split(/\r?\n/).forEach((raw, index) => {
     const fail = (message: string): never => {
       throw new SyntaxError(`_headers line ${String(index + 1)}: ${message}`);
     };
-    if (raw.length > MAX_LINE_LENGTH) fail('longer than 2,000 characters');
+    if (raw.length > MAX_LINE_LENGTH) return fail('longer than 2,000 characters');
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) return;
 
     if (!/^\s/.test(raw)) {
-      if (!line.startsWith('/')) fail('only paths starting with "/" are supported');
-      if (/:\w/.test(line)) fail('placeholders are not supported');
-      if (rules.length === MAX_RULES) fail('more than 100 rules');
+      if (!line.startsWith('/')) return fail('only paths starting with "/" are supported');
+      if (/:\w/.test(line)) return fail('placeholders are not supported');
+      if (rules.length === MAX_RULES) return fail('more than 100 rules');
       rules.push({ pattern: line, headers: [] });
       return;
     }
 
     const rule = rules.at(-1) ?? fail('a header before any path pattern');
-    if (line.startsWith('!')) fail('detaching headers is not supported');
-    const match = /^([^:\s]+):\s*(\S.*)$/.exec(line);
+    if (line.startsWith('!')) return fail('detaching headers is not supported');
+    const match = new RegExp(`^(${TOKEN}):\\s*(\\S.*)$`).exec(line);
     if (match?.[1] === undefined || match[2] === undefined) return fail('expected "Name: value"');
     rule.headers.push([match[1], match[2]]);
   });
@@ -101,7 +104,11 @@ export function headersMiddleware(rules: readonly HeaderRule[]) {
   };
 }
 
-/** A Vite plugin that serves the headers in `text` (a `_headers` file) from `vite preview`. */
+/**
+ * A Vite plugin that serves the headers in `text` (a `_headers` file) from `vite preview`.
+ *
+ * @throws {SyntaxError} from {@link parseHeaders}, when Vite loads its config.
+ */
 export function previewHeaders(text: string): Plugin {
   const middleware = headersMiddleware(parseHeaders(text));
   return {

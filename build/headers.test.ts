@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { headersFor, headersMiddleware, parseHeaders } from './headers';
+import { headersFor, headersMiddleware, parseHeaders } from './headers.ts';
 
 describe('parseHeaders', () => {
   it('reads each path pattern and its indented headers, skipping comments and blank lines', () => {
@@ -43,6 +43,8 @@ describe('parseHeaders', () => {
   it('rejects an indented line with no header name or value', () => {
     expect(() => parseHeaders('/*\n  nosniff')).toThrow('line 2: expected "Name: value"');
     expect(() => parseHeaders('/*\n  X-Test:')).toThrow('line 2: expected "Name: value"');
+    // Not an HTTP token, so Node would refuse it on the first request, with no line number.
+    expect(() => parseHeaders('/*\n  X(Test): 1')).toThrow('line 2: expected "Name: value"');
   });
 
   it('rejects a file past the limits Cloudflare would partly ignore', () => {
