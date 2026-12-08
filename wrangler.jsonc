@@ -10,6 +10,6 @@
     // Any path without a file serves index.html, so a reload on any URL opens the app.
     "not_found_handling": "single-page-application",
   },
-  // Add your subdomain before the first deploy, for example:
-  // "routes": [{ "pattern": "budget.example.com", "custom_domain": true }],
+  // Custom domain; its DNS zone must be on Cloudflare (README → Deploy).
+  "routes": [{ "pattern": "budget.garman.one", "custom_domain": true }],
 }
