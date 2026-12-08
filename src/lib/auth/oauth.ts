@@ -100,17 +100,18 @@ export function parseAuthCallback(
 
 /**
  * Starts login: saves a fresh `state` in `storage`, then sends the browser to YNAB. YNAB
- * redirects back to this page (`origin` + `pathname`), which must be a registered redirect URI.
+ * redirects back to the site root (`origin` + `/`), which must be a registered redirect URI. Not
+ * this page's path: every path serves the app, but only the root is registered.
  */
 export function beginLogin(
   storage: Storage,
-  location: Pick<Location, 'assign' | 'origin' | 'pathname'>,
+  location: Pick<Location, 'assign' | 'origin'>,
   clientId: string,
   randomState: () => string = () => crypto.randomUUID(),
 ): void {
   const state = randomState();
   storage.setItem(STATE_KEY, state);
-  location.assign(buildAuthorizeUrl(clientId, `${location.origin}${location.pathname}`, state));
+  location.assign(buildAuthorizeUrl(clientId, `${location.origin}/`, state));
 }
 
 /**

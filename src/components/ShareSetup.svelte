@@ -46,7 +46,8 @@
         if (!stale) {
           built = {
             setup: current,
-            url: `${location.origin}${location.pathname}#${fragment}`,
+            // The site root, which every path serves: a deep path would only carry along.
+            url: `${location.origin}/#${fragment}`,
             failed: false,
           };
         }

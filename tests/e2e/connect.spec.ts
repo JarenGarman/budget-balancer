@@ -23,6 +23,21 @@ test('connects, picks a plan and opens its workspace', async ({ page }) => {
   expect(ynab.otherHosts).toEqual([]);
 });
 
+test('signs in from a deep path through the registered root redirect URI', async ({
+  page,
+  baseURL,
+}) => {
+  await mockYnab(page);
+  const authorize = page.waitForRequest('https://app.ynab.com/oauth/authorize?**');
+  await page.goto('/some/deep/link');
+  await page.getByRole('button', { name: 'Connect YNAB' }).click();
+
+  const redirect = new URL((await authorize).url()).searchParams.get('redirect_uri');
+  expect(redirect).toBe(new URL('/', baseURL).toString());
+  await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe('/');
+});
+
 test('keeps the token out of localStorage and the login state out of storage', async ({ page }) => {
   await mockYnab(page);
   await connect(page);
