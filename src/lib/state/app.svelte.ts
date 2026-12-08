@@ -36,6 +36,7 @@ import {
   type Preview,
 } from '../setup/storage';
 import type { YnabClient, YnabError } from '../ynab/client';
+import { forgetAppData } from './forget';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 
 /** `localStorage` key of the last plan the user opened (spec §5.1, §5.11). */
@@ -84,12 +85,14 @@ export type ShownYnabError = Exclude<YnabError, { kind: 'aborted' } | { kind: 'u
  * - `auth`: the OAuth redirect was rejected.
  * - `ynab`: a YNAB request failed.
  * - `storage`: the browser refused to read or write site storage (blocked, or full).
+ * - `forget`: the browser refused to delete some of this app's data ({@link AppStore.forgetDevice}).
  * - `unexpected`: a bug; the error itself is rethrown so it reaches the console.
  */
 export type AppError =
   | { source: 'auth'; reason: AuthError }
   | { source: 'ynab'; error: ShownYnabError }
   | { source: 'storage' }
+  | { source: 'forget' }
   | { source: 'unexpected' };
 
 /** What the saved setup and preview of the open plan could not be loaded for. */
@@ -116,7 +119,16 @@ export interface AppDeps {
   now: () => number;
   /** Sends the browser to YNAB's login (`beginLogin`); `null` when the build has no client ID. */
   beginLogin: (() => void) | null;
+  /**
+   * Tells the app's other open tabs that the user deleted this device's data, so they delete
+   * theirs too and stop writing (`BroadcastChannel` in the app). Optional: tests and browsers
+   * without a channel leave it out.
+   */
+  announceForget?: () => void;
 }
+
+/** Where a deletion came from: this tab's control, or another tab's announcement. */
+export type ForgetOrigin = 'here' | 'other-tab';
 
 const NO_PROBLEMS: LoadProblems = { setup: null, preview: null };
 const ALL_SAVED: Unsaved = { setup: false, preview: false };
@@ -155,6 +167,7 @@ export class AppStore {
   pendingImport = $state.raw<PendingImport | null>(null);
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
   categoriesLoaded = $state(false);
+  #forgotten = $state(false);
 
   /** The open plan's summary, if it is in the plan list. */
   plan = $derived(this.plans.find((p) => p.id === this.planId));
@@ -166,6 +179,14 @@ export class AppStore {
 
   constructor(deps: AppDeps) {
     this.#deps = deps;
+  }
+
+  /**
+   * This device's data was just deleted ({@link forgetDevice}) and the app is signed out; cleared
+   * on the next connect.
+   */
+  get forgotten(): boolean {
+    return this.#forgotten && this.phase === 'signed-out';
   }
 
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
@@ -185,6 +206,7 @@ export class AppStore {
   connect(): void {
     const begin = this.#deps.beginLogin;
     if (begin === null) return;
+    this.#forgotten = false;
     try {
       begin();
     } catch (error) {
@@ -278,6 +300,34 @@ export class AppStore {
   /** Opens a plan: loads its saved setup and preview, remembers it, and loads its categories. */
   async choosePlan(id: string): Promise<void> {
     await this.#guard(() => this.#choosePlan(id));
+  }
+
+  /**
+   * Deletes this app's data from the browser (token, login state, setup, preview, last plan, held
+   * share link) and signs out, as the privacy policy promises. The view is cleared and any request
+   * in flight cancelled (its result dropped) before the deletion is tried. The token's storage is
+   * cleared first, and every storage is tried. If the browser refuses, the app shows a `forget`
+   * error, which says the deletion did not finish; any other error becomes `unexpected` and is
+   * rethrown. After a deletion made here, the other tabs are told (`announceForget`).
+   */
+  forgetDevice(origin: ForgetOrigin = 'here'): void {
+    this.#cancel();
+    this.#closePlan();
+    this.plans = [];
+    this.#heldInMemory = null;
+    this.#forgotten = false;
+    try {
+      forgetAppData([this.#deps.session, this.#deps.storage]);
+    } catch (error) {
+      if (!(error instanceof DOMException)) this.#fail(error);
+      this.error = { source: 'forget' };
+      this.phase = 'error';
+      return;
+    }
+    this.error = null;
+    this.phase = 'signed-out';
+    this.#forgotten = true;
+    if (origin === 'here') this.#deps.announceForget?.();
   }
 
   /** Goes back to the plan picker, keeping the plan list already loaded. */

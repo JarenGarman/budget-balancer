@@ -102,6 +102,11 @@ button:disabled {
   opacity: 0.6;
 }
 
+/* Links use the accent colour, whose contrast is checked in both schemes. */
+a {
+  color: var(--accent);
+}
+
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;

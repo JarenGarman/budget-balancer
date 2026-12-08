@@ -8,6 +8,9 @@ import { openStorage } from './lib/state/browser';
 import { boot, shareLinkArrived } from './lib/state/boot';
 import { createYnabClient } from './lib/ynab/client';
 
+const FORGET_CHANNEL = 'budget-balancer';
+const FORGET_MESSAGE = 'forget';
+
 const target = document.getElementById('app');
 if (!target) {
   throw new Error('Missing #app mount element in index.html');
@@ -22,6 +25,9 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
   }
   const { storage, session } = storages;
   const clientId = readClientId(import.meta.env);
+  // Deleting this device's data in one tab deletes it in the others too, so none of them keeps
+  // the sign-in or writes the setup back (spec §5.11).
+  const tabs = 'BroadcastChannel' in window ? new BroadcastChannel(FORGET_CHANNEL) : null;
   const store = createAppStore({
     storage,
     session,
@@ -33,6 +39,16 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
         : () => {
             beginLogin(session, window.location, clientId);
           },
+    ...(tabs === null
+      ? {}
+      : {
+          announceForget: () => {
+            tabs.postMessage(FORGET_MESSAGE);
+          },
+        }),
+  });
+  tabs?.addEventListener('message', (event: MessageEvent) => {
+    if (event.data === FORGET_MESSAGE) store.forgetDevice('other-tab');
   });
   // The store turns every expected failure into state the user sees; a rejection here is a bug,
   // already shown as "Something went wrong", and left for the browser to report in the console.

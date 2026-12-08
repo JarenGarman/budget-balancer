@@ -1,5 +1,6 @@
 <script lang="ts">
   import ConnectScreen from './components/ConnectScreen.svelte';
+  import ForgetDevice from './components/ForgetDevice.svelte';
   import PlanPicker from './components/PlanPicker.svelte';
   import Workspace from './components/Workspace.svelte';
   import type { AppStore } from './lib/state/app.svelte';
@@ -12,6 +13,9 @@
   let { store }: Props = $props();
 
   let authError = $derived(store.error?.source === 'auth' ? store.error.reason : null);
+  const forget = (): void => {
+    store.forgetDevice();
+  };
   let connect = $derived(
     store.canConnect
       ? () => {
@@ -27,7 +31,13 @@
 
 <main>
   {#if store.phase === 'signed-out'}
-    <ConnectScreen {connect} error={authError} expired={false} />
+    <ConnectScreen
+      {connect}
+      error={authError}
+      expired={false}
+      forgotten={store.forgotten}
+      {forget}
+    />
   {:else if store.phase === 'choosing-plan'}
     <PlanPicker
       plans={store.plans}
@@ -52,10 +62,12 @@
         >
           Try again
         </button>
+      {:else if store.error.source === 'forget'}
+        <ForgetDevice {forget} />
       {/if}
     </section>
   {:else if store.phase === 'expired'}
-    <ConnectScreen {connect} error={null} expired={true} />
+    <ConnectScreen {connect} error={null} expired={true} forgotten={false} {forget} />
   {:else}
     <p role="status">Connecting to YNAB…</p>
   {/if}

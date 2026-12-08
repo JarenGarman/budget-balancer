@@ -262,6 +262,16 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.
 - No financial data or tokens in logs.
+- A privacy policy at `/privacy.html` (static, no script; ADR 0009), linked on the Connect
+  screen before sign-in and in Setup, states what is read, where it is kept and for how long,
+  that it reaches no third party, how to delete it, and a contact. Update it, and its "Last
+  updated" date, whenever this section changes; a new kind of data needs the user's consent
+  before it is read (YNAB OAuth requirements).
+- "Delete my data on this device", on the Connect screen and in Setup, asks to confirm, then
+  removes every key of the app (`bb.*`, `bb:*`) from both storages (the token's first, trying
+  both even if one fails), cancels any YNAB request and signs out. The app's other open tabs
+  are told over a `BroadcastChannel` and do the same. The Connect screen then says the data was
+  deleted; if the browser refuses, the app says the deletion did not finish and offers it again.
 
 ## 6. Left to the builder
 

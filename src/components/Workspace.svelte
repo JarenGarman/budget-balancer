@@ -26,6 +26,7 @@
   import GroupPanel from './GroupPanel.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
+  import ForgetDevice from './ForgetDevice.svelte';
   import ImportPrompt from './ImportPrompt.svelte';
   import Settings from './Settings.svelte';
   import ShareSetup from './ShareSetup.svelte';
@@ -429,6 +430,13 @@
           canImport={store.canImport}
           onimport={(text: string) => {
             store.importFileText(text);
+          }}
+        />
+        <h4>Your data</h4>
+        <p><a href="/privacy.html">Privacy policy</a></p>
+        <ForgetDevice
+          forget={() => {
+            store.forgetDevice();
           }}
         />
       </div>

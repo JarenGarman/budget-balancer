@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Privacy policy · Budget Balancer</title>
+    <!-- Static, with no script, so it loads even if the app cannot (spec §5.11, ADR 0009). -->
+    <link rel="stylesheet" href="/src/app.css" />
+    <link rel="stylesheet" href="/src/privacy.css" />
+  </head>
+  <body>
+    <main class="policy">
+      <p><a href="/">Back to Budget Balancer</a></p>
+      <h1>Privacy policy</h1>
+      <p>Last updated: December 7, 2026</p>
+
+      <p>
+        Budget Balancer is a free, open-source web app that compares the goals (targets) in your
+        YNAB plan with the 50/30/20 rule. This policy says what it reads from YNAB, where that data
+        goes, how long it is kept, and how to delete it. The short version: your data stays in your
+        browser. Budget Balancer has no server that receives it.
+      </p>
+
+      <h2>What the app uses your data for</h2>
+      <p>
+        One purpose only: to show how your category goals split across Needs, Wants and Savings,
+        suggest goal changes, and list those changes for you to make in YNAB yourself. Your data is
+        not used for anything else: no advertising, analytics, profiling or sale.
+      </p>
+
+      <h2>What the app reads from YNAB</h2>
+      <p>
+        When you connect, YNAB asks you to allow <strong>read-only</strong> access. YNAB itself
+        refuses any change made with this access, so the app cannot change anything in your YNAB
+        account. With it, the app reads:
+      </p>
+      <ul>
+        <li>
+          the list of your plans (names, IDs and when each last changed), so you can choose one;
+        </li>
+        <li>
+          the categories of the plan you open: names, groups, goal (target) details, and the amount
+          assigned this month.
+        </li>
+      </ul>
+      <p>
+        YNAB's category data also includes balances and spending activity; the app discards those
+        fields as it reads them. It does not read your accounts, transactions, payees or bank
+        connections. It never asks for your YNAB password or any bank login: you sign in on YNAB's
+        own page, and YNAB gives the app a token.
+      </p>
+
+      <h2>Where your data is kept, and for how long</h2>
+      <p>Everything stays in your browser, on your device:</p>
+      <ul>
+        <li>
+          <strong>For this tab only</strong> (session storage): the YNAB access token, a one-time
+          sign-in check, and a shared setup link waiting for a plan to open. The token stops working
+          2 hours after you connect. Session storage is kept while the tab is open, including across
+          reloads, and browsers may restore it when you reopen a closed tab.
+        </li>
+        <li>
+          <strong>Until you delete it</strong> (local storage): your setup for each plan (by plan
+          and category ID: Needs/Wants/Savings tags, tiers, locks, minimums and planning amounts;
+          your income sources with the names you give them, net pay, paychecks per year, set-aside
+          and retirement amounts; shares, weights and rounding), your previewed goal changes, and
+          the ID of the plan you last opened. Each previewed change also keeps a copy of that goal
+          as YNAB had it (amount, cadence and target date), so the app can tell when you have made
+          the change in YNAB.
+        </li>
+      </ul>
+      <p>
+        Apart from those IDs and goal copies, plan and category data read from YNAB (names, groups,
+        assigned amounts) are held only in the page's memory while it is open. Nothing is sent to
+        the developer or saved on any server.
+      </p>
+
+      <h2>Who else can see it</h2>
+      <p>
+        <strong>No one.</strong> Data from YNAB is never passed to any third party. The app talks
+        only to YNAB's API (<code>api.ynab.com</code>). It has no analytics, ads, cookies,
+        third-party scripts or remote fonts, and its security policy blocks connections to any other
+        site.
+      </p>
+      <p>
+        The site is hosted on Cloudflare, which serves the app's files. Like any web host,
+        Cloudflare sees ordinary request details, such as your IP address, browser type and the page
+        address, under
+        <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's privacy policy</a>. It
+        never sees your YNAB data or token: those go only between your browser and YNAB.
+      </p>
+      <p>
+        If you share your setup with another device, by link or file, it goes only where you send
+        it. A share link holds the setup after the <code>#</code> in the address, a part that
+        browsers do not send to the web server.
+      </p>
+
+      <h2>How the data is secured</h2>
+      <ul>
+        <li>The site is served over HTTPS, and the token is read-only and short-lived.</li>
+        <li>
+          The token is kept in session storage, never in local storage, and is removed from the
+          address bar as soon as you sign in.
+        </li>
+        <li>
+          A strict Content-Security-Policy lets the page load code only from its own site and
+          connect only to YNAB's API.
+        </li>
+        <li>No financial data or tokens are logged.</li>
+      </ul>
+
+      <h2>Deleting your data</h2>
+      <ul>
+        <li>
+          In the app, choose <strong>Delete my data on this device</strong> (on the Connect screen
+          or under Setup). It removes everything listed above from this browser and signs you out,
+          in every open tab of the app. If the browser refuses, the app says the deletion did not
+          finish.
+        </li>
+        <li>Or clear this site's data in your browser's settings.</li>
+        <li>You can also remove the app's access in your YNAB account settings.</li>
+      </ul>
+      <p>
+        The developer holds no copy of your data, so there is nothing else to delete. For any
+        question or request about your data, email
+        <a href="mailto:privacy@garman.one">privacy@garman.one</a>.
+      </p>
+
+      <h2>Children</h2>
+      <p>Budget Balancer is not directed at children under 13.</p>
+
+      <h2>Changes to this policy</h2>
+      <p>
+        If the app starts reading a new kind of data or uses your data in a new way, this policy
+        will be updated first, and the app will ask you to agree before it reads that data. The date
+        at the top shows the last change.
+      </p>
+
+      <h2>Source code</h2>
+      <p>
+        You can check all of the above in the
+        <a href="https://github.com/JarenGarman/budget-balancer">source code on GitHub</a>.
+      </p>
+    </main>
+  </body>
+</html>

@@ -9,6 +9,9 @@ It never writes to YNAB: it uses an OAuth token that YNAB itself limits to read-
 It is a static site with no backend. Your data goes only between your browser and
 `api.ynab.com`.
 
+The [privacy policy](privacy.html) is served at `/privacy.html`. Users can delete everything the
+app keeps with **Delete my data on this device** (Connect screen or Setup).
+
 ## Setup
 
 Requirements: Node (version in [`.nvmrc`](.nvmrc)) and pnpm 12 (version in
