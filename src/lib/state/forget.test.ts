@@ -15,6 +15,7 @@ describe('forgetAppData', () => {
       'bb:preview:p1': '{}',
       'bb:last-plan': 'p1',
       'other:key': 'kept',
+      'xbb:foo': 'kept',
     });
     const session = storageWith({
       'bb.oauth.token': 't',
@@ -25,7 +26,7 @@ describe('forgetAppData', () => {
 
     forgetAppData([local, session]);
 
-    expect([...local.items.keys()]).toEqual(['other:key']);
+    expect([...local.items.keys()]).toEqual(['other:key', 'xbb:foo']);
     expect([...session.items.keys()]).toEqual(['bbx']);
   });
 
@@ -33,6 +34,19 @@ describe('forgetAppData', () => {
     const local = new FakeStorage();
     forgetAppData([local]);
     expect(local.length).toBe(0);
+  });
+
+  it('still clears the other storages when one fails, then throws the error', () => {
+    const failing = new FakeStorage();
+    failing.setItem('bb:last-plan', 'p1');
+    failing.removeItem = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    const after = storageWith({ 'bb.oauth.token': 't' });
+    expect(() => {
+      forgetAppData([failing, after]);
+    }).toThrow(DOMException);
+    expect(after.length).toBe(0);
   });
 
   it('lets a storage error propagate', () => {

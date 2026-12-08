@@ -56,13 +56,38 @@ test("deletes this device's data from Setup and signs out", async ({ page }) => 
 
   await expect(page.getByRole('status')).toHaveText('Your data on this device has been deleted.');
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+  // The app is alone on its origin, so nothing at all may be left.
   const left = await page.evaluate(() => [
     ...Object.keys(localStorage),
     ...Object.keys(sessionStorage),
   ]);
-  expect(left.filter((key) => /^bb[.:]/.test(key))).toEqual([]);
+  expect(left).toEqual([]);
 
   // Nothing comes back on reload: the app starts signed out with no plan.
   await page.reload();
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+});
+
+test('deleting in one tab signs out the other tabs too', async ({ page, context }) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+  const other = await context.newPage();
+  await mockYnab(other);
+  await connect(other);
+  await expect(other.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Setup/ }).click();
+  await page.getByRole('button', { name: 'Delete my data on this device' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(other.getByRole('status')).toHaveText('Your data on this device has been deleted.');
+  await expect(other.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+  const left = await other.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+  expect(left).toEqual([]);
 });

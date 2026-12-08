@@ -268,8 +268,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   updated" date, whenever this section changes; a new kind of data needs the user's consent
   before it is read (YNAB OAuth requirements).
 - "Delete my data on this device", on the Connect screen and in Setup, asks to confirm, then
-  removes every key of the app (`bb.*`, `bb:*`) from both storages, cancels any YNAB request
-  and signs out. The Connect screen then says the data was deleted.
+  removes every key of the app (`bb.*`, `bb:*`) from both storages (the token's first, trying
+  both even if one fails), cancels any YNAB request and signs out. The app's other open tabs
+  are told over a `BroadcastChannel` and do the same. The Connect screen then says the data was
+  deleted; if the browser refuses, the app says the deletion did not finish and offers it again.
 
 ## 6. Left to the builder
 

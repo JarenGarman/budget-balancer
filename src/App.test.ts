@@ -130,4 +130,56 @@ describe('App', () => {
     expect(rig.storage.length).toBe(0);
     expect(rig.session.length).toBe(0);
   });
+
+  it('deletes from the Connect screen and leaves no question open', async () => {
+    const storage = new FakeStorage();
+    storage.setItem('bb:setup:p1', '{}');
+    const store = createAppStore({
+      storage,
+      session: new FakeStorage(),
+      client: new FakeYnab().client,
+      now: () => 0,
+      beginLogin: vi.fn(),
+    });
+    await store.start('');
+    render(App, { store });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await tick();
+
+    expect(storage.length).toBe(0);
+    expect(screen.queryByRole('group')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+  });
+
+  it('says a deletion did not finish and offers to try again', async () => {
+    const storage = new FakeStorage();
+    storage.setItem('bb:setup:p1', '{}');
+    const remove = storage.removeItem.bind(storage);
+    let refuse = true;
+    storage.removeItem = (key: string) => {
+      if (refuse) throw new DOMException('blocked', 'SecurityError');
+      remove(key);
+    };
+    const store = createAppStore({
+      storage,
+      session: new FakeStorage(),
+      client: new FakeYnab().client,
+      now: () => 0,
+      beginLogin: vi.fn(),
+    });
+    await store.start('');
+    render(App, { store });
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('could not be deleted');
+
+    refuse = false;
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await tick();
+    expect(storage.length).toBe(0);
+    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+  });
 });

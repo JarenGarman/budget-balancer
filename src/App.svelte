@@ -1,5 +1,6 @@
 <script lang="ts">
   import ConnectScreen from './components/ConnectScreen.svelte';
+  import ForgetDevice from './components/ForgetDevice.svelte';
   import PlanPicker from './components/PlanPicker.svelte';
   import Workspace from './components/Workspace.svelte';
   import type { AppStore } from './lib/state/app.svelte';
@@ -61,6 +62,8 @@
         >
           Try again
         </button>
+      {:else if store.error.source === 'forget'}
+        <ForgetDevice {forget} />
       {/if}
     </section>
   {:else if store.phase === 'expired'}

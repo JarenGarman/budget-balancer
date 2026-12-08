@@ -28,6 +28,12 @@
     openButton?.focus();
   }
 
+  /** Closes the question first: the control can stay on screen after deleting (Connect screen). */
+  function confirmed(): void {
+    confirming = false;
+    forget();
+  }
+
   /** Escape on either button cancels, as it would close a dialog. */
   function onkeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') void cancel();
@@ -42,7 +48,7 @@
       Nothing in YNAB changes.
     </p>
     <div class="actions">
-      <button type="button" class="danger" onclick={forget} {onkeydown}>Delete</button>
+      <button type="button" class="danger" onclick={confirmed} {onkeydown}>Delete</button>
       <button type="button" bind:this={cancelButton} onclick={() => void cancel()} {onkeydown}>
         Cancel
       </button>

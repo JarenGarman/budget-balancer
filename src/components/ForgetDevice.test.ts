@@ -20,12 +20,14 @@ describe('ForgetDevice', () => {
     expect(forget).not.toHaveBeenCalled();
   });
 
-  it('deletes when confirmed', async () => {
+  it('deletes when confirmed and closes the question', async () => {
     const forget = vi.fn();
     render(ForgetDevice, { forget });
     await fireEvent.click(screen.getByRole('button', { name: OPEN }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await tick();
     expect(forget).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('group')).toBeNull();
   });
 
   it('cancels without deleting and returns focus to the first button', async () => {
@@ -45,6 +47,11 @@ describe('ForgetDevice', () => {
     await fireEvent.click(screen.getByRole('button', { name: OPEN }));
     await tick();
     await fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
+    await tick();
+    expect(screen.queryByRole('group')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: OPEN }));
+    await tick();
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'Delete' }), { key: 'Escape' });
     await tick();
     expect(screen.queryByRole('group')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: OPEN }));

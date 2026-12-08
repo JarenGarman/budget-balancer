@@ -36,8 +36,17 @@ let now: number;
 
 let beginLogin: (() => void) | null;
 
+let announceForget: (() => void) | undefined;
+
 function newStore(): AppStore {
-  return createAppStore({ storage, session, client: ynab.client, now: () => now, beginLogin });
+  return createAppStore({
+    storage,
+    session,
+    client: ynab.client,
+    now: () => now,
+    beginLogin,
+    announceForget,
+  });
 }
 
 /** Saves the login state the callback must match, as `beginLogin` does. */
@@ -65,6 +74,7 @@ beforeEach(() => {
   ynab = new FakeYnab();
   now = NOW;
   beginLogin = () => undefined;
+  announceForget = undefined;
 });
 
 describe('signing in', () => {
@@ -655,6 +665,38 @@ describe("deleting this device's data", () => {
     expect(store.plans).toEqual([]);
     expect(store.categories).toEqual([]);
     expect(store.preview).toEqual(emptyPreview());
+    expect(store.pendingImport).toBeNull();
+    expect(store.unsaved).toEqual({ setup: false, preview: false });
+  });
+
+  it('tells other tabs, unless the deletion came from another tab', async () => {
+    const announce = vi.fn();
+    announceForget = announce;
+    const store = await openPlan();
+    store.forgetDevice('other-tab');
+    expect(announce).not.toHaveBeenCalled();
+    expect(store.phase).toBe('signed-out');
+    expect(session.length).toBe(0);
+    store.forgetDevice();
+    expect(announce).toHaveBeenCalledOnce();
+  });
+
+  it('forgets a share link held only in memory', async () => {
+    session = new FailingStorage((key, op) => op === 'set' && key === 'bb:pending-share');
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a')] };
+    ynab.categories.set('a', { ok: true, value: [category('c1')] });
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.openShareLink('#setup=held-link');
+    store.dismissImport();
+    await store.openShareLink('#setup=held-link');
+    store.forgetDevice();
+
+    loginStarted();
+    await store.start(CALLBACK);
+    expect(store.phase).toBe('ready');
+    expect(store.pendingImport).toBeNull();
   });
 
   it('cancels a request in flight and drops its result', async () => {
@@ -673,16 +715,29 @@ describe("deleting this device's data", () => {
     expect(store.plans).toEqual([]);
   });
 
-  it('shows a storage error when the browser refuses to delete', async () => {
+  it('removes the sign-in first and says the deletion did not finish when the browser refuses', async () => {
     const store = await openPlan();
     storage.removeItem = () => {
       throw new DOMException('blocked', 'SecurityError');
     };
     store.forgetDevice();
+    expect(session.length).toBe(0);
+    expect(storage.getItem('bb:setup:a')).not.toBeNull();
     expect(store.phase).toBe('error');
-    expect(store.error).toEqual({ source: 'storage' });
+    expect(store.error).toEqual({ source: 'forget' });
     expect(store.forgotten).toBe(false);
     expect(store.planId).toBeNull();
+  });
+
+  it('rethrows an error that is not a storage refusal', async () => {
+    const store = await openPlan();
+    storage.removeItem = () => {
+      throw new TypeError('bug');
+    };
+    expect(() => {
+      store.forgetDevice();
+    }).toThrow(TypeError);
+    expect(store.error).toEqual({ source: 'unexpected' });
   });
 
   it('clears the deleted notice when the user connects again', async () => {

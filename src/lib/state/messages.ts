@@ -53,6 +53,8 @@ export function appErrorMessage(error: AppError): string {
       return ynabErrorMessage(error.error);
     case 'storage':
       return 'This browser would not let Budget Balancer use storage for this site. Allow site data (and free up space if it is full), then reload the page.';
+    case 'forget':
+      return 'Some of your data could not be deleted from this device. Try again, or clear this site’s data in your browser settings.';
     case 'unexpected':
       return 'Something went wrong. Reload the page to try again.';
   }
