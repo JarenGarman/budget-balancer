@@ -1,0 +1,5 @@
+# Install scripts that pnpm may run. wrangler only uploads dist/ (no Worker script, no local
+# runtime), so neither esbuild's nor workerd's postinstall is needed.
+allowBuilds:
+  esbuild: false
+  workerd: false

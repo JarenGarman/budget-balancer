@@ -38,6 +38,12 @@ jobs:
       - name: Type check, lint, format check, coverage, build
         run: pnpm check
 
+      # Reads wrangler.jsonc and dist/ as a deploy would, without uploading anything.
+      - name: Validate Cloudflare deploy config
+        run: pnpm exec wrangler deploy --dry-run
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+
       - name: Install Playwright browsers
         run: pnpm exec playwright install --with-deps webkit chromium
 
