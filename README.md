@@ -9,9 +9,6 @@ It never writes to YNAB: it uses an OAuth token that YNAB itself limits to read-
 It is a static site with no backend. Your data goes only between your browser and
 `api.ynab.com`.
 
-> Status: early development. You can connect to YNAB and choose a plan; the split,
-> income and suggestions screens are still to come.
-
 ## Setup
 
 Requirements: Node (version in [`.nvmrc`](.nvmrc)) and pnpm 12 (version in
@@ -55,6 +52,38 @@ pnpm check       # type check, svelte-check, lint, format check, coverage, build
 
 Before the first e2e run: `pnpm exec playwright install webkit chromium`. The e2e tests
 never reach YNAB: they answer its API from `tests/fixtures/` and stand in for its login page.
+
+## Deploy
+
+The site is an assets-only Cloudflare Worker that serves `dist/` (see
+[ADR 0008](docs/adr/0008-cloudflare-workers-static-assets.md)). `public/_headers` sets the
+Content-Security-Policy and other security headers; `pnpm preview` and the e2e tests serve the
+same headers.
+
+Before the first deploy:
+
+1. In [`wrangler.jsonc`](wrangler.jsonc), add your subdomain as a custom domain:
+   `"routes": [{ "pattern": "budget.example.com", "custom_domain": true }]`. The domain's DNS
+   must be on Cloudflare.
+2. In YNAB's developer settings, add `https://budget.example.com/` (your subdomain, with the
+   trailing slash) as a redirect URI of your OAuth application.
+3. Put the client ID in `.env` (see [Setup](#setup)): it is built into the site.
+4. Sign in to Cloudflare: `pnpm exec wrangler login`.
+
+Then build and deploy:
+
+```bash
+pnpm build && pnpm exec wrangler deploy
+```
+
+To check the configuration without uploading anything, run `pnpm exec wrangler deploy --dry-run`
+after a build (CI does this).
+
+After deploying, check that a deep link also carries the security headers:
+
+```bash
+curl -sI https://budget.example.com/any/path | grep -i content-security-policy
+```
 
 ## Configuration
 

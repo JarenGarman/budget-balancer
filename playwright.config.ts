@@ -13,7 +13,7 @@ export default defineConfig({
   },
   projects: [
     {
-      // iPhone 17: 402×874 CSS px (to be confirmed against Apple specs in Task 15).
+      // iPhone 17: 402×874 CSS px (Apple tech specs: 2622×1206 px at @3x; checked 2026-12-07).
       name: 'webkit-iphone-17',
       use: {
         ...devices['iPhone 15'],
@@ -23,7 +23,8 @@ export default defineConfig({
       },
     },
     {
-      // iPhone 17 Pro Max: 440×956 CSS px (to be confirmed in Task 15).
+      // iPhone 17 Pro Max: 440×956 CSS px (Apple's compare page: 2868×1320 px at @3x; checked
+      // 2026-12-07).
       name: 'webkit-iphone-17-pro-max',
       use: {
         ...devices['iPhone 15 Pro Max'],

@@ -1,8 +1,8 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
-import { connect, HOUSEHOLD_ID, mockYnab, seedSetup } from './fixtures';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
 
 const RENT = '00000000-0000-4000-8000-000000000301';
 const GROCERIES = '00000000-0000-4000-8000-000000000401';

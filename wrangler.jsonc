@@ -1,0 +1,15 @@
+// Cloudflare Workers static assets: an assets-only Worker (no `main` script) serving `dist/`.
+// `public/_headers` is copied into `dist/` by the build and sets the security headers.
+// Deploy steps: README → Deploy. See docs/adr/0008-cloudflare-workers-static-assets.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "budget-balancer",
+  "compatibility_date": "2026-12-07",
+  "assets": {
+    "directory": "./dist",
+    // Any path without a file serves index.html, so a reload on any URL opens the app.
+    "not_found_handling": "single-page-application",
+  },
+  // Add your subdomain before the first deploy, for example:
+  // "routes": [{ "pattern": "budget.example.com", "custom_domain": true }],
+}

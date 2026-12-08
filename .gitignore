@@ -5,6 +5,7 @@ coverage/
 .env
 test-results/
 playwright-report/
+.wrangler/
 
 # Local AI tool setup (per-machine, not part of the project)
 .agents/

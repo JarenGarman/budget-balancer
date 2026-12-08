@@ -68,9 +68,9 @@ It deliberately ignores what is assigned this month.
   Prettier. Plain `fetch` + a validation library at the API boundary instead of the YNAB
   SDK. Runtime dependencies to approve in the plan: Svelte, a validation library
   (Valibot or Zod).
-- **Hosting:** static site on Cloudflare (Pages or Workers static assets — check current
-  docs) at a subdomain of the owner's Cloudflare-managed domain. Deploys need the
-  owner's go-ahead.
+- **Hosting:** static site on Cloudflare Workers static assets (chosen over Pages after
+  checking current docs; see ADR 0008) at a subdomain of the owner's Cloudflare-managed
+  domain. Deploys need the owner's go-ahead.
 - **Engineering standards:** the owner's global CLAUDE.md applies (TDD, 80% line
   coverage, CI in GitHub Actions with weekly dependency scans, ADRs, Conventional
   Commits).
@@ -267,7 +267,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 - Exact screen and component structure, styling and visual design.
 - Choice between Valibot and Zod, and of Cloudflare Pages versus Workers static assets,
-  after checking current docs.
+  after checking current docs (decided: Workers static assets, ADR 0008).
 - Error-state wording, empty states, loading states.
 - Project layout, ADR topics (at least: OAuth implicit grant, tier weighting, setup
   sharing).

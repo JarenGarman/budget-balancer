@@ -137,20 +137,17 @@ describe('parseAuthCallback', () => {
 });
 
 describe('beginLogin', () => {
-  it('saves a random state and redirects to the authorize URL for this page', () => {
+  it('saves a random state and redirects to the authorize URL, returning to the site root', () => {
     const storage = new FakeStorage();
     const assign = vi.fn<(url: string) => void>();
-    beginLogin(
-      storage,
-      { assign, origin: 'https://bb.example', pathname: '/app/' },
-      'cid',
-      () => 'rnd',
-    );
+    // Any path serves the app (single-page-application fallback), but only the root is a
+    // registered redirect URI.
+    beginLogin(storage, { assign, origin: 'https://bb.example' }, 'cid', () => 'rnd');
 
     expect(assign).toHaveBeenCalledTimes(1);
     const url = new URL(assign.mock.calls[0]?.[0] ?? '');
     expect(url.searchParams.get('state')).toBe('rnd');
-    expect(url.searchParams.get('redirect_uri')).toBe('https://bb.example/app/');
+    expect(url.searchParams.get('redirect_uri')).toBe('https://bb.example/');
     expect(url.searchParams.get('client_id')).toBe('cid');
     expect(consumeLoginState(storage)).toBe('rnd');
   });
@@ -162,7 +159,7 @@ describe('beginLogin', () => {
     onTestFinished(() => {
       spy.mockRestore();
     });
-    beginLogin(storage, { assign: vi.fn(), origin: 'https://bb.example', pathname: '/' }, 'cid');
+    beginLogin(storage, { assign: vi.fn(), origin: 'https://bb.example' }, 'cid');
     expect(consumeLoginState(storage)).toBe('1-2-3-4-5');
   });
 });
@@ -185,7 +182,7 @@ describe('isOAuthResponse', () => {
 describe('consumeLoginState', () => {
   it('returns the saved state once, then null', () => {
     const storage = new FakeStorage();
-    beginLogin(storage, { assign: vi.fn(), origin: 'https://a', pathname: '/' }, 'c', () => 's');
+    beginLogin(storage, { assign: vi.fn(), origin: 'https://a' }, 'c', () => 's');
     expect(consumeLoginState(storage)).toBe('s');
     expect(consumeLoginState(storage)).toBeNull();
   });
@@ -237,7 +234,7 @@ describe('token storage', () => {
     /** Storage holding a login state `s` and the token `abc`, plus the token's key. */
     function stateAndToken() {
       const storage = new FakeStorage();
-      beginLogin(storage, { assign: vi.fn(), origin: 'https://a', pathname: '/' }, 'c', () => 's');
+      beginLogin(storage, { assign: vi.fn(), origin: 'https://a' }, 'c', () => 's');
       saveToken(storage, { token: 'abc', expiresAt: 5000 });
       const tokenKey = [0, 1]
         .map((i) => storage.key(i))

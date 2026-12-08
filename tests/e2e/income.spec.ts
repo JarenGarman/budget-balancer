@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { connect, HOUSEHOLD_ID, mockYnab } from './fixtures';
+import type { Page } from '@playwright/test';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, test } from './fixtures';
 
 /** Opens the Household plan on connect, with no saved setup. */
 async function openHousehold(page: Page): Promise<void> {

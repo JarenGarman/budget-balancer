@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { Blob as NodeBlob } from 'node:buffer';
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { decodeShareFragment } from '../lib/setup/share';
 import { fullSetup } from '../lib/setup/test-fixtures';
 import ShareSetup from './ShareSetup.svelte';
@@ -64,8 +64,24 @@ describe('ShareSetup', () => {
       expect(share).toHaveBeenCalledOnce();
     });
     const [data] = share.mock.calls[0] as unknown as [{ url: string }];
-    expect(data.url.startsWith(`${location.origin}${location.pathname}#setup=`)).toBe(true);
+    expect(data.url.startsWith(`${location.origin}/#setup=`)).toBe(true);
     expect(await setupIn(data.url)).toEqual(fullSetup('p1'));
+  });
+
+  it('links to the site root even when the app was opened on another path', async () => {
+    history.pushState(null, '', '/some/deep/link');
+    onTestFinished(() => {
+      history.pushState(null, '', '/');
+    });
+    const share = vi.fn(() => Promise.resolve());
+    stubNavigator('share', share);
+    shareSetup();
+    await send();
+    await waitFor(() => {
+      expect(share).toHaveBeenCalledOnce();
+    });
+    const [data] = share.mock.calls[0] as unknown as [{ url: string }];
+    expect(data.url.startsWith(`${location.origin}/#setup=`)).toBe(true);
   });
 
   it('says nothing when the share sheet is closed without sharing', async () => {
