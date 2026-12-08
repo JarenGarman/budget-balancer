@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { connect, HOUSEHOLD_ID, mockYnab, TOKEN } from './fixtures';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, test, TOKEN } from './fixtures';
 
 test('connects, picks a plan and opens its workspace', async ({ page }) => {
   const ynab = await mockYnab(page);

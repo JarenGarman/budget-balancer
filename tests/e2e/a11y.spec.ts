@@ -1,32 +1,16 @@
 /**
  * Every screen, in every Playwright project, under the production security headers: axe finds no
- * WCAG 2.2 AA violation and the browser reports no Content-Security-Policy violation. The preview
- * server sends the headers from `public/_headers`, as Cloudflare does (see vite.config.ts).
+ * WCAG 2.2 AA violation, and (as in every e2e test, through `test` in fixtures.ts) the browser
+ * reports no Content-Security-Policy violation. The preview server sends the headers from
+ * `public/_headers`, as Cloudflare does (see vite.config.ts).
  */
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test as base, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { encodeShareFragment } from '../../src/lib/setup/share';
-import { connect, HOUSEHOLD_ID, mockYnab, seedSetup } from './fixtures';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
-
-const test = base.extend<{ cspViolations: string[] }>({
-  cspViolations: async ({ page }, use) => {
-    const violations: string[] = [];
-    // The event names the blocked directive; logging it lets one listener catch it on every page.
-    await page.addInitScript(() => {
-      document.addEventListener('securitypolicyviolation', (event) => {
-        console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`);
-      });
-    });
-    page.on('console', (message) => {
-      if (message.text().startsWith('CSP violation:')) violations.push(message.text());
-    });
-    await use(violations);
-    expect(violations).toEqual([]);
-  },
-});
 
 /** Fails the test on any WCAG 2.2 AA violation that axe finds on the page as it is now. */
 async function expectAccessible(page: Page): Promise<void> {
@@ -59,7 +43,7 @@ test('every response carries the security headers, including the app fallback', 
   }
 });
 
-test('the connect screen and plan picker', async ({ page, cspViolations }) => {
+test('the connect screen and plan picker', async ({ page }) => {
   await mockYnab(page);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
@@ -68,10 +52,9 @@ test('the connect screen and plan picker', async ({ page, cspViolations }) => {
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
   await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
   await expectAccessible(page);
-  expect(cspViolations).toEqual([]);
 });
 
-test('the error screen when YNAB cannot list plans', async ({ page, cspViolations }) => {
+test('the error screen when YNAB cannot list plans', async ({ page }) => {
   await mockYnab(page);
   await page.route('https://api.ynab.com/v1/plans', (route) =>
     route.fulfill({
@@ -83,13 +66,9 @@ test('the error screen when YNAB cannot list plans', async ({ page, cspViolation
   await connect(page);
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
   await expectAccessible(page);
-  expect(cspViolations).toEqual([]);
 });
 
-test('the workspace with every section open and a change listed', async ({
-  page,
-  cspViolations,
-}) => {
+test('the workspace with every section open and a change listed', async ({ page }) => {
   await mockYnab(page);
   await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need, [RENT_ID]: need });
   await connect(page);
@@ -114,10 +93,9 @@ test('the workspace with every section open and a change listed', async ({
     await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
     await expectAccessible(page);
   }
-  expect(cspViolations).toEqual([]);
 });
 
-test('the workspace when the connection has expired', async ({ page, cspViolations }) => {
+test('the workspace when the connection has expired', async ({ page }) => {
   const ynab = await mockYnab(page);
   await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need });
   await connect(page);
@@ -127,10 +105,9 @@ test('the workspace when the connection has expired', async ({ page, cspViolatio
   await page.reload();
   await expect(page.getByRole('button', { name: 'Reconnect YNAB' })).toBeVisible();
   await expectAccessible(page);
-  expect(cspViolations).toEqual([]);
 });
 
-test('the prompt for a setup from a link', async ({ page, cspViolations }) => {
+test('the prompt for a setup from a link', async ({ page }) => {
   await mockYnab(page);
   await seedSetup(page, 1_000_000);
   const fragment = await encodeShareFragment({
@@ -146,5 +123,18 @@ test('the prompt for a setup from a link', async ({ page, cspViolations }) => {
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
   await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeVisible();
   await expectAccessible(page);
-  expect(cspViolations).toEqual([]);
+});
+
+test('the CSP check catches a blocked inline script', async ({ page, cspViolations }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'void 0';
+    document.body.append(script);
+  });
+  await expect
+    .poll(() => [...cspViolations])
+    .toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
+  // The violation is what this test checks for, so the fixture's own check must not fail on it.
+  cspViolations.length = 0;
 });

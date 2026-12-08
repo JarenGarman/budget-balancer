@@ -4,7 +4,47 @@
  * refused and recorded, so a test can assert the app talks to no one else (spec §2).
  */
 import { readFileSync } from 'node:fs';
-import type { Page, Request } from '@playwright/test';
+import { expect, test as base, type Page, type Request } from '@playwright/test';
+
+export { expect };
+
+/**
+ * Playwright's `test`, failing any test in which the page reports a Content-Security-Policy
+ * violation. The preview server sends the production CSP (`public/_headers`), so a blocked inline
+ * style or script, or a request to another host, fails the test that caused it.
+ * `cspViolations` holds what was reported so far.
+ */
+export const test = base.extend<{ cspViolations: string[] }>({
+  cspViolations: [
+    async ({ page }, use) => {
+      const violations: string[] = [];
+      // The init script runs again on each navigation and logs each violation; the page's
+      // `console` listener collects them.
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          console.error(`CSP violation: ${event.violatedDirective} ${event.blockedURI}`);
+        });
+      });
+      page.on('console', (message) => {
+        if (message.text().startsWith('CSP violation:')) violations.push(message.text());
+      });
+      await use(violations);
+      // The event is queued: give one caused by the last action a frame to reach the listener.
+      if (!page.isClosed()) {
+        await page.evaluate(
+          () =>
+            new Promise<void>((resolve) => {
+              requestAnimationFrame(() => {
+                setTimeout(resolve, 0);
+              });
+            }),
+        );
+      }
+      expect(violations).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
 
 const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url), 'utf8'));

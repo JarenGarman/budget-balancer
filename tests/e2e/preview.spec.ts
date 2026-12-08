@@ -1,6 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
-import { connect, mockYnab, seedSetup } from './fixtures';
+import { connect, expect, mockYnab, seedSetup, test } from './fixtures';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const GROCERIES = 'Groceries (weekly, cadence 2)';
