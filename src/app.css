@@ -155,3 +155,15 @@ a {
   margin: 0 0 var(--space-2);
   max-width: 42rem;
 }
+
+/* The policy link stands alone, not inside a sentence, so it gets the 24 px minimum target
+   (spec §5.10). */
+.site-footer > p:first-child a {
+  display: inline-block;
+  min-block-size: 1.5rem;
+}
+
+/* On the privacy policy page, in line with the policy's narrower column. */
+.policy + .site-footer {
+  max-width: 42rem;
+}

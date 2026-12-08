@@ -17,7 +17,10 @@ const ATTRIBUTION = [
 
 const PAGES = ['index.html', 'privacy.html'] as const;
 
-/** The page's one `<footer>`, parsed from the entry file at the project root (Vitest's root). */
+/**
+ * The page's one `<footer>`, parsed from the entry file. Vitest runs from the project root, where
+ * the entry files are (no `root` is set in `vite.config.ts`).
+ */
 function footerOf(page: string): HTMLElement {
   const html = readFileSync(join(process.cwd(), page), 'utf8');
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -25,6 +28,9 @@ function footerOf(page: string): HTMLElement {
   expect(footers).toHaveLength(1);
   const footer = footers[0];
   if (footer === undefined) throw new Error(`${page} has no footer`);
+  // A child of <body>: outside #app, which main.ts overwrites when storage is blocked, and so a
+  // contentinfo landmark.
+  expect(footer.parentElement).toBe(doc.body);
   return footer;
 }
 
@@ -56,7 +62,8 @@ describe.each(PAGES)('the footer of %s', (page) => {
 
 describe('the footers of both pages', () => {
   it('are the same, so neither copy drifts', () => {
-    const [app, policy] = PAGES.map((page) => footerOf(page).outerHTML);
+    // Whitespace is ignored: Prettier may wrap the copies differently at different depths.
+    const [app, policy] = PAGES.map((page) => footerOf(page).outerHTML.replace(/\s+/g, ' '));
     expect(policy).toBe(app);
   });
 });
