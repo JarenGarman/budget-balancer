@@ -36,7 +36,7 @@ test('every response carries the security headers, including the app fallback', 
     expect(headers['content-security-policy']).toBe(
       "default-src 'self'; connect-src https://api.ynab.com; img-src 'self' data:; " +
         "style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; " +
-        'form-action https://app.ynab.com',
+        "form-action 'none'",
     );
     expect(headers['referrer-policy']).toBe('no-referrer');
     expect(headers['x-content-type-options']).toBe('nosniff');
