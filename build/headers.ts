@@ -6,6 +6,10 @@
  */
 import type { Plugin } from 'vite';
 
+/** Cloudflare's limits on a `_headers` file. */
+export const MAX_RULES = 100;
+export const MAX_LINE_LENGTH = 2000;
+
 /** A header name and value. */
 export type Header = readonly [name: string, value: string];
 
@@ -20,8 +24,9 @@ export interface HeaderRule {
  * Lines starting with `#` and blank lines are ignored.
  *
  * @throws {SyntaxError} naming the line, for a header before any pattern, a line that is not
- * `Name: value`, or syntax not imitated here: detaching (`! Name`), placeholders (`:name`) and
- * patterns that are not paths.
+ * `Name: value`, syntax not imitated here (detaching with `! Name`, placeholders such as `:name`,
+ * patterns that are not paths), or a file past Cloudflare's limits ({@link MAX_RULES} rules,
+ * {@link MAX_LINE_LENGTH} characters a line), whose excess Cloudflare would ignore.
  */
 export function parseHeaders(text: string): HeaderRule[] {
   const rules: HeaderRule[] = [];
@@ -29,12 +34,14 @@ export function parseHeaders(text: string): HeaderRule[] {
     const fail = (message: string): never => {
       throw new SyntaxError(`_headers line ${String(index + 1)}: ${message}`);
     };
+    if (raw.length > MAX_LINE_LENGTH) fail('longer than 2,000 characters');
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) return;
 
     if (!/^\s/.test(raw)) {
       if (!line.startsWith('/')) fail('only paths starting with "/" are supported');
       if (/:\w/.test(line)) fail('placeholders are not supported');
+      if (rules.length === MAX_RULES) fail('more than 100 rules');
       rules.push({ pattern: line, headers: [] });
       return;
     }
@@ -56,19 +63,39 @@ function matches(pattern: string, path: string): boolean {
   return new RegExp(`^${source}$`).test(path);
 }
 
-/** The headers for a request URL: those of every matching rule, in file order. */
-export function headersFor(rules: readonly HeaderRule[], url: string): Header[] {
-  const path = url.split('?')[0] ?? url;
-  return rules.filter((rule) => matches(rule.pattern, path)).flatMap((rule) => rule.headers);
+function pathOf(url: string): string {
+  return url.split('?')[0] ?? url;
 }
 
-/** Connect middleware that sets each response's headers from `rules`. */
+/**
+ * The headers for a request URL: those of every matching rule, in file order. A header that more
+ * than one rule sets (names compared without case) is sent once, its values joined with `, `, as
+ * Cloudflare does; it keeps the name as first written.
+ */
+export function headersFor(rules: readonly HeaderRule[], url: string): Header[] {
+  const path = pathOf(url);
+  const merged = new Map<string, [string, string]>();
+  for (const [name, value] of rules
+    .filter((rule) => matches(rule.pattern, path))
+    .flatMap((rule) => rule.headers)) {
+    const key = name.toLowerCase();
+    const seen = merged.get(key);
+    merged.set(key, seen === undefined ? [name, value] : [seen[0], `${seen[1]}, ${value}`]);
+  }
+  return [...merged.values()];
+}
+
+/**
+ * Connect middleware that sets each response's headers from `rules`. Cloudflare reads `_headers`
+ * and does not serve it, so a request for it gets the app (as any path does) instead.
+ */
 export function headersMiddleware(rules: readonly HeaderRule[]) {
   return (
     req: { url?: string },
     res: { setHeader: (name: string, value: string) => void },
     next: () => void,
   ): void => {
+    if (pathOf(req.url ?? '/') === '/_headers') req.url = '/';
     for (const [name, value] of headersFor(rules, req.url ?? '/')) res.setHeader(name, value);
     next();
   };

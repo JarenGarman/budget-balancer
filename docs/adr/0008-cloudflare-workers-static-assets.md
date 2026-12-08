@@ -28,8 +28,9 @@ Checked on Cloudflare's docs on 2026-12-07:
 
 `vite preview` serves the same `_headers` file (`build/headers.ts`), so every e2e test runs under
 the production policy, and `a11y.spec.ts` fails on any CSP violation. The reader accepts only the
-syntax this project uses and throws on the rest, so the preview cannot quietly differ from
-Cloudflare. CI runs `wrangler deploy --dry-run` to check the config without uploading.
+syntax this project uses, joins repeated headers as Cloudflare does, does not serve `_headers`
+itself, and throws on other syntax or past Cloudflare's limits, so the preview cannot quietly
+differ from Cloudflare. CI runs `wrangler deploy --dry-run` to check the config without uploading.
 
 ## Alternatives
 

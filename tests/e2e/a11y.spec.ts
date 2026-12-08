@@ -41,7 +41,11 @@ const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as c
 test('every response carries the security headers, including the app fallback', async ({
   page,
 }) => {
-  for (const path of ['/', '/some/deep/link']) {
+  // Cloudflare reads _headers and does not serve it, so that path gets the app too.
+  const rules = await page.request.get('/_headers');
+  expect(await rules.text()).toContain('<div id="app">');
+
+  for (const path of ['/', '/some/deep/link', '/_headers']) {
     const response = await page.request.get(path);
     expect(response.status()).toBe(200);
     const headers = response.headers();

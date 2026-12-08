@@ -45,6 +45,14 @@ describe('parseHeaders', () => {
     expect(() => parseHeaders('/*\n  X-Test:')).toThrow('line 2: expected "Name: value"');
   });
 
+  it('rejects a file past the limits Cloudflare would partly ignore', () => {
+    const longLine = `/*\n  X-Long: ${'a'.repeat(2000)}`;
+    expect(() => parseHeaders(longLine)).toThrow('line 2: longer than 2,000 characters');
+    const rules = Array.from({ length: 101 }, (_, i) => `/r${String(i)}\n  X-Rule: ${String(i)}`);
+    expect(() => parseHeaders(rules.join('\n'))).toThrow('line 201: more than 100 rules');
+    expect(parseHeaders(rules.slice(0, 100).join('\n'))).toHaveLength(100);
+  });
+
   it('rejects syntax the preview server does not imitate, so it never differs from Cloudflare', () => {
     expect(() => parseHeaders('/*\n  ! X-Test')).toThrow('line 2: detaching headers');
     expect(() => parseHeaders('/:name\n  X-Test: 1')).toThrow('line 1: placeholders');
@@ -78,6 +86,15 @@ describe('headersFor', () => {
     expect(headersFor(rules, '/index.html.bak')).toEqual([['A', 'all']]);
   });
 
+  it('joins a header set by more than one matching rule with a comma, as Cloudflare does', () => {
+    const repeated = parseHeaders(
+      ['/*', '  Cache-Control: no-cache', '/assets/*', '  cache-control: max-age=60'].join('\n'),
+    );
+    expect(headersFor(repeated, '/assets/a.js')).toEqual([
+      ['Cache-Control', 'no-cache, max-age=60'],
+    ]);
+  });
+
   it('treats regular expression characters in a pattern literally', () => {
     const dotted = parseHeaders('/a.b\n  D: dot');
     expect(headersFor(dotted, '/a.b')).toEqual([['D', 'dot']]);
@@ -94,6 +111,13 @@ describe('headersMiddleware', () => {
 
     expect(setHeader).toHaveBeenCalledWith('X-Content-Type-Options', 'nosniff');
     expect(next).toHaveBeenCalledOnce();
+  });
+
+  it('does not serve the _headers file itself: Cloudflare serves the app there instead', () => {
+    const middleware = headersMiddleware(parseHeaders('/*\n  X-Test: 1'));
+    const req = { url: '/_headers?x=1' };
+    middleware(req, { setHeader: vi.fn() }, vi.fn());
+    expect(req.url).toBe('/');
   });
 
   it('treats a request with no URL as the root path', () => {
