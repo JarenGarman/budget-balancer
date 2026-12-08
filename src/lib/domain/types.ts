@@ -67,7 +67,22 @@ export interface Setup {
   incomeSources: IncomeSource[];
   weights: TierWeights;
   shares: TargetShares;
+  /**
+   * Proposed goals are rounded to a whole number of this many milliunits (spec §5.7). Stored and
+   * shared data may leave it out (it was added within version 1); the setup schema then fills in
+   * {@link DEFAULT_ROUNDING_UNIT}, so a parsed setup always has it.
+   */
+  roundingUnit: RoundingUnit;
 }
+
+/** The only rounding units the setup schema allows, in milliunits: $0.01, $1, $5 and $10. */
+export const ROUNDING_UNITS = [10, 1000, 5000, 10_000] as const;
+
+/** A rounding unit Settings offers. */
+export type RoundingUnit = (typeof ROUNDING_UNITS)[number];
+
+/** Whole currency units (spec §5.7). */
+export const DEFAULT_ROUNDING_UNIT: RoundingUnit = 1000;
 
 /** Default tier weights: each tier is twice as flexible as the one before. */
 export const DEFAULT_WEIGHTS: Readonly<TierWeights> = Object.freeze({

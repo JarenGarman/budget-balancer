@@ -162,7 +162,7 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 
 ### 5.5 Split and targets
 
-- Target shares default to 50/30/20 and are editable (must total 100%).
+- Target shares default to 50/30/20 and are editable: whole percentages that must total 100%.
 - For each group: current monthly total, % of planning income, target amount, and the
   gap.
 
@@ -200,8 +200,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   through an optional planning amount the user enters, and never appear in the change
   list.
 - Suggested monthly amounts are converted back into each goal's own cadence (a weekly
-  goal stays weekly) and rounded to whole currency units (builder's call: the rounding
-  rule is a setting, default whole dollars). Rounding never takes a goal below its minimum;
+  goal stays weekly) and rounded to a whole number of the setup's rounding unit ($0.01, $1,
+  $5 or $10; default $1). Rounding never takes a goal below its minimum;
   it rounds up one unit instead.
 - "Apply suggestions" copies them into the preview, starting each run from the current YNAB
   goals. It is off while there is no planning income. The user can then edit any goal by
@@ -228,14 +228,17 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.9 Setup sharing
 
-- **Setup** = tags, tiers, locks, minimums, weights, target shares, income sources (not
-  the token, not the preview).
+- **Setup** = tags, tiers, locks, minimums, weights, target shares, rounding unit, income
+  sources (not the token, not the preview).
 - **Share link:** setup JSON, compressed (`CompressionStream`), base64url-encoded, in
-  the URL **fragment** (never sent to the server). Opening it shows a summary and asks
-  "Replace this device's setup?" before importing, then strips the fragment from the
-  URL.
+  the URL **fragment** (never sent to the server). Opening it strips the fragment from the
+  URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
+  (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
+  "Replace this device's setup?"; either answer, or dismissing a link that cannot be read,
+  forgets the link.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
-  AirDrop, iCloud Drive). Also serves as the backup.
+  AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
+  and question as a link.
 - The setup JSON carries a schema version and is validated on import; invalid input is
   rejected with a clear message.
 
@@ -253,7 +256,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 ### 5.11 Storage and privacy
 
 - `localStorage`: setup and preview per plan, and the ID of the last used plan.
-  `sessionStorage`: token and OAuth login state. Nothing else.
+  `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
+  Nothing else.
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.

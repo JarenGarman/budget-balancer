@@ -28,5 +28,6 @@ export function fullSetup(planId = 'plan-1'): Setup {
     incomeSources: [fullIncomeSource()],
     weights: { S: 0, A: 3, B: 4, C: 8, D: 16 },
     shares: { need: 55, want: 25, savings: 20 },
+    roundingUnit: 5000,
   };
 }

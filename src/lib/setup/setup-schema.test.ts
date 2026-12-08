@@ -1,6 +1,12 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARES, DEFAULT_WEIGHTS, type Setup } from '../domain/types';
+import {
+  DEFAULT_ROUNDING_UNIT,
+  DEFAULT_SHARES,
+  DEFAULT_WEIGHTS,
+  ROUNDING_UNITS,
+  type Setup,
+} from '../domain/types';
 import { planningIncome } from '../domain/income';
 import { suggestForGroup } from '../domain/suggest';
 import {
@@ -27,6 +33,7 @@ describe('defaultSetup', () => {
       incomeSources: [],
       weights: DEFAULT_WEIGHTS,
       shares: DEFAULT_SHARES,
+      roundingUnit: DEFAULT_ROUNDING_UNIT,
     });
   });
 
@@ -154,10 +161,28 @@ describe('parseSetup', () => {
       }),
     ],
     ['a fractional share', (s) => ({ ...s, shares: { need: 49.5, want: 30.5, savings: 20 } })],
+    ['a rounding unit of 0', (s) => ({ ...s, roundingUnit: 0 })],
+    ['a negative rounding unit', (s) => ({ ...s, roundingUnit: -1000 })],
+    ['a rounding unit not offered', (s) => ({ ...s, roundingUnit: 3000 })],
+    ['a rounding unit as text', (s) => ({ ...s, roundingUnit: '1000' })],
   ];
 
   it.each(broken)('rejects %s as invalid', (_, breakIt) => {
     expect(parseSetup(breakIt(fullSetup()))).toEqual({ ok: false, error: 'invalid' });
+  });
+
+  it('gives a setup with no rounding unit (saved before it was a setting) whole dollars', () => {
+    const rest: Partial<Setup> = fullSetup();
+    delete rest.roundingUnit;
+    expect(parseSetup(rest)).toEqual({
+      ok: true,
+      value: { ...fullSetup(), roundingUnit: DEFAULT_ROUNDING_UNIT },
+    });
+    expect(DEFAULT_ROUNDING_UNIT).toBe(1000);
+  });
+
+  it.each(ROUNDING_UNITS)('accepts the offered rounding unit %j', (roundingUnit) => {
+    expect(parseSetup({ ...fullSetup(), roundingUnit }).ok).toBe(true);
   });
 
   it('accepts a set-aside equal to net pay', () => {

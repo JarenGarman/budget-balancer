@@ -3,6 +3,7 @@ import {
   appErrorMessage,
   authErrorMessage,
   loadProblemMessage,
+  shareErrorMessage,
   unsavedMessage,
   ynabErrorMessage,
 } from './messages';
@@ -102,5 +103,25 @@ describe('unsavedMessage', () => {
     [{ setup: false, preview: false }, null],
   ])('describes %o', (unsaved, text) => {
     expect(unsavedMessage(unsaved)).toBe(text);
+  });
+});
+
+describe('shareErrorMessage', () => {
+  it.each([
+    ['corrupt', 'link', 'This setup link is damaged and could not be read.'],
+    ['corrupt', 'file', 'This setup file is damaged and could not be read.'],
+    [
+      'unsupported_version',
+      'link',
+      'A newer version of Budget Balancer made this setup. Reload the page to update the app, then open the link again.',
+    ],
+    [
+      'unsupported_version',
+      'file',
+      'A newer version of Budget Balancer made this setup. Reload the page to update the app, then import the file again.',
+    ],
+    ['invalid', 'file', 'This setup file does not hold a valid setup, so nothing was imported.'],
+  ] as const)('explains %s from a %s', (error, source, text) => {
+    expect(shareErrorMessage(error, source)).toBe(text);
   });
 });

@@ -1,0 +1,325 @@
+// @vitest-environment node
+// Share links are decoded with CompressionStream fed from Blob.stream(), which jsdom's Blob lacks;
+// browsers and Node have it.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveToken } from '../auth/oauth';
+import type { Setup } from '../domain/types';
+import { defaultSetup } from '../setup/setup-schema';
+import { encodeShareFragment } from '../setup/share';
+import { loadSetup, saveSetup, savePreview, emptyPreview } from '../setup/storage';
+import { fullSetup } from '../setup/test-fixtures';
+import { createAppStore, PENDING_SHARE_KEY, type AppStore } from './app.svelte';
+import { category, deferred, FailingStorage, FakeStorage, FakeYnab, plan } from './test-fixtures';
+import type { Result } from '../result';
+import type { YnabError } from '../ynab/client';
+import type { YnabCategory } from '../ynab/schemas';
+
+const NOW = 1_000_000;
+const CALLBACK = '#access_token=t&token_type=bearer&expires_in=7200&state=s';
+
+let storage: FakeStorage;
+let session: FakeStorage;
+let ynab: FakeYnab;
+
+function newStore(): AppStore {
+  return createAppStore({
+    storage,
+    session,
+    client: ynab.client,
+    now: () => NOW,
+    beginLogin: () => undefined,
+  });
+}
+
+/** A store signed in with plan `p1` open and categories `rent` and `dining` loaded. */
+async function openStore(): Promise<AppStore> {
+  saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+  const store = newStore();
+  await store.start('');
+  return store;
+}
+
+/** The share link fragment for `s`, with its `#`. */
+async function link(s: Setup): Promise<string> {
+  return `#${await encodeShareFragment(s)}`;
+}
+
+/** `fullSetup` for plan `p1`: tags rent, dining, roth, summer and car. */
+const shared = (planId = 'p1'): Setup => ({ ...fullSetup(planId), roundingUnit: 10_000 });
+
+beforeEach(() => {
+  storage = new FakeStorage();
+  session = new FakeStorage();
+  ynab = new FakeYnab();
+  ynab.plans = { ok: true, value: [plan('p1', 'Household')] };
+  ynab.categories.set('p1', { ok: true, value: [category('rent'), category('dining')] });
+});
+
+describe('a share link', () => {
+  it('is held through sign-in and offered once the plan has loaded', async () => {
+    const before = newStore();
+    await before.start(await link(shared()));
+    expect(before.phase).toBe('signed-out');
+    expect(before.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toMatch(/^#setup=/);
+
+    // YNAB's login leaves the page; a new page load comes back with the token.
+    session.setItem('bb.oauth.state', 's');
+    const after = newStore();
+    await after.start(CALLBACK);
+    expect(after.phase).toBe('ready');
+    expect(after.pendingImport).toEqual({
+      source: 'link',
+      ok: true,
+      setup: {
+        ...shared(),
+        categories: { rent: shared().categories.rent, dining: shared().categories.dining },
+      },
+      dropped: 3,
+      otherPlan: false,
+    });
+  });
+
+  it('is not offered until the categories have loaded', async () => {
+    saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+    const held = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('p1', held.promise);
+    const store = newStore();
+    const started = store.start(await link(shared()));
+    await Promise.resolve();
+    expect(store.pendingImport).toBeNull();
+    expect(store.canImport).toBe(false);
+    held.resolve({ ok: true, value: [category('rent')] });
+    await started;
+    expect(store.pendingImport).toMatchObject({ ok: true, dropped: 4 });
+  });
+
+  it('stays held when the categories fail to load', async () => {
+    saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+    ynab.categories.set('p1', { ok: false, error: { kind: 'network' } });
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.phase).toBe('error');
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).not.toBeNull();
+
+    ynab.categories.set('p1', { ok: true, value: [category('rent')] });
+    await store.retry();
+    expect(store.pendingImport).toMatchObject({ ok: true });
+  });
+
+  it('warns when the setup was made on another plan, and imports it into this one', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared('other')));
+    expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: true });
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.planId).toBe('p1');
+  });
+
+  it('is offered at once when it arrives while a plan is open', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true, dropped: 3 });
+  });
+
+  it('is dropped if another plan opens while it is read', async () => {
+    ynab.plans = { ok: true, value: [plan('p1'), plan('p2')] };
+    storage.setItem('bb:last-plan', 'p1');
+    const store = await openStore();
+    const held = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('p2', held.promise);
+    const offered = store.openShareLink(await link(shared()));
+    const opened = store.choosePlan('p2');
+    await offered;
+    expect(store.pendingImport).toBeNull();
+    held.resolve({ ok: true, value: [category('rent')] });
+    await opened;
+    expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: true, dropped: 4 });
+  });
+
+  it('reports a damaged link', async () => {
+    const store = await openStore();
+    await store.openShareLink('#setup=%%%');
+    expect(store.pendingImport).toEqual({ source: 'link', ok: false, error: 'corrupt' });
+  });
+
+  it('reports a link from a newer version', async () => {
+    const store = await openStore();
+    // The schema refuses to encode version 2, so this link is built by hand.
+    await store.openShareLink(
+      `#setup=${await encodeRaw(JSON.stringify({ ...shared(), version: 2 }))}`,
+    );
+    expect(store.pendingImport).toEqual({
+      source: 'link',
+      ok: false,
+      error: 'unsupported_version',
+    });
+  });
+});
+
+/** base64url(deflate-raw(text)), as a share link carries it, without schema checks. */
+async function encodeRaw(text: string): Promise<string> {
+  const stream = new Blob([new TextEncoder().encode(text)])
+    .stream()
+    .pipeThrough(new CompressionStream('deflate-raw'));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
+}
+
+describe('a setup file', () => {
+  it('is offered for import with stale categories counted', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    expect(store.pendingImport).toMatchObject({ source: 'file', ok: true, dropped: 3 });
+  });
+
+  it.each([
+    ['not JSON', 'nope', 'corrupt'],
+    ['not a setup', '{"version":1}', 'invalid'],
+  ])('is reported when it is %s', async (_, text, error) => {
+    const store = await openStore();
+    store.importFileText(text);
+    expect(store.pendingImport).toEqual({ source: 'file', ok: false, error });
+  });
+
+  it('is ignored before a plan has loaded', () => {
+    const store = newStore();
+    expect(store.canImport).toBe(false);
+    store.importFileText(JSON.stringify(shared()));
+    expect(store.pendingImport).toBeNull();
+  });
+});
+
+describe('deciding on an import', () => {
+  it('replaces and saves the setup, leaves the preview, and forgets the link', async () => {
+    const store = await openStore();
+    const preview = { ...emptyPreview(), done: ['rent'] };
+    store.updatePreview(() => preview);
+    await store.openShareLink(await link(shared()));
+    store.confirmImport();
+
+    expect(store.setup).toMatchObject({ planId: 'p1', roundingUnit: 10_000 });
+    expect(Object.keys(store.setup?.categories ?? {})).toEqual(['rent', 'dining']);
+    expect(loadSetup(storage, 'p1').value).toEqual(store.setup);
+    expect(store.preview).toEqual(preview);
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('keeps the setup when cancelled, and forgets the link', async () => {
+    const store = await openStore();
+    const before = store.setup;
+    await store.openShareLink(await link(shared()));
+    store.dismissImport();
+    expect(store.setup).toBe(before);
+    expect(loadSetup(storage, 'p1').value).toEqual(defaultSetup('p1'));
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('forgets a link that could not be read once it is dismissed', async () => {
+    const store = await openStore();
+    await store.openShareLink('#setup=%%%');
+    store.dismissImport();
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('saves over a saved setup that could not be read, since the user chose to replace it', async () => {
+    storage.setItem('bb:setup:p1', 'not json');
+    const store = await openStore();
+    expect(store.loadProblems.setup).toBe('corrupt');
+    store.importFileText(JSON.stringify(shared()));
+    store.confirmImport();
+    expect(store.loadProblems.setup).toBeNull();
+    expect(loadSetup(storage, 'p1').problem).toBeNull();
+  });
+
+  it('keeps the import on screen and flags it unsaved when the save fails', async () => {
+    storage = new FailingStorage((key, op) => key === 'bb:setup:p1' && op === 'set');
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    store.confirmImport();
+    expect(store.setup?.roundingUnit).toBe(10_000);
+    expect(store.unsaved.setup).toBe(true);
+    expect(store.pendingImport).toBeNull();
+  });
+
+  it('does nothing to confirm without a readable import', async () => {
+    const store = await openStore();
+    savePreview(storage, 'p1', emptyPreview());
+    saveSetup(storage, defaultSetup('p1'));
+    const before = store.setup;
+    store.confirmImport();
+    store.importFileText('nope');
+    store.confirmImport();
+    expect(store.setup).toBe(before);
+  });
+});
+
+describe('review fixes', () => {
+  it('keeps the link in memory when sessionStorage refuses it, without failing the app', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.phase).toBe('ready');
+    expect(store.error).toBeNull();
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+  });
+
+  it('starts normally when sessionStorage refuses a link opened at load', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.phase).toBe('ready');
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+  });
+
+  it('does not let a file import replace a link the user has not answered', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    store.importFileText(JSON.stringify(shared()));
+    expect(store.pendingImport?.source).toBe('link');
+  });
+
+  it('does not let a reload replace a pending file import with a held link', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    await store.reload();
+    expect(store.pendingImport?.source).toBe('file');
+    // The link is still held, and is offered once the file is answered.
+    store.dismissImport();
+    expect(session.getItem(PENDING_SHARE_KEY)).not.toBeNull();
+    await store.reload();
+    expect(store.pendingImport?.source).toBe('link');
+  });
+
+  it('forgets a held link whose decoding throws, so later loads are not stuck', async () => {
+    const store = await openStore();
+    vi.stubGlobal('DecompressionStream', undefined);
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    await expect(store.reload()).rejects.toThrow();
+    vi.unstubAllGlobals();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    await store.retry();
+    expect(store.phase).toBe('ready');
+  });
+
+  it('refuses to confirm an import prepared for another plan', async () => {
+    const store = await openStore();
+    const before = store.setup;
+    store.pendingImport = {
+      source: 'file',
+      ok: true,
+      setup: shared('p2'),
+      dropped: 0,
+      otherPlan: true,
+    };
+    store.confirmImport();
+    expect(store.setup).toBe(before);
+    expect(storage.getItem('bb:setup:p2')).toBeNull();
+  });
+});

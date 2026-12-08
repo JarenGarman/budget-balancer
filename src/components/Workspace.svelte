@@ -8,12 +8,17 @@
     type CategoryPatch,
     type Place,
   } from '../lib/domain/categorize';
-  import { buildChangeList, DEFAULT_ROUNDING_UNIT, toggleDone } from '../lib/domain/changes';
+  import { buildChangeList, toggleDone } from '../lib/domain/changes';
   import { isChangeable } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
   import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
   import type { Split } from '../lib/domain/split';
-  import type { Group, IncomeSource, Milli } from '../lib/domain/types';
+  import {
+    DEFAULT_ROUNDING_UNIT,
+    type Group,
+    type IncomeSource,
+    type Milli,
+  } from '../lib/domain/types';
   import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
@@ -21,6 +26,10 @@
   import GroupPanel from './GroupPanel.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
+  import ImportPrompt from './ImportPrompt.svelte';
+  import Settings from './Settings.svelte';
+  import ShareSetup from './ShareSetup.svelte';
+  import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
   import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
@@ -104,6 +113,13 @@
     incomeOpen = store.setup.incomeSources.length === 0;
   });
 
+  /** The Setup section (settings and sharing) starts closed: it is set up once and left. */
+  let setupOpen = $state(false);
+
+  function updateSettings(patch: SettingsPatch): void {
+    store.updateSetup((s) => ({ ...s, ...patch }));
+  }
+
   function updateIncome(incomeSources: IncomeSource[]): void {
     store.updateSetup((s) => ({ ...s, incomeSources }));
   }
@@ -122,7 +138,7 @@
       throw error;
     }
   });
-  const unit: Milli = DEFAULT_ROUNDING_UNIT;
+  let unit = $derived<Milli>(store.setup?.roundingUnit ?? DEFAULT_ROUNDING_UNIT);
 
   let hasPreview = $derived(
     Object.keys(store.preview.proposed).length > 0 || store.preview.handEdited.length > 0,
@@ -305,6 +321,18 @@
       </div>
     {/if}
 
+    {#if store.pendingImport !== null}
+      <ImportPrompt
+        pending={store.pendingImport}
+        onconfirm={() => {
+          store.confirmImport();
+        }}
+        ondismiss={() => {
+          store.dismissImport();
+        }}
+      />
+    {/if}
+
     {#if unsaved !== null}
       <p role="alert" class="banner">
         {unsaved} It stays on screen, but reloading the page will lose it.
@@ -367,6 +395,42 @@
       </h3>
       <div id="income-body" hidden={!incomeOpen}>
         <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+      </div>
+    </section>
+  {/if}
+
+  {#if store.setup !== null}
+    <section class="setup" aria-labelledby="setup-title">
+      <h3>
+        <button
+          type="button"
+          class="disclosure"
+          aria-expanded={setupOpen}
+          aria-controls="setup-body"
+          onclick={() => {
+            setupOpen = !setupOpen;
+          }}
+        >
+          <span class="marker" aria-hidden="true"></span>
+          <span id="setup-title">Setup</span>
+          <span class="total">settings and sharing</span>
+        </button>
+      </h3>
+      <div id="setup-body" hidden={!setupOpen}>
+        <Settings
+          weights={store.setup.weights}
+          shares={store.setup.shares}
+          roundingUnit={store.setup.roundingUnit}
+          onchange={updateSettings}
+        />
+        <h4>Share with another device</h4>
+        <ShareSetup
+          setup={store.setup}
+          canImport={store.canImport}
+          onimport={(text: string) => {
+            store.importFileText(text);
+          }}
+        />
       </div>
     </section>
   {/if}
@@ -458,8 +522,8 @@
 </div>
 
 <style>
-  /* Phone order: plan, banners, pinned summary, income, untagged, tabs, group, excluded,
-     changes. */
+  /* Phone order: plan, banners, pinned summary, income, setup, untagged, tabs, group,
+     excluded, changes. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -511,6 +575,7 @@
   .group,
   .excluded,
   .income,
+  .setup,
   .changes {
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -523,8 +588,13 @@
     margin-block-start: 0;
   }
 
-  .income h3 {
+  .income h3,
+  .setup h3 {
     margin: 0;
+  }
+
+  .setup h4 {
+    margin-block: var(--space-3) var(--space-2);
   }
 
   .disclosure {
@@ -553,7 +623,8 @@
     content: '▾';
   }
 
-  #income-body {
+  #income-body,
+  #setup-body {
     margin-block-start: var(--space-3);
   }
 
@@ -581,7 +652,7 @@
   @media (min-width: 1024px) {
     .workspace {
       grid-template-columns: minmax(0, 1fr) 20rem;
-      grid-template-rows: auto auto auto auto auto 1fr;
+      grid-template-rows: auto auto auto auto auto auto 1fr;
       align-content: start;
       align-items: start;
     }
@@ -598,28 +669,33 @@
       grid-area: 3 / 1;
     }
 
-    .untagged {
+    .setup {
       grid-area: 4 / 1;
     }
 
-    .groups {
+    .untagged {
       grid-area: 5 / 1;
     }
 
-    .excluded {
+    .groups {
       grid-area: 6 / 1;
     }
 
-    /* Spanning the Income and Untagged rows too, so a tall summary never stretches the plan bar. */
+    .excluded {
+      grid-area: 7 / 1;
+    }
+
+    /* Spanning the Income, Setup and Untagged rows too, so a tall summary never stretches the
+       plan bar. */
     .summary {
-      grid-area: 1 / 2 / 5 / 3;
+      grid-area: 1 / 2 / 6 / 3;
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: var(--space-3);
     }
 
     .changes {
-      grid-area: 5 / 2 / 7 / 3;
+      grid-area: 6 / 2 / 8 / 3;
     }
   }
 </style>

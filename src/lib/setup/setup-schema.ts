@@ -8,12 +8,22 @@
  * checked with `planningIncome` itself, and weights and amounts stay safe in any plan of fewer
  * than 90,000 categories. A setup that passes here therefore never makes them throw.
  *
+ * The rounding unit must be one of `ROUNDING_UNITS`; a setup without one (saved before it was a
+ * setting, still version 1) is given `DEFAULT_ROUNDING_UNIT`.
+ *
  * Objects drop keys they do not know. Category IDs `__proto__`, `prototype` and `constructor` are
  * dropped by Valibot's `record`, so stored or shared data cannot reach an object's prototype.
  */
 import * as v from 'valibot';
 import { planningIncome } from '../domain/income';
-import { DEFAULT_SHARES, DEFAULT_WEIGHTS, type IncomeSource, type Setup } from '../domain/types';
+import {
+  DEFAULT_ROUNDING_UNIT,
+  DEFAULT_SHARES,
+  DEFAULT_WEIGHTS,
+  ROUNDING_UNITS,
+  type IncomeSource,
+  type Setup,
+} from '../domain/types';
 import type { Result } from '../result';
 
 /** The only schema version this build reads and writes. */
@@ -107,6 +117,8 @@ export const SetupSchema: v.GenericSchema<unknown, Setup> = v.object({
     v.object({ need: ShareSchema, want: ShareSchema, savings: ShareSchema }),
     v.check((s) => s.need + s.want + s.savings === 100, 'shares must total 100'),
   ),
+  // Optional on input only: setups saved before the setting existed get whole dollars.
+  roundingUnit: v.optional(v.picklist(ROUNDING_UNITS), DEFAULT_ROUNDING_UNIT),
 });
 
 /** An empty setup for a plan: nothing tagged, no income, default weights and 50/30/20 shares. */
@@ -118,6 +130,7 @@ export function defaultSetup(planId: string): Setup {
     incomeSources: [],
     weights: { ...DEFAULT_WEIGHTS },
     shares: { ...DEFAULT_SHARES },
+    roundingUnit: DEFAULT_ROUNDING_UNIT,
   };
 }
 

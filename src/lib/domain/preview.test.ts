@@ -4,7 +4,7 @@ import { emptyPreview, type Preview } from '../setup/storage';
 import { category } from '../state/test-fixtures';
 import type { YnabCategory } from '../ynab/schemas';
 import { categoryRows, type CategoryRow } from './categorize';
-import { buildChangeList, DEFAULT_ROUNDING_UNIT, setProposal } from './changes';
+import { buildChangeList, setProposal } from './changes';
 import type { ChangeableGoal, Goal } from './goals';
 import {
   checkHandEdit,
@@ -15,7 +15,7 @@ import {
   shortfallMessage,
   suggest,
 } from './preview';
-import type { CategorySetup, GoalProposal, Setup } from './types';
+import { DEFAULT_ROUNDING_UNIT, type CategorySetup, type GoalProposal, type Setup } from './types';
 
 const UNIT = DEFAULT_ROUNDING_UNIT;
 
