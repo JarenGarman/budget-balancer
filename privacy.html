@@ -55,20 +55,25 @@
       <p>Everything stays in your browser, on your device:</p>
       <ul>
         <li>
-          <strong>Until you close the tab</strong> (session storage): the YNAB access token, a
-          one-time sign-in check, and a shared setup link waiting for a plan to open. The token also
-          expires after 2 hours.
+          <strong>For this tab only</strong> (session storage): the YNAB access token, a one-time
+          sign-in check, and a shared setup link waiting for a plan to open. The token stops working
+          2 hours after you connect. Session storage is kept while the tab is open, including across
+          reloads, and browsers may restore it when you reopen a closed tab.
         </li>
         <li>
-          <strong>Until you delete it</strong> (local storage): your setup for each plan
-          (Needs/Wants/Savings tags, tiers, locks and minimums by category ID, income sources and
-          amounts, shares, weights and rounding), your previewed goal changes, and the ID of the
-          plan you last opened.
+          <strong>Until you delete it</strong> (local storage): your setup for each plan (by plan
+          and category ID: Needs/Wants/Savings tags, tiers, locks, minimums and planning amounts;
+          your income sources with the names you give them, net pay, paychecks per year, set-aside
+          and retirement amounts; shares, weights and rounding), your previewed goal changes, and
+          the ID of the plan you last opened. Each previewed change also keeps a copy of that goal
+          as YNAB had it (amount, cadence and target date), so the app can tell when you have made
+          the change in YNAB.
         </li>
       </ul>
       <p>
-        Plan and category data read from YNAB are held only in the page's memory while it is open.
-        Nothing is sent to the developer or saved on any server.
+        Apart from those IDs and goal copies, plan and category data read from YNAB (names, groups,
+        assigned amounts) are held only in the page's memory while it is open. Nothing is sent to
+        the developer or saved on any server.
       </p>
 
       <h2>Who else can see it</h2>
@@ -109,11 +114,11 @@
       <ul>
         <li>
           In the app, choose <strong>Delete my data on this device</strong> (on the Connect screen
-          or under Setup). It removes everything listed above from this browser and signs you out.
+          or under Setup). It removes everything listed above from this browser and signs you out,
+          in every open tab of the app. If the browser refuses, the app says the deletion did not
+          finish.
         </li>
-        <li>
-          Or clear this site's data in your browser's settings. Closing the tab removes the token.
-        </li>
+        <li>Or clear this site's data in your browser's settings.</li>
         <li>You can also remove the app's access in your YNAB account settings.</li>
       </ul>
       <p>
