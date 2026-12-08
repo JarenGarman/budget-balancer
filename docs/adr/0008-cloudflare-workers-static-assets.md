@@ -48,7 +48,8 @@ differ from Cloudflare. CI runs `wrangler deploy --dry-run` to check the config 
   `pnpm-workspace.yaml`: an assets-only deploy runs neither.
 - The docs do not say outright that `_headers` applies to the single-page-application fallback.
   After the first deploy, check the CSP header on a deep link (README → Deploy).
-- Deploying is a manual step the owner runs or approves.
+- Deploying is a manual step the owner runs or approves. (Superseded by
+  [ADR 0011](0011-deploy-from-ci-on-main.md): a push to `main` deploys from CI.)
 
 ## As built
 

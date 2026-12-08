@@ -73,6 +73,23 @@ Production: <https://budget.garman.one/>, with the privacy policy at
 <https://budget.garman.one/privacy> (Cloudflare redirects `/privacy.html` there). First
 deployed 2026-12-08.
 
+Every push to `main` deploys once CI's checks pass: the `deploy` job in
+[`ci.yml`](.github/workflows/ci.yml) builds with the production client ID and runs
+`wrangler deploy` ([ADR 0011](docs/adr/0011-deploy-from-ci-on-main.md)).
+
+One-time setup for automatic deploys:
+
+1. In Cloudflare, open **My Profile → API Tokens → Create Token** and use the **Edit Cloudflare
+   Workers** template. Limit it to your account and to the zone of your domain (the custom
+   domain route needs the zone).
+2. In GitHub, open **Settings → Environments**, create `production`, and under **Deployment
+   branches and tags** allow only `main`.
+3. In that environment, add the secrets `CLOUDFLARE_API_TOKEN` (the token) and
+   `CLOUDFLARE_ACCOUNT_ID` (from the Cloudflare account overview), and the variable
+   `VITE_YNAB_CLIENT_ID` (the production client ID). The deploy fails if the variable is missing.
+4. In **Settings → Rules**, require a pull request and the `check` and `audit` checks on `main`:
+   a merge is a deploy.
+
 Before the first deploy:
 
 1. In [`wrangler.jsonc`](wrangler.jsonc), add your subdomain as a custom domain:
@@ -80,10 +97,9 @@ Before the first deploy:
    must be on Cloudflare.
 2. In YNAB's developer settings, add `https://budget.example.com/` (your subdomain, with the
    trailing slash) as a redirect URI of your OAuth application.
-3. Put the client ID in `.env` (see [Setup](#setup)): it is built into the site.
-4. Sign in to Cloudflare: `pnpm exec wrangler login`.
 
-Then build and deploy:
+To deploy by hand (a redeploy, or when CI is down), put the client ID in `.env` (see
+[Setup](#setup)), sign in with `pnpm exec wrangler login`, then:
 
 ```bash
 pnpm build && pnpm exec wrangler deploy
@@ -100,11 +116,13 @@ curl -sI https://budget.example.com/any/path | grep -i content-security-policy
 
 ## Configuration
 
-| Variable              | Where  | Purpose                                  |
-| --------------------- | ------ | ---------------------------------------- |
-| `VITE_YNAB_CLIENT_ID` | `.env` | Client ID of your YNAB OAuth application |
+| Variable                | Where                                | Purpose                                  |
+| ----------------------- | ------------------------------------ | ---------------------------------------- |
+| `VITE_YNAB_CLIENT_ID`   | `.env`; `production` environment var | Client ID of your YNAB OAuth application |
+| `CLOUDFLARE_API_TOKEN`  | `production` environment secret      | Lets CI deploy the Worker                |
+| `CLOUDFLARE_ACCOUNT_ID` | `production` environment secret      | Cloudflare account CI deploys to         |
 
-`.env` is gitignored. `.env.example` lists every variable.
+`.env` is gitignored. `.env.example` lists every `.env` variable.
 
 ## Design decisions
 
