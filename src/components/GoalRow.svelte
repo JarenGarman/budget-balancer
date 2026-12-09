@@ -273,4 +273,21 @@
     color: var(--on-accent);
     font-weight: 700;
   }
+  /* Forced colours (Windows High Contrast) drop the Mauve fill, so the selection would look like
+     the rest. Fill it with the user's own Highlight colours instead. An outline would hide the
+     focus ring, which in the tier group sits on the selected item. */
+  @media (forced-colors: active) {
+    .tiers [aria-checked='true'],
+    .lock[aria-pressed='true'] {
+      forced-color-adjust: none;
+      background: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+
+    .tiers [aria-checked='true']:focus-visible,
+    .lock[aria-pressed='true']:focus-visible {
+      outline-color: CanvasText;
+    }
+  }
 </style>

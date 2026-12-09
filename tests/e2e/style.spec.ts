@@ -235,22 +235,55 @@ test.describe('forced colours', () => {
   // Screenshots: see 'group colours'.
   test.use({ bypassCSP: true });
 
-  test('a selected tier stands out, and keeps its focus ring when focused', async ({ page }) => {
+  /** The colour a system colour keyword (e.g. `Highlight`) resolves to in forced colours. */
+  async function systemColour(page: Page, keyword: string): Promise<string> {
+    return page.evaluate((name) => {
+      const probe = document.createElement('span');
+      probe.style.setProperty('forced-color-adjust', 'none');
+      probe.style.setProperty('color', name);
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, keyword);
+  }
+
+  /** A focus ring is drawn: a solid outline of non-zero width, in a visible colour. */
+  async function expectFocusRing(locator: Locator): Promise<void> {
+    await expect(locator).toBeFocused();
+    expect(await locator.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    expect(await styleOf(locator, 'outline-style')).toBe('solid');
+    expect(await styleOf(locator, 'outline-width')).toBe('3px');
+    expect(await styleOf(locator, 'outline-color')).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  }
+
+  test('a selected tier uses the theme highlight and keeps its focus ring', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await mockYnab(page);
     await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
     await connect(page);
     const tiers = page.getByRole('radiogroup', { name: /Rent/ });
     const selected = tiers.getByRole('radio', { name: 'B', exact: true });
-    const other = tiers.getByRole('radio', { name: 'A', exact: true });
     await selected.focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
-    await expect(selected).toBeFocused();
-    expect(await styleOf(selected, 'outline-offset')).toBe('2px');
-    expect(await styleOf(selected, 'background-color')).not.toBe(
-      await styleOf(other, 'background-color'),
-    );
+    await expectFocusRing(selected);
+    expect(await styleOf(selected, 'background-color')).toBe(await systemColour(page, 'Highlight'));
+    expect(await styleOf(selected, 'color')).toBe(await systemColour(page, 'HighlightText'));
+  });
+
+  test('a selected tab uses the theme highlight and keeps its focus ring', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await page.setViewportSize({ width: 600, height: 900 });
+    await connect(page);
+    const tab = page.getByRole('tab', { name: 'Needs' });
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Wants' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expectFocusRing(tab);
+    expect(await styleOf(tab, 'background-color')).toBe(await systemColour(page, 'Highlight'));
   });
 
   test('the summary bars still show their fill', async ({ page }) => {

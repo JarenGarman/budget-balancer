@@ -752,4 +752,19 @@
       grid-area: 6 / 2 / 8 / 3;
     }
   }
+  /* Forced colours (Windows High Contrast) drop the Mauve fill, so the selection would look like
+     the rest. Fill it with the user's own Highlight colours instead. An outline would hide the
+     focus ring, which sits on the selected tab. */
+  @media (forced-colors: active) {
+    .tabs [role='tab'][aria-selected='true'] {
+      forced-color-adjust: none;
+      background: Highlight;
+      border-color: Highlight;
+      color: HighlightText;
+    }
+
+    .tabs [role='tab'][aria-selected='true']:focus-visible {
+      outline-color: CanvasText;
+    }
+  }
 </style>
