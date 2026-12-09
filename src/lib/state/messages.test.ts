@@ -28,7 +28,7 @@ describe('ynabErrorMessage', () => {
 
   it('explains the rate limit', () => {
     expect(ynabErrorMessage({ kind: 'rate_limited' })).toBe(
-      'YNAB allows 200 requests an hour and that limit is reached. Each request counts for one hour, so try again within the hour.',
+      'YNAB allows 200 requests an hour and that limit is reached. Try again later; it can take up to an hour.',
     );
   });
 
