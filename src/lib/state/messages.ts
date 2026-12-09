@@ -25,7 +25,9 @@ export function ynabErrorMessage(error: ShownYnabError): string {
     case 'network':
       return 'Could not reach YNAB. Check your connection and try again.';
     case 'rate_limited':
-      return 'YNAB allows 200 requests an hour and that limit is reached. Try again later.';
+      // YNAB counts requests in a rolling one-hour window, so the wait is at most an hour. The
+      // exact wait is unknown: YNAB sends no Retry-After, and its CORS headers expose none.
+      return 'YNAB allows 200 requests an hour and that limit is reached. Each request counts for one hour, so try again within the hour.';
     case 'http':
       return `YNAB returned an error (status ${String(error.status)}). Try again later.`;
     case 'invalid_response':

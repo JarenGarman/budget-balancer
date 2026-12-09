@@ -55,7 +55,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
  *
  * - `unauthorized`: 401, or a token that is not a valid bearer token; either way the user must
  *   reconnect.
- * - `rate_limited`: 429; YNAB allows 200 requests per hour per token.
+ * - `rate_limited`: 429; YNAB allows 200 requests per hour per token, in a rolling window. It
+ *   carries no wait: YNAB sends no `Retry-After`, and a browser could not read one anyway, since
+ *   YNAB's `Access-Control-Expose-Headers` is empty.
  * - `network`: `fetch` rejected, the body could not be read (offline, DNS, CORS, connection
  *   dropped), or the request took longer than 30 seconds.
  * - `aborted`: the caller cancelled the request through its `signal`. This is not a failure to
