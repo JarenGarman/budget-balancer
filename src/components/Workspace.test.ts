@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { category, deferred, FailingStorage, FakeStorage } from '../lib/state/test-fixtures';
+import {
+  category,
+  deferred,
+  FailingStorage,
+  FakeStorage,
+  unread,
+} from '../lib/state/test-fixtures';
 import type { Result } from '../lib/result';
 import type { YnabError } from '../lib/ynab/client';
 import type { YnabCategory } from '../lib/ynab/schemas';
@@ -33,6 +39,48 @@ describe('Workspace', () => {
     render(Workspace, { store });
     expect(screen.getByRole('heading', { level: 2, name: 'Household' })).toBeTruthy();
     expect(screen.getByText('2 categories loaded')).toBeTruthy();
+  });
+
+  it('names the categories YNAB sent malformed', async () => {
+    stubViewport(true);
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [category('c1')] });
+    rig.ynab.skipped.set('p1', [unread('g', 'Groceries')]);
+    await rig.store.start('');
+    if (rig.store.planId === null) await rig.store.choosePlan('p1');
+    render(Workspace, { store: rig.store });
+
+    const text =
+      '1 category from YNAB could not be read and is left out of the totals: Groceries (goal_type).';
+    const matches = screen.getAllByText(text);
+    const shown = matches.find((element) => element.classList.contains('banner'));
+    const announced = matches.find((element) => element.getAttribute('role') === 'status');
+    expect(matches).toHaveLength(2);
+    expect(shown?.getAttribute('aria-hidden')).toBe('true');
+    expect(announced).toBeDefined();
+  });
+
+  it('announces skipped categories in a status region that was already on the page', async () => {
+    stubViewport(true);
+    const { store, ynab } = await ready();
+    render(Workspace, { store });
+    const regions = new Set(document.querySelectorAll('[role="status"]'));
+
+    ynab.skipped.set('p1', [unread('g', 'Groceries')]);
+    await store.reload();
+    const notice = (await screen.findAllByText(/Groceries \(goal_type\)/)).find(
+      (element) => element.getAttribute('role') === 'status',
+    );
+    const region = notice?.closest('[role="status"]') ?? null;
+    if (region === null) throw new Error('the notice is not in a status region');
+    expect(regions.has(region)).toBe(true);
+  });
+
+  it('shows no skipped-category notice when every category was read', async () => {
+    stubViewport(true);
+    const { store } = await ready();
+    render(Workspace, { store });
+    expect(screen.queryByText(/could not be read and (is|are) left out/)).toBeNull();
   });
 
   describe('on a phone', () => {

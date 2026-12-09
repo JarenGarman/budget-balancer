@@ -1,6 +1,12 @@
 /** Test doubles for the app store. Not imported by app code. */
 import type { Result } from '../result';
-import type { RequestOptions, YnabClient, YnabError } from '../ynab/client';
+import type {
+  CategoryList,
+  RequestOptions,
+  UnreadCategory,
+  YnabClient,
+  YnabError,
+} from '../ynab/client';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 
 /** An in-memory `Storage`, so tests never touch the real browser storage. */
@@ -71,6 +77,8 @@ export interface Call {
 export class FakeYnab {
   plans: Reply<PlanSummary[]> = { ok: true, value: [] };
   categories = new Map<string, Reply<YnabCategory[]>>();
+  /** Categories a successful category reply lists as skipped, per plan; none when unset. */
+  skipped = new Map<string, UnreadCategory[]>();
   readonly calls: Call[] = [];
 
   readonly client = (token: string): YnabClient => ({
@@ -80,9 +88,26 @@ export class FakeYnab {
     },
     listCategories: (planId: string, options?: RequestOptions) => {
       this.calls.push({ token, method: 'listCategories', planId, signal: options?.signal });
-      return Promise.resolve(this.categories.get(planId) ?? { ok: true, value: [] });
+      const none: Result<YnabCategory[], YnabError> = { ok: true, value: [] };
+      return Promise.resolve(this.categories.get(planId) ?? none).then(
+        (reply): Result<CategoryList, YnabError> =>
+          reply.ok
+            ? {
+                ok: true,
+                value: { categories: reply.value, skipped: this.skipped.get(planId) ?? [] },
+              }
+            : reply,
+      );
     },
   });
+}
+
+/** A category YNAB sent malformed, as the client reports it. */
+export function unread(
+  id: string | null,
+  name: string | null = `Category ${String(id)}`,
+): UnreadCategory {
+  return { id, name, field: 'goal_type' };
 }
 
 /** A plan summary with the given ID and name. */

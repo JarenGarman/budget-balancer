@@ -33,7 +33,12 @@
   import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
-  import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
+  import {
+    appErrorMessage,
+    loadProblemMessage,
+    skippedCategoriesMessage,
+    unsavedMessage,
+  } from '../lib/state/messages';
 
   interface Props {
     store: AppStore;
@@ -95,6 +100,8 @@
   );
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  let skipped = $derived(skippedCategoriesMessage(store.skippedCategories));
 
   // Read only inside the `store.setup !== null` block below.
   let monthlyIncome = $derived(planningIncome(store.setup?.incomeSources ?? []).monthly);
@@ -271,6 +278,9 @@
     {/if}
   </header>
 
+  <!-- Always mounted (and out of the layout), so screen readers announce a new notice. -->
+  <p role="status" class="visually-hidden">{skipped ?? ''}</p>
+
   <div class="banners">
     {#if store.phase === 'expired'}
       <div role="alert" class="banner">
@@ -332,6 +342,11 @@
           store.dismissImport();
         }}
       />
+    {/if}
+
+    {#if skipped !== null}
+      <!-- Read out by the status line above, which stays mounted so the change is announced. -->
+      <p class="banner" aria-hidden="true">{skipped}</p>
     {/if}
 
     {#if unsaved !== null}

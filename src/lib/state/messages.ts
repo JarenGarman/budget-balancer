@@ -2,6 +2,7 @@
 import type { AuthError } from '../auth/oauth';
 import type { ShareError } from '../setup/share';
 import type { LoadProblem } from '../setup/storage';
+import type { UnreadCategory } from '../ynab/client';
 import type { AppError, LoadProblems, PendingImport, ShownYnabError, Unsaved } from './app.svelte';
 
 /** Why a sign-in was refused, for the Connect screen. */
@@ -17,15 +18,16 @@ export function authErrorMessage(reason: AuthError): string {
 }
 
 /**
- * Why a YNAB request failed. An `invalid_response` detail can name a category, which is the
- * user's own text: fine to show, never to log.
+ * Why a YNAB request failed. An `invalid_response` detail is a path in the response,
+ * `response body` or `body is not JSON`: never a value from it.
  */
 export function ynabErrorMessage(error: ShownYnabError): string {
   switch (error.kind) {
     case 'network':
       return 'Could not reach YNAB. Check your connection and try again.';
     case 'rate_limited':
-      return 'YNAB allows 200 requests an hour and that limit is reached. Try again later.';
+      // No exact wait is known; see `rate_limited` in `YnabError`.
+      return 'YNAB allows 200 requests an hour and that limit is reached. Try again later; it can take up to an hour.';
     case 'http':
       return `YNAB returned an error (status ${String(error.status)}). Try again later.`;
     case 'invalid_response':
@@ -68,6 +70,23 @@ export function unsavedMessage(unsaved: Unsaved): string | null {
   if (what.length === 0) return null;
   const changes = what.length === 1 ? 'change' : 'changes';
   return `Your latest ${what.join(' and ')} ${changes} could not be saved on this device.`;
+}
+
+/**
+ * Which categories YNAB sent malformed and the app left out, with the field that failed; `null`
+ * when none were. Names are the user's own text (fine to show); categories with no readable name
+ * are counted.
+ */
+export function skippedCategoriesMessage(skipped: readonly UnreadCategory[]): string | null {
+  if (skipped.length === 0) return null;
+  const named = skipped.flatMap(({ name, field }) =>
+    name === null ? [] : [field === null ? name : `${name} (${field})`],
+  );
+  const unnamed = skipped.length - named.length;
+  const listed = unnamed === 0 ? named : [...named, `${String(unnamed)} with no name`];
+  const count = skipped.length === 1 ? '1 category' : `${String(skipped.length)} categories`;
+  const verb = skipped.length === 1 ? 'is' : 'are';
+  return `${count} from YNAB could not be read and ${verb} left out of the totals: ${listed.join(', ')}.`;
 }
 
 /** Why a setup link or file could not be imported. */

@@ -87,7 +87,90 @@ describe('CategoriesResponseSchema', () => {
     );
   });
 
-  it('reports a bad category at its full path in the response', () => {
+  /** A response with one visible group holding `categories`. */
+  function oneGroup(categories: unknown[]): unknown {
+    return {
+      data: {
+        category_groups: [
+          { id: 'g1', name: 'Bills', hidden: false, internal: false, deleted: false, categories },
+        ],
+      },
+    };
+  }
+
+  it('skips a bad category and keeps the good ones in its group', () => {
+    const bad = { ...validCategory(), id: 'c2', name: 'Groceries', goal_type: 'XYZ' };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([validCategory(), bad]));
+
+    const group = parsed.data.category_groups[0];
+    expect(group?.categories.map((c) => c.id)).toEqual(['c1']);
+    expect(group?.skipped).toEqual([
+      { id: 'c2', name: 'Groceries', field: 'goal_type', ignorable: false },
+    ]);
+  });
+
+  it('records no name for a skipped category whose name is not text', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([{ ...validCategory(), name: 42 }]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: 'c1', name: null, field: 'name', ignorable: false },
+    ]);
+  });
+
+  it('records no name for a skipped category that is not an object', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([null]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: null, name: null, field: null, ignorable: false },
+    ]);
+  });
+
+  it.each(['hidden', 'deleted', 'internal'])(
+    'marks a skipped category as ignorable when its raw %s flag is true',
+    (flag) => {
+      const bad = { ...validCategory(), budgeted: 1.5, [flag]: true };
+      const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+      expect(parsed.data.category_groups[0]?.skipped).toEqual([
+        { id: 'c1', name: 'Rent', field: 'budgeted', ignorable: true },
+      ]);
+    },
+  );
+
+  it('does not treat a non-boolean flag as true', () => {
+    const bad = { ...validCategory(), hidden: 'yes' };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: 'c1', name: 'Rent', field: 'hidden', ignorable: false },
+    ]);
+  });
+
+  it.each(['', '   '])('records no name for a skipped category named %o', (name) => {
+    const bad = { ...validCategory(), name, budgeted: 1.5 };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+    expect(parsed.data.category_groups[0]?.skipped[0]?.name).toBeNull();
+  });
+
+  it('records no id for a skipped category whose id is not text', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([{ ...validCategory(), id: 7 }]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: null, name: 'Rent', field: 'id', ignorable: false },
+    ]);
+  });
+
+  it('gives the path of a nested field without its value', () => {
+    const parsed = v.parse(
+      CategoriesResponseSchema,
+      oneGroup([without(validCategory(), 'budgeted')]),
+    );
+    const skipped = parsed.data.category_groups[0]?.skipped[0];
+    expect(skipped?.field).toBe('budgeted');
+    expect(JSON.stringify(skipped)).not.toContain('1500000');
+  });
+
+  it('skips nothing in the fixture', () => {
+    const parsed = v.parse(CategoriesResponseSchema, fixture);
+    expect(parsed.data.category_groups.flatMap((g) => g.skipped)).toEqual([]);
+  });
+
+  it('rejects a group whose categories are not a list', () => {
     const result = v.safeParse(CategoriesResponseSchema, {
       data: {
         category_groups: [
@@ -97,13 +180,31 @@ describe('CategoriesResponseSchema', () => {
             hidden: false,
             internal: false,
             deleted: false,
-            categories: [{ ...validCategory(), goal_type: 'XYZ' }],
+            categories: {},
           },
         ],
       },
     });
     expect(result.success).toBe(false);
-    expect(issuePaths(result)).toContain('data.category_groups.0.categories.0.goal_type');
+    expect(issuePaths(result)).toContain('data.category_groups.0.categories');
+  });
+
+  it('rejects a bad group even when its categories are valid', () => {
+    const result = v.safeParse(CategoriesResponseSchema, {
+      data: {
+        category_groups: [
+          {
+            id: 'g1',
+            hidden: false,
+            internal: false,
+            deleted: false,
+            categories: [validCategory()],
+          },
+        ],
+      },
+    });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain('data.category_groups.0.name');
   });
 
   it('drops fields the app does not use', () => {

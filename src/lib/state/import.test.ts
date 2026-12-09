@@ -9,7 +9,15 @@ import { encodeShareFragment } from '../setup/share';
 import { loadSetup, saveSetup, savePreview, emptyPreview } from '../setup/storage';
 import { fullSetup } from '../setup/test-fixtures';
 import { createAppStore, PENDING_SHARE_KEY, type AppStore } from './app.svelte';
-import { category, deferred, FailingStorage, FakeStorage, FakeYnab, plan } from './test-fixtures';
+import {
+  category,
+  deferred,
+  FailingStorage,
+  FakeStorage,
+  FakeYnab,
+  plan,
+  unread,
+} from './test-fixtures';
 import type { Result } from '../result';
 import type { YnabError } from '../ynab/client';
 import type { YnabCategory } from '../ynab/schemas';
@@ -106,6 +114,16 @@ describe('a share link', () => {
     ynab.categories.set('p1', { ok: true, value: [category('rent')] });
     await store.retry();
     expect(store.pendingImport).toMatchObject({ ok: true });
+  });
+
+  it('keeps the settings of a category YNAB sent malformed', async () => {
+    ynab.skipped.set('p1', [unread('roth', 'Roth IRA'), unread(null, null)]);
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+
+    expect(store.pendingImport).toMatchObject({ ok: true, dropped: 2 });
+    const categories = store.pendingImport?.ok === true ? store.pendingImport.setup.categories : {};
+    expect(Object.keys(categories).sort()).toEqual(['dining', 'rent', 'roth']);
   });
 
   it('warns when the setup was made on another plan, and imports it into this one', async () => {

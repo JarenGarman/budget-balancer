@@ -4,6 +4,7 @@ import {
   authErrorMessage,
   loadProblemMessage,
   shareErrorMessage,
+  skippedCategoriesMessage,
   unsavedMessage,
   ynabErrorMessage,
 } from './messages';
@@ -27,7 +28,7 @@ describe('ynabErrorMessage', () => {
 
   it('explains the rate limit', () => {
     expect(ynabErrorMessage({ kind: 'rate_limited' })).toBe(
-      'YNAB allows 200 requests an hour and that limit is reached. Try again later.',
+      'YNAB allows 200 requests an hour and that limit is reached. Try again later; it can take up to an hour.',
     );
   });
 
@@ -123,5 +124,42 @@ describe('shareErrorMessage', () => {
     ['invalid', 'file', 'This setup file does not hold a valid setup, so nothing was imported.'],
   ] as const)('explains %s from a %s', (error, source, text) => {
     expect(shareErrorMessage(error, source)).toBe(text);
+  });
+});
+
+describe('skippedCategoriesMessage', () => {
+  const unread = (name: string | null, field: string | null = 'goal_type') => ({
+    id: 'x',
+    name,
+    field,
+  });
+
+  it('says nothing when no category was skipped', () => {
+    expect(skippedCategoriesMessage([])).toBeNull();
+  });
+
+  it.each([
+    [
+      [unread('Groceries')],
+      '1 category from YNAB could not be read and is left out of the totals: Groceries (goal_type).',
+    ],
+    [
+      [unread('Groceries'), unread('Rent', 'budgeted')],
+      '2 categories from YNAB could not be read and are left out of the totals: Groceries (goal_type), Rent (budgeted).',
+    ],
+    [
+      [unread('Groceries', null)],
+      '1 category from YNAB could not be read and is left out of the totals: Groceries.',
+    ],
+    [
+      [unread(null)],
+      '1 category from YNAB could not be read and is left out of the totals: 1 with no name.',
+    ],
+    [
+      [unread('Groceries'), unread(null), unread(null)],
+      '3 categories from YNAB could not be read and are left out of the totals: Groceries (goal_type), 2 with no name.',
+    ],
+  ])('describes %o', (skipped, text) => {
+    expect(skippedCategoriesMessage(skipped)).toBe(text);
   });
 });

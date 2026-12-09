@@ -35,7 +35,7 @@ import {
   type LoadProblem,
   type Preview,
 } from '../setup/storage';
-import type { YnabClient, YnabError } from '../ynab/client';
+import type { UnreadCategory, YnabClient, YnabError } from '../ynab/client';
 import { forgetAppData } from './forget';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
 
@@ -145,7 +145,12 @@ export class AppStore {
   /** The open plan's ID; `null` until a plan is chosen. */
   planId = $state<string | null>(null);
   /** The open plan's categories, as last loaded; empty while a plan first loads. */
-  categories = $state.raw<YnabCategory[]>([]);
+  categories = $state.raw<readonly YnabCategory[]>([]);
+  /**
+   * The open plan's categories that YNAB sent malformed, so they are not in {@link categories}.
+   * Their settings are kept, including on import. Names are the user's own text: never log them.
+   */
+  skippedCategories = $state.raw<readonly UnreadCategory[]>([]);
   /** The open plan's setup; `null` until a plan is chosen. */
   setup = $state.raw<Setup | null>(null);
   /** The open plan's preview. */
@@ -451,8 +456,9 @@ export class AppStore {
     if (planId === null) return;
     await this.#request(
       (client, signal) => client.listCategories(planId, { signal }),
-      async (categories) => {
+      async ({ categories, skipped }) => {
         this.categories = categories;
+        this.skippedCategories = skipped;
         this.categoriesLoaded = true;
         this.phase = 'ready';
         await this.#offerHeldLink();
@@ -543,7 +549,8 @@ export class AppStore {
     const { setup, dropped } = reconcile(
       read.value,
       planId,
-      this.categories.map((c) => c.id),
+      // A skipped category still exists in YNAB: keep its settings for when it reads again.
+      [...this.categories, ...this.skippedCategories].flatMap((c) => (c.id === null ? [] : [c.id])),
     );
     return { source, ok: true, setup, dropped, otherPlan: read.value.planId !== planId };
   }
@@ -554,6 +561,7 @@ export class AppStore {
     this.setup = null;
     this.preview = emptyPreview();
     this.categories = [];
+    this.skippedCategories = [];
     this.categoriesLoaded = false;
     this.pendingImport = null;
     this.loadProblems = NO_PROBLEMS;

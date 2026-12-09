@@ -21,6 +21,7 @@ import {
   FailingStorage,
   FullStorage,
   plan,
+  unread,
   type Call,
 } from './test-fixtures';
 import type { Result } from '../result';
@@ -154,6 +155,58 @@ describe('choosing a plan', () => {
     expect(store.planId).toBe('only');
     expect(store.plan?.name).toBe('Household');
     expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+  });
+
+  it('keeps the names of categories YNAB sent malformed', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('only')] };
+    ynab.categories.set('only', { ok: true, value: [category('c1')] });
+    ynab.skipped.set('only', [unread('g', 'Groceries'), unread(null, null)]);
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    expect(store.phase).toBe('ready');
+    expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+    expect(store.skippedCategories).toEqual([unread('g', 'Groceries'), unread(null, null)]);
+  });
+
+  it('forgets the skipped categories of the previous plan', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    ynab.skipped.set('a', [unread('g', 'Groceries')]);
+    ynab.categories.set('b', { ok: false, error: { kind: 'network' } });
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('a');
+    expect(store.skippedCategories).toEqual([unread('g', 'Groceries')]);
+
+    await store.choosePlan('b');
+    expect(store.skippedCategories).toEqual([]);
+  });
+
+  it('clears the skipped categories when a reload reads them all', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('only')] };
+    ynab.skipped.set('only', [unread('g', 'Groceries')]);
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    ynab.skipped.delete('only');
+    await store.reload();
+    expect(store.skippedCategories).toEqual([]);
+  });
+
+  it('keeps the skipped categories when a reload fails', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('only')] };
+    ynab.skipped.set('only', [unread('g', 'Groceries')]);
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    ynab.categories.set('only', { ok: false, error: { kind: 'network' } });
+    await store.reload();
+    expect(store.phase).toBe('error');
+    expect(store.skippedCategories).toEqual([unread('g', 'Groceries')]);
   });
 
   it('shows the picker with no plans when YNAB has none', async () => {
