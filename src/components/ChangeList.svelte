@@ -80,9 +80,9 @@
   }
 
   .badge {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0 var(--space-1);
+    background: var(--surface-raised);
+    border-radius: var(--radius-pill);
+    padding: 0 var(--space-2);
     font-size: 0.875rem;
   }
 

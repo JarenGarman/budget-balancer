@@ -12,3 +12,6 @@ playwright-report/
 .claude/
 .hermes/
 skills-lock.json
+
+# Local brainstorming mockups and plan-execution ledgers (superpowers skills)
+.superpowers/

@@ -221,7 +221,8 @@
     display: grid;
     gap: var(--space-2);
     justify-items: start;
-    border: 1px solid var(--border);
+    background: var(--canvas);
+    border: 1px solid var(--surface-raised);
     border-radius: var(--radius);
     padding: var(--space-3);
     margin: 0;

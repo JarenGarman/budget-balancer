@@ -457,6 +457,25 @@ Priority P2 · Depends on: 4, 5, 9 · Branch: `feat/app-shell`
 
 _As built (PR #31):_ `createAppStore` returns an `AppStore`. `AppDeps` adds `beginLogin: (() => void) | null` (`null` when the build has no client ID; see `readClientId` in `config/config.ts`), read through `canConnect` and `connect()`. Extra state: `plan` (derived summary), `error: AppError | null` (`auth`, `ynab` (never `aborted`/`unauthorized`), `storage`, `unexpected`), `loadProblems` and `unsaved: { setup, preview }`; `setup` is `null` until a plan is open. Extra methods: `start(hash)` (page load; only an `isOAuthResponse` fragment, new in `oauth.ts`, consumes the login state, and `boot()` strips it from the URL first), `switchPlan()`, `retry()`, `replaceSavedData()`. The async methods never reject on an expected failure: YNAB errors, and a storage `DOMException` on any read or write, become `phase: 'error'`; any other throw becomes `unexpected` and is rethrown. At most one request is in flight, and starting one, expiry or `switchPlan` aborts the one before, whose result is dropped. 401 or an expired token clears the token and sets `expired` but keeps the plan, categories, setup and preview; an open plan stays in `Workspace` through `expired` and `error`. `updateSetup`/`updatePreview` throw `RangeError` on an invalid value or a setup for another plan, and do not save an entry listed in `loadProblems`; a failed save sets that entry's `unsaved` flag until it is next saved. Failing to save `bb:last-plan` (spec §5.1 and §5.11 updated to match) is ignored. Exports: `PreviewSchema` from `setup/storage.ts`; `openStorage` (`state/browser.ts`) returns `null` when site storage is blocked, and `main.ts` then shows a message. Layout: tabs below 768 px; three columns from 768 px; summary and changes in a side panel from 1024 px. Task 11 fills the group panels and the summary slot. Component tests stub `matchMedia` with `stubViewport`; e2e calls `mockYnab(page)` before the first `goto`, and it refuses (and records in `otherHosts`) every other non-localhost host.
 
+_As built (PR #52, issue #51):_ the visual design (ADR 0013) lives in `src/app.css`. Colours come
+from tokens defined once for each scheme (`--canvas`, `--surface`, `--surface-raised`, `--text`,
+`--muted`, `--border`, `--accent`, `--on-accent`, `--danger`, `--focus`, `--need`, `--want`,
+`--savings`, `--hover-border`, `--glow`), along with `--radius`, `--radius-pill`, `--duration`
+and `--ease`. Components use these tokens only: `src/styles.test.ts` fails on a colour literal in
+a `<style>` block, and `src/theme.test.ts` checks the token pairs the app uses for WCAG AA in both schemes. Its
+`contrastRatio` and `readTokens` helpers are private to that test file; there is no
+`src/theme.ts`. Accent and danger are not text on `--surface-raised` (about 4.45:1 in Latte).
+A `Record<Group, string>` in that test fails type checking until a new group gets its
+`[data-group]` rule.
+An element that belongs to one group carries `data-group="need|want|savings"`, which sets
+`--group`. A new group-coloured element needs that attribute, and text in a group colour goes on
+`--surface` only. Panels use `--surface` on the `--canvas` page. Hover, press and the primary
+glow are global rules that skip `:disabled`, and they turn off under `prefers-reduced-motion`.
+Under `forced-colors: active`, the selected tier (`[aria-checked='true']`), the pressed lock (`[aria-pressed='true']`) and the selected tab (`[aria-selected='true']`) are filled with the system `Highlight` and `HighlightText` colours, in scoped rules in `GoalRow.svelte` and `Workspace.svelte`, and keep a `CanvasText` focus ring. An outline there would hide focus. The hover tests run only on chromium-desktop, because every WebKit project is a touch iPhone. The font
+is `@fontsource-variable/manrope`, and `vite.config.ts` keeps `.woff2` files out of `data:`
+URLs for the CSP. The e2e `expectAccessible` waits for transitions to finish, and `a11y.spec.ts`
+runs in both colour schemes.
+
 - [ ] **Step 1: Failing tests:** store — callback stores token and lists plans; one plan → skips picker; 401 during `reload()` → phase `expired` and `preview` unchanged (**Review Focus 1**); after reconnect the last plan reloads. e2e — connect → plan picker → workspace shows plan name; the token is removed from the URL.
 - [ ] **Step 2–4:** FAIL → implement → PASS (all three Playwright projects).
 - [ ] **Step 5:** Layout: below 768 px one column with Needs/Wants/Savings tabs and a sticky summary slot; ≥ 1024 px three columns plus a side panel. Use `env(safe-area-inset-*)`.

@@ -52,5 +52,6 @@
   button[aria-current='true'] {
     font-weight: 700;
     border-width: 2px;
+    border-color: var(--accent);
   }
 </style>

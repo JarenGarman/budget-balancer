@@ -62,6 +62,7 @@
 
 <style>
   .confirm {
+    background: var(--surface);
     border: 2px solid var(--danger);
     border-radius: var(--radius);
     padding: var(--space-2) var(--space-3);
@@ -80,5 +81,14 @@
   .danger {
     border-color: var(--danger);
     color: var(--danger);
+  }
+
+  /* Stays red on hover: Mauve is the colour of a selection, not of deleting. The panel background
+     stays too, because Latte's red text is only 4.46:1 on the raised hover colour; a thicker red
+     edge is the hover cue instead. */
+  .danger:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--danger);
   }
 </style>

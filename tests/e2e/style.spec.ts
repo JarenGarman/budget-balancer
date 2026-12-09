@@ -1,0 +1,332 @@
+/**
+ * The visual design (ADR 0013) as it renders: Manrope loads from the app itself, controls answer
+ * hover, motion stops when the user asks for less, groups wear their colours, forced colours keep
+ * selections and focus visible, and nothing scrolls sideways.
+ */
+import type { Locator, Page } from '@playwright/test';
+import { connect, expect, mockYnab, seedSetup, test } from './fixtures';
+
+/** One computed style property of the element. */
+async function styleOf(locator: Locator, property: string): Promise<string> {
+  return locator.evaluate(
+    (element, name) => getComputedStyle(element).getPropertyValue(name),
+    property,
+  );
+}
+
+test('uses Manrope, served by the app', async ({ page }) => {
+  await mockYnab(page);
+  await page.goto('/');
+  // `fonts.load` answers the faces it loaded; `fonts.check` would also say true for a family that
+  // is not registered at all.
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('16px "Manrope Variable"')).map((face) => [
+      face.family,
+      face.status,
+    ]),
+  );
+  expect(loaded).toContainEqual(['Manrope Variable', 'loaded']);
+  expect(await styleOf(page.locator('body'), 'font-family')).toMatch(/^"?Manrope Variable"?,/);
+});
+
+test('the smallest font subset loads under the CSP', async ({ page }) => {
+  // Cyrillic Extended is Manrope's smallest subset, small enough for Vite to inline as a data:
+  // URL, which the CSP's font-src refuses (vite.config.ts keeps fonts as files). The fixture fails
+  // the test on a CSP violation.
+  await mockYnab(page);
+  await page.goto('/');
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('16px "Manrope Variable"', '\u0460')).map((face) => face.status),
+  );
+  expect(loaded).toContain('loaded');
+});
+
+test.describe('with a mouse', () => {
+  test.skip(({ isMobile }) => isMobile, 'Touch screens have no hover');
+
+  test('buttons respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await page.goto('/');
+    const connect = page.getByRole('button', { name: 'Connect YNAB' });
+    const before = await styleOf(connect, 'box-shadow');
+    await connect.hover();
+    await expect.poll(() => styleOf(connect, 'box-shadow')).not.toBe(before);
+  });
+
+  test('secondary buttons respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await connect(page);
+    const button = page.getByRole('button', { name: 'Switch plan' });
+    const before = await styleOf(button, 'background-color');
+    const border = await styleOf(button, 'border-color');
+    await button.hover();
+    await expect.poll(() => styleOf(button, 'background-color')).not.toBe(before);
+    await expect.poll(() => styleOf(button, 'border-color')).not.toBe(border);
+  });
+
+  test('unselected group tabs respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    // Tabs show below 768 px, in a narrow desktop window too.
+    await page.setViewportSize({ width: 600, height: 900 });
+    await connect(page);
+    const tab = page.getByRole('tab', { name: 'Wants' });
+    await expect(tab).toHaveAttribute('aria-selected', 'false');
+    const before = await styleOf(tab, 'background-color');
+    await tab.hover();
+    await expect.poll(() => styleOf(tab, 'background-color')).not.toBe(before);
+  });
+
+  test('the danger button responds to hover', async ({ page }) => {
+    await mockYnab(page);
+    await page.goto('/');
+    const button = page.getByRole('button', { name: 'Delete my data on this device' });
+    const before = await styleOf(button, 'box-shadow');
+    await button.hover();
+    await expect.poll(() => styleOf(button, 'box-shadow')).not.toBe(before);
+  });
+
+  test('a disabled button does not respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await page.goto('/');
+    const connect = page.getByRole('button', { name: 'Connect YNAB' });
+    await connect.evaluate((button) => {
+      button.setAttribute('disabled', '');
+    });
+    const border = await styleOf(connect, 'border-color');
+    await connect.hover({ force: true });
+    // Longer than the 150 ms transition, so a wrongly applied hover style would have settled.
+    await page.waitForTimeout(300);
+    expect(await styleOf(connect, 'box-shadow')).toBe('none');
+    expect(await styleOf(connect, 'border-color')).toBe(border);
+  });
+});
+
+test('controls move only when motion is welcome', async ({ page }) => {
+  await mockYnab(page);
+  await page.goto('/');
+  const connect = page.getByRole('button', { name: 'Connect YNAB' });
+  expect(await styleOf(connect, 'transition-duration')).not.toMatch(/^0s(, 0s)*$/);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await styleOf(connect, 'transition-duration')).toMatch(/^0s(, 0s)*$/);
+});
+
+/** The colour a token resolves to, as `getComputedStyle` reports colours (`rgb(…)`). */
+async function tokenColour(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    // An undefined token would leave the probe the inherited text colour, and a check against an
+    // element that falls back the same way would pass.
+    if (getComputedStyle(document.documentElement).getPropertyValue(name).trim() === '') {
+      throw new Error(`No ${name} token`);
+    }
+    const probe = document.createElement('span');
+    probe.style.setProperty('color', `var(${name})`);
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  }, token);
+}
+
+const RENT_ID = '00000000-0000-4000-8000-000000000301';
+const CAR_LOAN_ID = '00000000-0000-4000-8000-000000000304';
+const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
+const settings = { tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
+
+/** The [r, g, b] of a screenshot's pixel `at` (0–1) of the way across, halfway down. */
+async function pixelNearStart(page: Page, png: Buffer, at = 0.05): Promise<number[]> {
+  return page.evaluate(
+    async ({ base64, at }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (context === null) throw new Error('No 2D canvas');
+      context.drawImage(image, 0, 0);
+      const x = Math.round(image.width * at);
+      const y = Math.floor(image.height / 2);
+      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    },
+    { base64: png.toString('base64'), at },
+  );
+}
+
+const GROUPS = [
+  { name: 'Needs', token: '--need' },
+  { name: 'Wants', token: '--want' },
+  { name: 'Savings', token: '--savings' },
+] as const;
+
+test.describe('group colours', () => {
+  // WebKit reports the <style> Playwright injects to take a screenshot as a CSP violation. The
+  // app's own CSP compliance is checked by every other test; this one samples pixels.
+  test.use({ bypassCSP: true });
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`each group wears its own colour (${scheme})`, async ({ page, isMobile }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await mockYnab(page);
+      // $2,000 a month, so each group's bar is long enough to sample: Rent $1,500 (Needs, 75%),
+      // Groceries $650 (Wants, 32.5%), Car loan $350 (Savings, 17.5%).
+      await seedSetup(page, 2_000_000, {
+        [RENT_ID]: { ...settings, tag: 'need' },
+        [GROCERIES_ID]: { ...settings, tag: 'want' },
+        [CAR_LOAN_ID]: { ...settings, tag: 'savings' },
+      });
+      await connect(page);
+      await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+      const summary = page.getByRole('region', { name: 'Summary' });
+      for (const group of GROUPS) {
+        const colour = await tokenColour(page, group.token);
+        const label = summary.getByRole('listitem', { name: group.name }).locator('.name');
+        expect(await styleOf(label, 'color')).toBe(colour);
+        if (isMobile) {
+          const tab = page.getByRole('tab', { name: group.name });
+          expect(await styleOf(tab, 'border-bottom-color')).toBe(colour);
+        } else {
+          const heading = page.getByRole('heading', { level: 3, name: group.name, exact: true });
+          expect(await styleOf(heading, 'color')).toBe(colour);
+        }
+        // The bar's fill is drawn by a meter pseudo-element that getComputedStyle cannot read, so
+        // sample the drawn pixels near its start.
+        const meter = summary.getByRole('listitem', { name: group.name }).locator('meter');
+        const fill = await pixelNearStart(page, await meter.screenshot({ caret: 'initial' }));
+        const [r, g, b] = (colour.match(/\d+/g) ?? []).map(Number);
+        for (const [drawn, wanted] of [
+          [fill[0], r],
+          [fill[1], g],
+          [fill[2], b],
+        ]) {
+          expect(Math.abs((drawn ?? -99) - (wanted ?? 99))).toBeLessThanOrEqual(3);
+        }
+      }
+    });
+  }
+});
+
+test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await connect(page);
+  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  // Against the layout viewport (clientWidth): on a touch device the visual viewport can widen
+  // to fit wide content, so innerWidth could hide an overflow.
+  const overflow = (): Promise<number> =>
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The wide layout has group headings; wait for it before measuring.
+  await expect(page.getByRole('heading', { level: 3, name: 'Needs', exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test('the danger button keeps its colour and contrast on hover', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Touch screens have no hover');
+  await mockYnab(page);
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Delete my data on this device' });
+  await button.hover();
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+  const danger = await tokenColour(page, '--danger');
+  expect(await styleOf(button, 'border-color')).toBe(danger);
+  expect(await styleOf(button, 'color')).toBe(danger);
+  // An opaque background, so the ratio below compares the colours actually drawn.
+  expect(await styleOf(button, 'background-color')).toMatch(/^rgb\(/);
+  const ratio = await button.evaluate((element) => {
+    const rgb = (value: string): number[] => (value.match(/\d+/g) ?? []).map(Number);
+    const lum = ([r = 0, g = 0, b = 0]: number[]): number =>
+      [r, g, b]
+        .map((v) => v / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+    const style = getComputedStyle(element);
+    const [a, b] = [lum(rgb(style.color)), lum(rgb(style.backgroundColor))].sort((x, y) => y - x);
+    return ((a ?? 0) + 0.05) / ((b ?? 0) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+test.describe('forced colours', () => {
+  test.skip(({ isMobile }) => isMobile, 'Forced colours are a desktop (Windows) setting');
+
+  /** The colour a system colour keyword (e.g. `Highlight`) resolves to in forced colours. */
+  async function systemColour(page: Page, keyword: string): Promise<string> {
+    return page.evaluate((name) => {
+      const probe = document.createElement('span');
+      probe.style.setProperty('forced-color-adjust', 'none');
+      probe.style.setProperty('color', name);
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      probe.remove();
+      return colour;
+    }, keyword);
+  }
+
+  /** A focus ring is drawn: a solid outline of non-zero width, in a visible colour. */
+  async function expectFocusRing(locator: Locator): Promise<void> {
+    await expect(locator).toBeFocused();
+    expect(await locator.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+    expect(await styleOf(locator, 'outline-style')).toBe('solid');
+    expect(await styleOf(locator, 'outline-width')).toBe('3px');
+    expect(await styleOf(locator, 'outline-color')).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  }
+
+  test('a selected tier uses the theme highlight and keeps its focus ring', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    const tiers = page.getByRole('radiogroup', { name: /Rent/ });
+    const selected = tiers.getByRole('radio', { name: 'B', exact: true });
+    await selected.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expectFocusRing(selected);
+    expect(await styleOf(selected, 'background-color')).toBe(await systemColour(page, 'Highlight'));
+    expect(await styleOf(selected, 'color')).toBe(await systemColour(page, 'HighlightText'));
+  });
+
+  test('a selected tab uses the theme highlight and keeps its focus ring', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await page.setViewportSize({ width: 600, height: 900 });
+    await connect(page);
+    const tab = page.getByRole('tab', { name: 'Needs' });
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await page.getByRole('tab', { name: 'Wants' }).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expectFocusRing(tab);
+    expect(await styleOf(tab, 'background-color')).toBe(await systemColour(page, 'Highlight'));
+  });
+
+  test('the summary bars still show their fill', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    const meter = page
+      .getByRole('region', { name: 'Summary' })
+      .getByRole('listitem', { name: 'Needs' })
+      .locator('meter');
+    const png = await meter.screenshot({ caret: 'initial' });
+    expect(await pixelNearStart(page, png, 0.05)).not.toEqual(
+      await pixelNearStart(page, png, 0.95),
+    );
+  });
+});

@@ -25,6 +25,7 @@
     "check": "pnpm typecheck && pnpm svelte-check && pnpm lint && pnpm format:check && pnpm coverage && pnpm build"
   },
   "dependencies": {
+    "@fontsource-variable/manrope": "5.3.2",
     "svelte": "^5.60.2",
     "valibot": "^1.6.0"
   },

@@ -35,7 +35,7 @@
 <ul class="groups">
   {#each GROUPS as group (group.id)}
     {@const summary = split.groups[group.id]}
-    <li aria-labelledby="summary-{group.id}">
+    <li aria-labelledby="summary-{group.id}" data-group={group.id}>
       <div class="line">
         <span id="summary-{group.id}" class="name">{group.label}</span>
         {#if summary.percent !== null}
@@ -117,10 +117,40 @@
     font-weight: 700;
   }
 
+  .name {
+    color: var(--group);
+  }
+
+  /* The bar in the group's colour on a raised track. The -webkit- rules draw it in WebKit and
+     Chromium (both tested); ::-moz-meter-bar is for Firefox, which no test runs. */
   meter {
     display: block;
     width: 100%;
-    height: 0.75rem;
+    height: 0.625rem;
+    appearance: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+    overflow: hidden;
+  }
+
+  meter::-webkit-meter-bar {
+    height: 0.625rem;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-raised);
+  }
+
+  meter::-webkit-meter-optimum-value,
+  meter::-webkit-meter-suboptimum-value,
+  meter::-webkit-meter-even-less-good-value {
+    border-radius: var(--radius-pill);
+    background: var(--group);
+  }
+
+  meter::-moz-meter-bar {
+    border-radius: var(--radius-pill);
+    background: var(--group);
   }
 
   p {

@@ -92,6 +92,7 @@
   .import {
     display: grid;
     gap: var(--space-2);
+    background: var(--surface);
     border: 2px solid var(--accent);
     border-radius: var(--radius);
     padding: var(--space-3);
