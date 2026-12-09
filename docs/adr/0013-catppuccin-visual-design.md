@@ -1,6 +1,6 @@
 # ADR 0013: Catppuccin visual design with Manrope and group colours
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-09
 
 ## Context
@@ -39,6 +39,20 @@ The owner chose the palette, font and colour use (2026-12-09), comparing mockups
   (for example Latte's peach and green as bar fills, or `subtext0` as text), it is darkened, or
   lightened in Mocha, until it passes: 4.5:1 for text and 3:1 for UI parts and bars. The adjusted
   values are recorded next to the tokens. This adjustment was the builder's call.
+
+### Adjusted values (builder's call, 2026-12-09)
+
+- **Latte panels are white (`#ffffff`)** on a Latte base (`#eff1f5`) page. Mauve on Latte mantle
+  is only 4.45:1.
+- **Latte `--muted` is subtext1 (`#5c5f77`).** subtext0 is 4.37:1 on base.
+- **Latte Wants `#c74a09` and Savings `#2a7d1b`.** These are peach `#fe640b` and green `#40a02b`,
+  darkened so the group headings reach 4.5:1 on panels.
+- **Latte `--border` is overlay2 (`#7c7f93`) and Mocha `--border` is overlay0 (`#6c7086`).**
+  Both reach 3:1.
+- **Group-coloured text appears only on panels (`--surface`), never on the page.** Latte blue is
+  4.34:1 on base.
+- **Vite keeps `.woff2` files as files (`build.assetsInlineLimit`).** Vite inlined the smallest
+  subsets as `data:` URLs, which the CSP's `font-src` refuses.
 
 ## Alternatives
 
