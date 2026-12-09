@@ -83,10 +83,12 @@
     color: var(--danger);
   }
 
-  /* Stays red on hover: Mauve is the colour of a selection, not of deleting. The plain panel
-     background keeps the red text at 4.5:1 (it falls short on the raised hover colour). */
+  /* Stays red on hover: Mauve is the colour of a selection, not of deleting. The panel background
+     stays too, because Latte's red text is only 4.46:1 on the raised hover colour; a thicker red
+     edge is the hover cue instead. */
   .danger:hover:not(:disabled) {
     border-color: var(--danger);
     background: var(--surface);
+    box-shadow: inset 0 0 0 1px var(--danger);
   }
 </style>

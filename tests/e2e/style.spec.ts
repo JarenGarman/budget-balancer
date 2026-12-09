@@ -33,6 +33,40 @@ test.describe('with a mouse', () => {
     await expect.poll(() => styleOf(connect, 'box-shadow')).not.toBe(before);
   });
 
+  test('secondary buttons respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await connect(page);
+    const button = page.getByRole('button', { name: 'Switch plan' });
+    const before = await styleOf(button, 'background-color');
+    const border = await styleOf(button, 'border-color');
+    await button.hover();
+    await expect.poll(() => styleOf(button, 'background-color')).not.toBe(before);
+    await expect.poll(() => styleOf(button, 'border-color')).not.toBe(border);
+  });
+
+  test('unselected group tabs respond to hover', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    // Tabs show below 768 px, in a narrow desktop window too.
+    await page.setViewportSize({ width: 600, height: 900 });
+    await connect(page);
+    const tab = page.getByRole('tab', { name: 'Wants' });
+    await expect(tab).toHaveAttribute('aria-selected', 'false');
+    const before = await styleOf(tab, 'background-color');
+    await tab.hover();
+    await expect.poll(() => styleOf(tab, 'background-color')).not.toBe(before);
+  });
+
+  test('the danger button responds to hover', async ({ page }) => {
+    await mockYnab(page);
+    await page.goto('/');
+    const button = page.getByRole('button', { name: 'Delete my data on this device' });
+    const before = await styleOf(button, 'box-shadow');
+    await button.hover();
+    await expect.poll(() => styleOf(button, 'box-shadow')).not.toBe(before);
+  });
+
   test('a disabled button does not respond to hover', async ({ page }) => {
     await mockYnab(page);
     await page.goto('/');
@@ -177,7 +211,11 @@ test('the danger button keeps its colour and contrast on hover', async ({ page, 
   await page.waitForFunction(() =>
     document.getAnimations().every((animation) => animation.playState !== 'running'),
   );
-  expect(await styleOf(button, 'border-color')).toBe(await tokenColour(page, '--danger'));
+  const danger = await tokenColour(page, '--danger');
+  expect(await styleOf(button, 'border-color')).toBe(danger);
+  expect(await styleOf(button, 'color')).toBe(danger);
+  // An opaque background, so the ratio below compares the colours actually drawn.
+  expect(await styleOf(button, 'background-color')).toMatch(/^rgb\(/);
   const ratio = await button.evaluate((element) => {
     const rgb = (value: string): number[] => (value.match(/\d+/g) ?? []).map(Number);
     const lum = ([r = 0, g = 0, b = 0]: number[]): number =>

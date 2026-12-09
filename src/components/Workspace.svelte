@@ -606,6 +606,10 @@
     font-weight: 600;
   }
 
+  .tabs [role='tab']:hover:not([aria-selected='true']) {
+    background: var(--surface-raised);
+  }
+
   .tabs [role='tab'][aria-selected='true'] {
     background: var(--accent);
     color: var(--on-accent);
