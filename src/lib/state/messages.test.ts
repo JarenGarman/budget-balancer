@@ -4,6 +4,7 @@ import {
   authErrorMessage,
   loadProblemMessage,
   shareErrorMessage,
+  skippedCategoriesMessage,
   unsavedMessage,
   ynabErrorMessage,
 } from './messages';
@@ -123,5 +124,26 @@ describe('shareErrorMessage', () => {
     ['invalid', 'file', 'This setup file does not hold a valid setup, so nothing was imported.'],
   ] as const)('explains %s from a %s', (error, source, text) => {
     expect(shareErrorMessage(error, source)).toBe(text);
+  });
+});
+
+describe('skippedCategoriesMessage', () => {
+  it('says nothing when no category was skipped', () => {
+    expect(skippedCategoriesMessage([])).toBeNull();
+  });
+
+  it.each([
+    [['Groceries'], '1 category from YNAB could not be read and is left out: Groceries.'],
+    [
+      ['Groceries', 'Rent'],
+      '2 categories from YNAB could not be read and are left out: Groceries, Rent.',
+    ],
+    [[null], '1 category from YNAB could not be read and is left out: 1 with no name.'],
+    [
+      ['Groceries', null, null],
+      '3 categories from YNAB could not be read and are left out: Groceries, 2 with no name.',
+    ],
+  ])('describes %o', (skipped, text) => {
+    expect(skippedCategoriesMessage(skipped)).toBe(text);
   });
 });

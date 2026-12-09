@@ -156,6 +156,33 @@ describe('choosing a plan', () => {
     expect(store.categories.map((c) => c.id)).toEqual(['c1']);
   });
 
+  it('keeps the names of categories YNAB sent malformed', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('only')] };
+    ynab.categories.set('only', { ok: true, value: [category('c1')] });
+    ynab.skipped.set('only', ['Groceries', null]);
+    const store = newStore();
+    await store.start(CALLBACK);
+
+    expect(store.phase).toBe('ready');
+    expect(store.categories.map((c) => c.id)).toEqual(['c1']);
+    expect(store.skippedCategories).toEqual(['Groceries', null]);
+  });
+
+  it('forgets the skipped categories of the previous plan', async () => {
+    loginStarted();
+    ynab.plans = { ok: true, value: [plan('a'), plan('b')] };
+    ynab.skipped.set('a', ['Groceries']);
+    ynab.categories.set('b', { ok: false, error: { kind: 'network' } });
+    const store = newStore();
+    await store.start(CALLBACK);
+    await store.choosePlan('a');
+    expect(store.skippedCategories).toEqual(['Groceries']);
+
+    await store.choosePlan('b');
+    expect(store.skippedCategories).toEqual([]);
+  });
+
   it('shows the picker with no plans when YNAB has none', async () => {
     loginStarted();
     const store = newStore();

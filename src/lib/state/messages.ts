@@ -17,8 +17,8 @@ export function authErrorMessage(reason: AuthError): string {
 }
 
 /**
- * Why a YNAB request failed. An `invalid_response` detail can name a category, which is the
- * user's own text: fine to show, never to log.
+ * Why a YNAB request failed. An `invalid_response` detail is a path in the response, never a
+ * value from it.
  */
 export function ynabErrorMessage(error: ShownYnabError): string {
   switch (error.kind) {
@@ -68,6 +68,20 @@ export function unsavedMessage(unsaved: Unsaved): string | null {
   if (what.length === 0) return null;
   const changes = what.length === 1 ? 'change' : 'changes';
   return `Your latest ${what.join(' and ')} ${changes} could not be saved on this device.`;
+}
+
+/**
+ * Which categories YNAB sent malformed and the app left out; `null` when none were. Names are
+ * the user's own text (fine to show); categories with no readable name are counted.
+ */
+export function skippedCategoriesMessage(skipped: readonly (string | null)[]): string | null {
+  if (skipped.length === 0) return null;
+  const names = skipped.filter((name) => name !== null);
+  const unnamed = skipped.length - names.length;
+  const listed = unnamed === 0 ? names : [...names, `${String(unnamed)} with no name`];
+  const count = skipped.length === 1 ? '1 category' : `${String(skipped.length)} categories`;
+  const verb = skipped.length === 1 ? 'is' : 'are';
+  return `${count} from YNAB could not be read and ${verb} left out: ${listed.join(', ')}.`;
 }
 
 /** Why a setup link or file could not be imported. */

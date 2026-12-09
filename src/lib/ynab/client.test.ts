@@ -7,6 +7,7 @@ interface RawBody {
   data: {
     category_groups: {
       name: string;
+      hidden: boolean;
       deleted: boolean;
       internal: boolean;
       categories: (Record<string, unknown> & { name: string })[];
@@ -89,7 +90,7 @@ describe('createYnabClient', () => {
         'p1',
       );
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      const names = result.value.map((c) => c.name);
+      const names = result.value.categories.map((c) => c.name);
 
       expect(names).toContain('Rent (monthly, NEED)');
       expect(names).toContain('Emergency fund (TB, no date)');
@@ -109,7 +110,7 @@ describe('createYnabClient', () => {
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      expect(result.value.map((c) => c.name)).not.toContain('Vacation (TBD)');
+      expect(result.value.categories.map((c) => c.name)).not.toContain('Vacation (TBD)');
     });
 
     it('drops internal groups', async () => {
@@ -120,7 +121,7 @@ describe('createYnabClient', () => {
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      const names = result.value.map((c) => c.name);
+      const names = result.value.categories.map((c) => c.name);
       expect(names).not.toContain('Vacation (TBD)');
       expect(names).not.toContain('Emergency fund (TB, no date)');
     });
@@ -131,7 +132,82 @@ describe('createYnabClient', () => {
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      expect(result.value.map((c) => c.name)).not.toContain('Rent (monthly, NEED)');
+      expect(result.value.categories.map((c) => c.name)).not.toContain('Rent (monthly, NEED)');
+    });
+  });
+
+  describe('malformed categories', () => {
+    it('leaves out a malformed category, keeps the rest and names it as skipped', async () => {
+      const body = categoriesBody();
+      const groceries = categoryNamed(body, 'Groceries (weekly, cadence 2)');
+      groceries.goal_type = 'XYZ';
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const names = result.value.categories.map((c) => c.name);
+      expect(names).not.toContain('Groceries (weekly, cadence 2)');
+      expect(names).toContain('Rent (monthly, NEED)');
+      expect(names).toHaveLength(13);
+      expect(result.value.skipped).toEqual(['Groceries (weekly, cadence 2)']);
+    });
+
+    it('reports a malformed category with no readable name as null', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Rent (monthly, NEED)').name = 42;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([null]);
+    });
+
+    it('skips nothing in a valid response', async () => {
+      const result = await createYnabClient('t', fakeFetch(200, categoriesBody())).listCategories(
+        'p1',
+      );
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([]);
+    });
+
+    it('does not report a malformed category that is hidden, deleted or internal', async () => {
+      const body = categoriesBody();
+      for (const [name, flag] of [
+        ['Rent (monthly, NEED)', 'hidden'],
+        ['Groceries (weekly, cadence 2)', 'deleted'],
+        ['Vacation (TBD)', 'internal'],
+      ] as const) {
+        const category = categoryNamed(body, name);
+        category[flag] = true;
+        category.budgeted = 1.5;
+      }
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([]);
+    });
+
+    it.each([
+      ['a hidden group', (g: RawBody['data']['category_groups'][number]) => (g.hidden = true)],
+      ['a deleted group', (g: RawBody['data']['category_groups'][number]) => (g.deleted = true)],
+      ['an internal group', (g: RawBody['data']['category_groups'][number]) => (g.internal = true)],
+    ])('does not report a malformed category in %s', async (_, mark) => {
+      const body = categoriesBody();
+      const savings = body.data.category_groups.find((g) => g.name === 'Savings');
+      if (savings === undefined) throw new Error('fixture has no Savings group');
+      mark(savings);
+      categoryNamed(body, 'Vacation (TBD)').budgeted = 1.5;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([]);
+    });
+
+    it('does not report a malformed category in the Credit Card Payments group', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Example Card').budgeted = 1.5;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([]);
     });
   });
 
@@ -186,36 +262,6 @@ describe('createYnabClient', () => {
       });
     });
 
-    it('names the category and field when one category is invalid, without amounts', async () => {
-      const body = categoriesBody();
-      const groceries = categoryNamed(body, 'Groceries (weekly, cadence 2)');
-      groceries.goal_type = 'XYZ';
-      const amounts = [groceries.budgeted, groceries.goal_target].map(String);
-
-      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
-      expect(result).toEqual({
-        ok: false,
-        error: {
-          kind: 'invalid_response',
-          detail: 'Category "Groceries (weekly, cadence 2)": goal_type',
-        },
-      });
-      if (result.ok || result.error.kind !== 'invalid_response') return;
-      for (const amount of amounts) expect(result.error.detail).not.toContain(amount);
-      expect(result.error.detail).not.toContain('XYZ');
-    });
-
-    it('fails the whole call when one category is invalid', async () => {
-      const body = categoriesBody();
-      categoryNamed(body, 'Rent (monthly, NEED)').budgeted = 1.5;
-
-      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
-      expect(result).toEqual({
-        ok: false,
-        error: { kind: 'invalid_response', detail: 'Category "Rent (monthly, NEED)": budgeted' },
-      });
-    });
-
     it('maps a connection that drops while reading the body to network', async () => {
       const body = new ReadableStream({
         start(controller) {
@@ -227,22 +273,24 @@ describe('createYnabClient', () => {
       expect(result).toEqual({ ok: false, error: { kind: 'network' } });
     });
 
+    it('gives the path when a group is invalid', async () => {
+      const body = categoriesBody();
+      const bills = body.data.category_groups[2];
+      if (bills === undefined) throw new Error('fixture has no third group');
+      Reflect.deleteProperty(bills, 'name');
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      expect(result).toEqual({
+        ok: false,
+        error: { kind: 'invalid_response', detail: 'data.category_groups.2.name' },
+      });
+    });
+
     it('says "response body" when the body is not an object', async () => {
       const result = await createYnabClient('t', fakeFetch(200, null)).listPlans();
       expect(result).toEqual({
         ok: false,
         error: { kind: 'invalid_response', detail: 'response body' },
-      });
-    });
-
-    it('falls back to the path when the invalid category has no name', async () => {
-      const body = categoriesBody();
-      categoryNamed(body, 'Rent (monthly, NEED)').name = 42;
-
-      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
-      expect(result).toEqual({
-        ok: false,
-        error: { kind: 'invalid_response', detail: 'data.category_groups.2.categories.0.name' },
       });
     });
 

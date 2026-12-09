@@ -119,6 +119,9 @@ YNAB category notes (more manual, and the income setup would still need a file).
   safe).
 - Hidden and deleted categories are ignored. _(Builder's call: the "Credit Card
   Payments" group and the internal "Inflow: Ready to Assign" category are skipped.)_
+- A category YNAB sends malformed is left out, and a notice names it, so no goal drops
+  silently. The rest of the plan still loads. A malformed response outside the categories
+  still fails the load.
 - Untagged categories that have a goal appear in an **Untagged** slice of the summary (with
   their count, even when they total $0), highlighted until tagged. They never disappear from
   the math.

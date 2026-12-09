@@ -2,8 +2,10 @@
  * Read-only client for the YNAB API.
  *
  * It sends only `GET` requests and has no method that writes, so no code path here can modify
- * YNAB data (spec §2). Every successful response is validated against the schemas in `./schemas`; a response
- * that fails validation fails the whole call, so no goal drops silently out of the math.
+ * YNAB data (spec §2). Every successful response is validated against the schemas in `./schemas`.
+ * A response whose envelope fails validation fails the whole call. A single malformed category is
+ * left out instead, and its name is returned in `skipped` so the user is told; no goal drops
+ * silently out of the math.
  */
 import * as v from 'valibot';
 import type { Result } from '../result';
@@ -14,6 +16,18 @@ import {
   type YnabCategory,
   type YnabCategoryGroup,
 } from './schemas';
+
+/** A plan's budget categories, and the ones that could not be read. */
+export interface CategoryList {
+  /** The categories a user budgets for, flattened across groups. */
+  categories: YnabCategory[];
+  /**
+   * Names of malformed categories that were left out, in response order; `null` for one with no
+   * readable name. Only categories the app would otherwise keep are listed. The names are the
+   * user's own text: show them, never log them.
+   */
+  skipped: (string | null)[];
+}
 
 const BASE_URL = 'https://api.ynab.com/v1';
 
@@ -46,9 +60,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
  *   dropped), or the request took longer than 30 seconds.
  * - `aborted`: the caller cancelled the request through its `signal`. This is not a failure to
  *   show the user: they moved on (for example to another plan), so drop the result.
- * - `invalid_response`: the body was not JSON or did not match the schema. `detail` says where,
- *   for example `Category "Groceries": goal_type`. It never holds the failing value or the token,
- *   but it can hold a category name, which is the user's own text: do not log it.
+ * - `invalid_response`: the body was not JSON, or its envelope (anything outside a category) did
+ *   not match the schema. `detail` gives the path, for example `data.category_groups.2.name`. It
+ *   never holds the failing value or the token.
  * - `http`: any other non-2xx status (never 401 or 429, which have their own kinds).
  */
 export type YnabError =
@@ -81,12 +95,13 @@ export interface YnabClient {
   /**
    * Lists a plan's budget categories, flattened across groups. Hidden, deleted and internal
    * groups, the "Credit Card Payments" group, and hidden, deleted and internal categories
-   * (such as "Inflow: Ready to Assign") are removed.
+   * (such as "Inflow: Ready to Assign") are removed. A malformed category is left out and named
+   * in `skipped` (see {@link CategoryList}).
    */
   listCategories(
     planId: string,
     options?: RequestOptions,
-  ): Promise<Result<YnabCategory[], YnabError>>;
+  ): Promise<Result<CategoryList, YnabError>>;
 }
 
 /**
@@ -193,47 +208,33 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
   };
 }
 
-/** Keeps the categories a user budgets for, flattened across groups. */
-function budgetCategories(groups: YnabCategoryGroup[]): YnabCategory[] {
-  return groups
-    .filter(
-      (group) =>
-        !group.hidden &&
-        !group.deleted &&
-        !group.internal &&
-        group.name !== CREDIT_CARD_PAYMENTS_GROUP,
-    )
-    .flatMap((group) => group.categories)
-    .filter((category) => !category.hidden && !category.deleted && !category.internal);
+/** Keeps the categories a user budgets for, flattened across groups, and the skipped ones. */
+function budgetCategories(groups: YnabCategoryGroup[]): CategoryList {
+  const kept = groups.filter(
+    (group) =>
+      !group.hidden &&
+      !group.deleted &&
+      !group.internal &&
+      group.name !== CREDIT_CARD_PAYMENTS_GROUP,
+  );
+  return {
+    categories: kept
+      .flatMap((group) => group.categories)
+      .filter((category) => !category.hidden && !category.deleted && !category.internal),
+    skipped: kept
+      .flatMap((group) => group.skipped)
+      .filter((category) => !category.ignorable)
+      .map((category) => category.name),
+  };
 }
 
 /**
  * Says where a response failed validation, without the failing value (it may be an amount).
- * Only the first issue is described. Inside a category it names the category and the field, for
- * example `Category "Groceries": goal_type`. If that category has no usable name, or the issue is
- * outside a category, it gives the dot path, for example `data.plans`; with no path at all (the
- * body is not an object) it says `response body`.
+ * Only the first issue is described, as its dot path (for example `data.plans`); with no path at
+ * all (the body is not an object) it says `response body`. Issues inside a category never reach
+ * here: the schema skips that category instead.
  */
 function describeIssue(issue: v.BaseIssue<unknown> | undefined): string {
   const path = issue?.path ?? [];
-  // Valibot records an array element as a path item of type `array` whose `value` is the element,
-  // so the item after the `categories` key holds the raw category.
-  const index = path.findIndex(
-    (item, i) => item.type === 'array' && path[i - 1]?.key === 'categories',
-  );
-  const category = path[index]?.value;
-  if (index !== -1 && isNamed(category)) {
-    const field = path
-      .slice(index + 1)
-      .map((item) => String(item.key))
-      .join('.');
-    return `Category "${category.name}": ${field}`;
-  }
   return path.length === 0 ? 'response body' : path.map((item) => String(item.key)).join('.');
-}
-
-function isNamed(value: unknown): value is { name: string } {
-  return (
-    typeof value === 'object' && value !== null && 'name' in value && typeof value.name === 'string'
-  );
 }

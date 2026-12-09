@@ -33,7 +33,12 @@
   import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
   import UntaggedList from './UntaggedList.svelte';
-  import { appErrorMessage, loadProblemMessage, unsavedMessage } from '../lib/state/messages';
+  import {
+    appErrorMessage,
+    loadProblemMessage,
+    skippedCategoriesMessage,
+    unsavedMessage,
+  } from '../lib/state/messages';
 
   interface Props {
     store: AppStore;
@@ -95,6 +100,8 @@
   );
 
   let unsaved = $derived(unsavedMessage(store.unsaved));
+
+  let skipped = $derived(skippedCategoriesMessage(store.skippedCategories));
 
   // Read only inside the `store.setup !== null` block below.
   let monthlyIncome = $derived(planningIncome(store.setup?.incomeSources ?? []).monthly);
@@ -332,6 +339,10 @@
           store.dismissImport();
         }}
       />
+    {/if}
+
+    {#if skipped !== null}
+      <p role="status" class="banner">{skipped}</p>
     {/if}
 
     {#if unsaved !== null}

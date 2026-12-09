@@ -87,7 +87,57 @@ describe('CategoriesResponseSchema', () => {
     );
   });
 
-  it('reports a bad category at its full path in the response', () => {
+  /** A response with one visible group holding `categories`. */
+  function oneGroup(categories: unknown[]): unknown {
+    return {
+      data: {
+        category_groups: [
+          { id: 'g1', name: 'Bills', hidden: false, internal: false, deleted: false, categories },
+        ],
+      },
+    };
+  }
+
+  it('skips a bad category and keeps the good ones in its group', () => {
+    const bad = { ...validCategory(), id: 'c2', name: 'Groceries', goal_type: 'XYZ' };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([validCategory(), bad]));
+
+    const group = parsed.data.category_groups[0];
+    expect(group?.categories.map((c) => c.id)).toEqual(['c1']);
+    expect(group?.skipped).toEqual([{ name: 'Groceries', ignorable: false }]);
+  });
+
+  it('records no name for a skipped category whose name is not text', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([{ ...validCategory(), name: 42 }]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: null, ignorable: false }]);
+  });
+
+  it('records no name for a skipped category that is not an object', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([null]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: null, ignorable: false }]);
+  });
+
+  it.each(['hidden', 'deleted', 'internal'])(
+    'marks a skipped category as ignorable when its raw %s flag is true',
+    (flag) => {
+      const bad = { ...validCategory(), budgeted: 1.5, [flag]: true };
+      const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+      expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: 'Rent', ignorable: true }]);
+    },
+  );
+
+  it('does not treat a non-boolean flag as true', () => {
+    const bad = { ...validCategory(), hidden: 'yes' };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: 'Rent', ignorable: false }]);
+  });
+
+  it('skips nothing in the fixture', () => {
+    const parsed = v.parse(CategoriesResponseSchema, fixture);
+    expect(parsed.data.category_groups.flatMap((g) => g.skipped)).toEqual([]);
+  });
+
+  it('rejects a group whose categories are not a list', () => {
     const result = v.safeParse(CategoriesResponseSchema, {
       data: {
         category_groups: [
@@ -97,13 +147,31 @@ describe('CategoriesResponseSchema', () => {
             hidden: false,
             internal: false,
             deleted: false,
-            categories: [{ ...validCategory(), goal_type: 'XYZ' }],
+            categories: {},
           },
         ],
       },
     });
     expect(result.success).toBe(false);
-    expect(issuePaths(result)).toContain('data.category_groups.0.categories.0.goal_type');
+    expect(issuePaths(result)).toContain('data.category_groups.0.categories');
+  });
+
+  it('rejects a bad group even when its categories are valid', () => {
+    const result = v.safeParse(CategoriesResponseSchema, {
+      data: {
+        category_groups: [
+          {
+            id: 'g1',
+            hidden: false,
+            internal: false,
+            deleted: false,
+            categories: [validCategory()],
+          },
+        ],
+      },
+    });
+    expect(result.success).toBe(false);
+    expect(issuePaths(result)).toContain('data.category_groups.0.name');
   });
 
   it('drops fields the app does not use', () => {

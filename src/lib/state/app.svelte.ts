@@ -146,6 +146,11 @@ export class AppStore {
   planId = $state<string | null>(null);
   /** The open plan's categories, as last loaded; empty while a plan first loads. */
   categories = $state.raw<YnabCategory[]>([]);
+  /**
+   * Names of the open plan's categories that YNAB sent malformed, so they are not in
+   * {@link categories}; `null` for one with no readable name. The user's own text: never log it.
+   */
+  skippedCategories = $state.raw<(string | null)[]>([]);
   /** The open plan's setup; `null` until a plan is chosen. */
   setup = $state.raw<Setup | null>(null);
   /** The open plan's preview. */
@@ -451,8 +456,9 @@ export class AppStore {
     if (planId === null) return;
     await this.#request(
       (client, signal) => client.listCategories(planId, { signal }),
-      async (categories) => {
+      async ({ categories, skipped }) => {
         this.categories = categories;
+        this.skippedCategories = skipped;
         this.categoriesLoaded = true;
         this.phase = 'ready';
         await this.#offerHeldLink();
@@ -554,6 +560,7 @@ export class AppStore {
     this.setup = null;
     this.preview = emptyPreview();
     this.categories = [];
+    this.skippedCategories = [];
     this.categoriesLoaded = false;
     this.pendingImport = null;
     this.loadProblems = NO_PROBLEMS;

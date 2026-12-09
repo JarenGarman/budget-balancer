@@ -35,6 +35,28 @@ describe('Workspace', () => {
     expect(screen.getByText('2 categories loaded')).toBeTruthy();
   });
 
+  it('names the categories YNAB sent malformed', async () => {
+    stubViewport(true);
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [category('c1')] });
+    rig.ynab.skipped.set('p1', ['Groceries']);
+    await rig.store.start('');
+    if (rig.store.planId === null) await rig.store.choosePlan('p1');
+    render(Workspace, { store: rig.store });
+
+    const notice = screen.getByText(
+      '1 category from YNAB could not be read and is left out: Groceries.',
+    );
+    expect(notice.closest('[role="status"]')).not.toBeNull();
+  });
+
+  it('shows no skipped-category notice when every category was read', async () => {
+    stubViewport(true);
+    const { store } = await ready();
+    render(Workspace, { store });
+    expect(screen.queryByText(/could not be read and (is|are) left out/)).toBeNull();
+  });
+
   describe('on a phone', () => {
     it('shows one group at a time behind Needs, Wants and Savings tabs', async () => {
       stubViewport(false);
