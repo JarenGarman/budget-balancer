@@ -28,6 +28,18 @@ test('uses Manrope, served by the app', async ({ page }) => {
   expect(await styleOf(page.locator('body'), 'font-family')).toMatch(/^"?Manrope Variable"?,/);
 });
 
+test('the smallest font subset loads under the CSP', async ({ page }) => {
+  // Cyrillic Extended is Manrope's smallest subset, small enough for Vite to inline as a data:
+  // URL, which the CSP's font-src refuses (vite.config.ts keeps fonts as files). The fixture fails
+  // the test on a CSP violation.
+  await mockYnab(page);
+  await page.goto('/');
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('16px "Manrope Variable"', '\u0460')).map((face) => face.status),
+  );
+  expect(loaded).toContain('loaded');
+});
+
 test.describe('with a mouse', () => {
   test.skip(({ isMobile }) => isMobile, 'Touch screens have no hover');
 
