@@ -48,98 +48,105 @@ test('every response carries the security headers, including the app fallback', 
   }
 });
 
-test('the connect screen and plan picker', async ({ page }) => {
-  await mockYnab(page);
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
-  await expectAccessible(page);
+// Every screen in both colour schemes (ADR 0013): Catppuccin Latte and Mocha.
+for (const colorScheme of ['light', 'dark'] as const) {
+  test.describe(`${colorScheme} scheme`, () => {
+    test.use({ colorScheme });
 
-  await page.getByRole('button', { name: 'Connect YNAB' }).click();
-  await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
-  await expectAccessible(page);
-});
+    test('the connect screen and plan picker', async ({ page }) => {
+      await mockYnab(page);
+      await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+      await expectAccessible(page);
 
-test('the error screen when YNAB cannot list plans', async ({ page }) => {
-  await mockYnab(page);
-  await page.route('https://api.ynab.com/v1/plans', (route) =>
-    route.fulfill({
-      status: 500,
-      json: { error: { id: '500' } },
-      headers: { 'access-control-allow-origin': '*' },
-    }),
-  );
-  await connect(page);
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
-  await expectAccessible(page);
-});
+      await page.getByRole('button', { name: 'Connect YNAB' }).click();
+      await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
+      await expectAccessible(page);
+    });
 
-test('the workspace with every section open and a change listed', async ({ page }) => {
-  await mockYnab(page);
-  await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need, [RENT_ID]: need });
-  await connect(page);
-  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+    test('the error screen when YNAB cannot list plans', async ({ page }) => {
+      await mockYnab(page);
+      await page.route('https://api.ynab.com/v1/plans', (route) =>
+        route.fulfill({
+          status: 500,
+          json: { error: { id: '500' } },
+          headers: { 'access-control-allow-origin': '*' },
+        }),
+      );
+      await connect(page);
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expectAccessible(page);
+    });
 
-  const changes = page.getByRole('region', { name: 'Changes' });
-  await changes.getByRole('button', { name: 'Apply suggestions' }).click();
-  await expect(changes.getByRole('checkbox').first()).toBeVisible();
+    test('the workspace with every section open and a change listed', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need, [RENT_ID]: need });
+      await connect(page);
+      await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
 
-  for (const name of ['Income', 'Setup']) {
-    const toggle = page.getByRole('region', { name }).getByRole('heading', { level: 3 });
-    const button = toggle.getByRole('button');
-    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
-    await expect(button).toHaveAttribute('aria-expanded', 'true');
-  }
-  await expectAccessible(page);
+      const changes = page.getByRole('region', { name: 'Changes' });
+      await changes.getByRole('button', { name: 'Apply suggestions' }).click();
+      await expect(changes.getByRole('checkbox').first()).toBeVisible();
 
-  // Phones show one group at a time.
-  const tabs = page.getByRole('tab');
-  for (let i = 0; i < (await tabs.count()); i += 1) {
-    await tabs.nth(i).click();
-    await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
-    await expectAccessible(page);
-  }
-});
+      for (const name of ['Income', 'Setup']) {
+        const toggle = page.getByRole('region', { name }).getByRole('heading', { level: 3 });
+        const button = toggle.getByRole('button');
+        if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+        await expect(button).toHaveAttribute('aria-expanded', 'true');
+      }
+      await expectAccessible(page);
 
-test('the workspace when the connection has expired', async ({ page }) => {
-  const ynab = await mockYnab(page);
-  await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need });
-  await connect(page);
-  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+      // Phones show one group at a time.
+      const tabs = page.getByRole('tab');
+      for (let i = 0; i < (await tabs.count()); i += 1) {
+        await tabs.nth(i).click();
+        await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
+        await expectAccessible(page);
+      }
+    });
 
-  ynab.setExpired(true);
-  await page.reload();
-  await expect(page.getByRole('button', { name: 'Reconnect YNAB' })).toBeVisible();
-  await expectAccessible(page);
-});
+    test('the workspace when the connection has expired', async ({ page }) => {
+      const ynab = await mockYnab(page);
+      await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need });
+      await connect(page);
+      await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
 
-test('the prompt for a setup from a link', async ({ page }) => {
-  await mockYnab(page);
-  await seedSetup(page, 1_000_000);
-  const fragment = await encodeShareFragment({
-    version: 1,
-    planId: HOUSEHOLD_ID,
-    categories: { [GROCERIES_ID]: need },
-    incomeSources: [],
-    weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
-    shares: { need: 50, want: 30, savings: 20 },
-    roundingUnit: 1000,
+      ynab.setExpired(true);
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Reconnect YNAB' })).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test('the prompt for a setup from a link', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 1_000_000);
+      const fragment = await encodeShareFragment({
+        version: 1,
+        planId: HOUSEHOLD_ID,
+        categories: { [GROCERIES_ID]: need },
+        incomeSources: [],
+        weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
+        shares: { need: 50, want: 30, savings: 20 },
+        roundingUnit: 1000,
+      });
+      await page.goto(`/#${fragment}`);
+      await page.getByRole('button', { name: 'Connect YNAB' }).click();
+      await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeVisible();
+      await expectAccessible(page);
+    });
+
+    test('the CSP check catches a blocked inline script', async ({ page, cspViolations }) => {
+      await page.goto('/');
+      await page.evaluate(() => {
+        const script = document.createElement('script');
+        script.textContent = 'void 0';
+        document.body.append(script);
+      });
+      await expect
+        .poll(() => [...cspViolations])
+        .toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
+      // The violation is what this test checks for, so the fixture's own check must not fail on it.
+      cspViolations.length = 0;
+    });
   });
-  await page.goto(`/#${fragment}`);
-  await page.getByRole('button', { name: 'Connect YNAB' }).click();
-  await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeVisible();
-  await expectAccessible(page);
-});
-
-test('the CSP check catches a blocked inline script', async ({ page, cspViolations }) => {
-  await page.goto('/');
-  await page.evaluate(() => {
-    const script = document.createElement('script');
-    script.textContent = 'void 0';
-    document.body.append(script);
-  });
-  await expect
-    .poll(() => [...cspViolations])
-    .toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
-  // The violation is what this test checks for, so the fixture's own check must not fail on it.
-  cspViolations.length = 0;
-});
+}

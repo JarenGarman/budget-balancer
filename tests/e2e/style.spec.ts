@@ -161,3 +161,20 @@ test('a selected tier stands out in forced colours', async ({ page, isMobile }) 
   expect(await styleOf(selected, 'outline-style')).toBe('solid');
   expect(await styleOf(other, 'outline-style')).toBe('none');
 });
+
+test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await connect(page);
+  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  const overflow = (): Promise<number> =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+});
