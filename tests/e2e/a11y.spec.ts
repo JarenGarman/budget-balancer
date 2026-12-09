@@ -14,6 +14,11 @@ const RENT_ID = '00000000-0000-4000-8000-000000000301';
 
 /** Fails the test on any WCAG 2.2 AA violation that axe finds on the page as it is now. */
 async function expectAccessible(page: Page): Promise<void> {
+  // Controls fade between states (ADR 0013); check the colours they settle on, not a frame
+  // halfway through a fade.
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();

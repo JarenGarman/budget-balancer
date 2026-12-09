@@ -134,9 +134,54 @@ button:disabled {
   opacity: 0.6;
 }
 
+/* Feedback on hover and press (ADR 0013). Disabled controls get none of it. */
+button,
+select,
+input {
+  transition-property: background-color, border-color, box-shadow, transform;
+  transition-duration: var(--duration);
+  transition-timing-function: var(--ease);
+}
+
+button:hover:not(:disabled),
+select:hover:not(:disabled),
+input:hover:not(:disabled) {
+  border-color: var(--hover-border);
+}
+
+button:hover:not(:disabled) {
+  background: var(--surface-raised);
+}
+
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  select,
+  input {
+    transition: none;
+  }
+
+  button:active:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* Links use the accent colour, whose contrast is checked in both schemes. */
 a {
   color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
 }
 
 :focus-visible {
