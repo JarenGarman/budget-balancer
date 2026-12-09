@@ -121,8 +121,8 @@
     color: var(--group);
   }
 
-  /* The bar in the group's colour on a raised track, drawn the same in WebKit, Chromium and
-     Firefox. */
+  /* The bar in the group's colour on a raised track. The -webkit- rules draw it in WebKit and
+     Chromium (both tested); ::-moz-meter-bar is for Firefox, which no test runs. */
   meter {
     display: block;
     width: 100%;

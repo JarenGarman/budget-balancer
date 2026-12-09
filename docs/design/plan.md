@@ -462,7 +462,11 @@ from tokens defined once for each scheme (`--canvas`, `--surface`, `--surface-ra
 `--muted`, `--border`, `--accent`, `--on-accent`, `--danger`, `--focus`, `--need`, `--want`,
 `--savings`, `--hover-border`, `--glow`), along with `--radius`, `--radius-pill`, `--duration`
 and `--ease`. Components use these tokens only: `src/styles.test.ts` fails on a colour literal in
-a `<style>` block, and `src/theme.test.ts` checks every token pair for WCAG AA in both schemes.
+a `<style>` block, and `src/theme.test.ts` checks the token pairs the app uses for WCAG AA in both schemes. Its
+`contrastRatio` and `readTokens` helpers are private to that test file; there is no
+`src/theme.ts`. Accent and danger are not text on `--surface-raised` (about 4.45:1 in Latte).
+A `Record<Group, string>` in that test fails type checking until a new group gets its
+`[data-group]` rule.
 An element that belongs to one group carries `data-group="need|want|savings"`, which sets
 `--group`. A new group-coloured element needs that attribute, and text in a group colour goes on
 `--surface` only. Panels use `--surface` on the `--canvas` page. Hover, press and the primary

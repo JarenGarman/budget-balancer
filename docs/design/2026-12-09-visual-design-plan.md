@@ -2,6 +2,12 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **As built:** where this plan and the build differ, ADR 0013 and the as-built note in Task 10's
+> section of `docs/design/plan.md` are right. The main differences: the contrast helpers live
+> inside `src/theme.test.ts` (no `src/theme.ts`); Latte panels are white on a Latte-base page;
+> in forced colours, selections use the system `Highlight` colours instead of an outline; and the
+> primary-button hover test checks `box-shadow`, with separate tests for other buttons.
+
 **Goal:** Restyle every screen with Catppuccin Mocha/Latte, Manrope, group colours and hover/press
 states, with no change to layout or behaviour.
 

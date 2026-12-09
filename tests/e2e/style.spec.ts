@@ -1,6 +1,7 @@
 /**
  * The visual design (ADR 0013) as it renders: Manrope loads from the app itself, controls answer
- * hover and press, and motion stops when the user asks for less.
+ * hover, motion stops when the user asks for less, groups wear their colours, forced colours keep
+ * selections and focus visible, and nothing scrolls sideways.
  */
 import type { Locator, Page } from '@playwright/test';
 import { connect, expect, mockYnab, seedSetup, test } from './fixtures';
@@ -262,8 +263,6 @@ test('the danger button keeps its colour and contrast on hover', async ({ page, 
 
 test.describe('forced colours', () => {
   test.skip(({ isMobile }) => isMobile, 'Forced colours are a desktop (Windows) setting');
-  // Screenshots: see 'group colours'.
-  test.use({ bypassCSP: true });
 
   /** The colour a system colour keyword (e.g. `Highlight`) resolves to in forced colours. */
   async function systemColour(page: Page, keyword: string): Promise<string> {

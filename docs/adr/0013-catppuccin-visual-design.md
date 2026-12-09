@@ -36,8 +36,8 @@ The owner chose the palette, font and colour use (2026-12-09), comparing mockups
   colours, danger, focus, radii, spacing and motion) once for each scheme. Components use only
   these properties, never literal colours.
 - **Contrast:** wherever a Catppuccin colour misses WCAG AA against the surface it is used on
-  (for example Latte's peach and green as bar fills, or `subtext0` as text), it is darkened, or
-  lightened in Mocha, until it passes: 4.5:1 for text and 3:1 for UI parts and bars. The adjusted
+  (for example Latte's peach and green as bar fills, or `subtext0` as text), it is darkened until
+  it passes: 4.5:1 for text and 3:1 for UI parts and bars. Every Mocha value is stock Catppuccin. The adjusted
   values are recorded next to the tokens. This adjustment was the builder's call.
 
 ### Adjusted values (builder's call, 2026-12-09)
@@ -52,7 +52,7 @@ The owner chose the palette, font and colour use (2026-12-09), comparing mockups
 - **Group-coloured text appears only on panels (`--surface`), never on the page.** Latte blue is
   4.34:1 on base.
 - **Vite keeps `.woff2` files as files (`build.assetsInlineLimit`).** Vite inlined the smallest
-  subsets as `data:` URLs, which the CSP's `font-src` refuses.
+  subset (Cyrillic Extended, about 2.6 KB) as a `data:` URL, which the CSP's `font-src` refuses.
 
 ## Alternatives
 
@@ -68,7 +68,8 @@ The owner chose the palette, font and colour use (2026-12-09), comparing mockups
 
 ## Consequences
 
-- The app downloads one variable font file, about 40–50 KB as WOFF2, the first time it loads.
+- The font ships as six WOFF2 subsets split by `unicode-range`. A browser downloads only the
+  ones the page's text needs: for English that is the Latin subset, about 24 KB, on first load.
 - A later change to a colour or a spacing value happens in one place, `src/app.css`.
 - The e2e accessibility checks run axe in both colour schemes, so a contrast regression in
   either scheme fails CI.
