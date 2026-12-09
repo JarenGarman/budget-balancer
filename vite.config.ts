@@ -13,6 +13,9 @@ export default defineConfig({
     previewHeaders(readFileSync(new URL('public/_headers', import.meta.url), 'utf8')),
   ],
   build: {
+    // Vite inlines small assets as data: URLs, which the CSP's font-src (default-src 'self')
+    // refuses. Keep font files as files; other assets use the default limit.
+    assetsInlineLimit: (filePath) => (filePath.endsWith('.woff2') ? false : undefined),
     // The privacy policy is its own static page (ADR 0009); Vite bundles its stylesheets.
     rolldownOptions: {
       input: {

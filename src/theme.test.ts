@@ -1,0 +1,126 @@
+/**
+ * The colour tokens in `src/app.css` (ADR 0013) meet WCAG 2.2 AA in both colour schemes: 4.5:1
+ * for text, 3:1 for UI parts and bars (SC 1.4.3, 1.4.11). axe in the e2e tests checks rendered
+ * text too, but only on the screens it visits; this checks every token pair, whatever the screen.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+type Scheme = 'light' | 'dark';
+
+/** The WCAG relative luminance of one sRGB channel (0–255). */
+function channel(value: number): number {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance(hex: string): number {
+  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
+  if (match === null) throw new RangeError(`Not a #rrggbb colour: ${hex}`);
+  const [r, g, b] = match.slice(1).map((part) => channel(parseInt(part, 16)));
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+}
+
+/** The WCAG contrast ratio of two `#rrggbb` colours, from 1 to 21. */
+function contrastRatio(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+function declarations(block: string): Record<string, string> {
+  const tokens: Record<string, string> = {};
+  for (const [, name, value] of block.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)) {
+    if (name !== undefined && value !== undefined) tokens[name] = value.trim();
+  }
+  return tokens;
+}
+
+/**
+ * The custom properties in effect for a scheme: the top-level `:root` block (light, the
+ * default), with the `prefers-color-scheme: dark` block's `:root` merged over it for dark.
+ */
+function readTokens(css: string, scheme: Scheme): Record<string, string> {
+  const light = /^:root\s*\{([^}]*)\}/m.exec(css)?.[1];
+  if (light === undefined) throw new Error('app.css has no top-level :root block');
+  if (scheme === 'light') return declarations(light);
+  const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)?.[1];
+  if (dark === undefined) throw new Error('app.css has no dark :root block');
+  return { ...declarations(light), ...declarations(dark) };
+}
+
+describe('contrastRatio', () => {
+  it('gives 21 for black on white', () => {
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+  });
+
+  it('is the same either way round', () => {
+    expect(contrastRatio('#1e1e2e', '#cba6f7')).toBeCloseTo(contrastRatio('#cba6f7', '#1e1e2e'));
+  });
+
+  it('refuses anything but #rrggbb', () => {
+    expect(() => contrastRatio('red', '#ffffff')).toThrow(RangeError);
+  });
+});
+
+describe('readTokens', () => {
+  const css =
+    ':root {\n  --a: #111111;\n  --b: #222222;\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --a: #eeeeee;\n  }\n}\n';
+
+  it('reads the light block for light', () => {
+    expect(readTokens(css, 'light')).toEqual({ '--a': '#111111', '--b': '#222222' });
+  });
+
+  it('merges the dark block over the light one for dark', () => {
+    expect(readTokens(css, 'dark')).toEqual({ '--a': '#eeeeee', '--b': '#222222' });
+  });
+});
+
+const APP_CSS = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
+
+const TEXT = ['--text', '--muted', '--accent', '--danger'];
+const BACKGROUNDS = ['--surface', '--canvas'];
+const UI_PARTS = ['--border', '--focus', '--need', '--want', '--savings'];
+
+describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
+  const tokens = readTokens(APP_CSS, scheme);
+  const token = (name: string): string => {
+    const value = tokens[name];
+    if (value === undefined) throw new Error(`app.css has no ${name} for ${scheme}`);
+    return value;
+  };
+
+  it('uses Catppuccin Mauve as the accent', () => {
+    expect(token('--accent')).toBe(scheme === 'light' ? '#8839ef' : '#cba6f7');
+  });
+
+  it.each(TEXT.flatMap((fg) => BACKGROUNDS.map((bg) => [fg, bg])))(
+    'text %s on %s is at least 4.5:1',
+    (fg, bg) => {
+      expect(contrastRatio(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it('text on the accent is at least 4.5:1', () => {
+    expect(contrastRatio(token('--on-accent'), token('--accent'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(UI_PARTS.flatMap((part) => BACKGROUNDS.map((bg) => [part, bg])))(
+    'UI part %s on %s is at least 3:1',
+    (part, bg) => {
+      expect(contrastRatio(token(part), token(bg))).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it('group colours, used for group headings, are at least 4.5:1 on panels', () => {
+    for (const group of ['--need', '--want', '--savings']) {
+      expect(contrastRatio(token(group), token('--surface'))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('group colours are at least 3:1 on the raised surface (meter track)', () => {
+    for (const group of ['--need', '--want', '--savings']) {
+      expect(contrastRatio(token(group), token('--surface-raised'))).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

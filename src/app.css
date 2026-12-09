@@ -1,43 +1,75 @@
 /*
- * Global tokens and base styles. System fonts only: no remote fonts (spec §5.11).
- * Contrast pairs here meet WCAG 2.2 AA (4.5:1 for text).
+ * Global tokens and base styles (ADR 0013): Catppuccin Latte (light) and Mocha (dark), accent
+ * Mauve, and Manrope, self-hosted from @fontsource-variable/manrope (spec §5.11: no outside
+ * hosts). Components use these tokens only (src/styles.test.ts); src/theme.test.ts checks that
+ * every text pair meets 4.5:1 and every UI part 3:1 (WCAG 2.2 AA) in both schemes. Where a
+ * Catppuccin colour fails where it is used, the comment gives the original.
  */
+@import '@fontsource-variable/manrope';
+
 :root {
   color-scheme: light dark;
+  /* Latte. Panels are white rather than Latte base (#eff1f5), which becomes the page: Mauve on
+     Latte mantle is only 4.45:1. */
+  --canvas: #eff1f5;
   --surface: #ffffff;
-  --text: #1a1a1a;
-  --muted: #555555;
-  --border: #8a8a8a;
-  --accent: #1d4ed8;
+  --surface-raised: #e6e9ef;
+  --text: #4c4f69;
+  /* subtext1; subtext0 (#6c6f85) is 4.37:1 on base. */
+  --muted: #5c5f77;
+  /* overlay2 */
+  --border: #7c7f93;
+  --accent: #8839ef;
   --on-accent: #ffffff;
-  --danger: #b00020;
-  --focus: #1d4ed8;
-  --radius: 0.5rem;
+  --danger: #d20f39;
+  --focus: #8839ef;
+  --need: #1e66f5;
+  /* Peach #fe640b and green #40a02b, darkened to 4.5:1 on panels for the group headings. */
+  --want: #c74a09;
+  --savings: #2a7d1b;
+  --hover-border: var(--accent);
+  --glow: color-mix(in srgb, var(--accent) 30%, transparent);
+  --radius: 0.6rem;
+  --radius-pill: 999px;
+  --duration: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 1rem;
   --space-4: 1.5rem;
   font-family:
+    'Manrope Variable',
     system-ui,
     -apple-system,
     'Segoe UI',
     Roboto,
     sans-serif;
   line-height: 1.5;
+  /* Digits of equal width, so amounts and percentages line up and do not jitter as they change. */
+  font-variant-numeric: tabular-nums;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: #121212;
-    --text: #f0f0f0;
-    --muted: #b8b8b8;
-    --border: #8a8a8a;
-    --accent: #8ab4ff;
-    --on-accent: #0a0a0a;
-    --danger: #ff8a80;
-    --focus: #8ab4ff;
+    /* Mocha: mantle page, base panels, surface0 for raised parts. */
+    --canvas: #181825;
+    --surface: #1e1e2e;
+    --surface-raised: #313244;
+    --text: #cdd6f4;
+    /* subtext0 */
+    --muted: #a6adc8;
+    /* overlay0 */
+    --border: #6c7086;
+    --accent: #cba6f7;
+    /* crust */
+    --on-accent: #11111b;
+    --danger: #f38ba8;
+    --focus: #cba6f7;
+    --need: #89b4fa;
+    --want: #fab387;
+    --savings: #a6e3a1;
   }
 }
 
@@ -49,7 +81,7 @@
 
 body {
   margin: 0;
-  background: var(--surface);
+  background: var(--canvas);
   color: var(--text);
   /* Keep content clear of the notch and home indicator (viewport-fit=cover in index.html). */
   padding: max(var(--space-3), env(safe-area-inset-top))
