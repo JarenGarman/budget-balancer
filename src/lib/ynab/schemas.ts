@@ -83,17 +83,27 @@ export const YnabCategorySchema = v.object({
 export type YnabCategory = v.InferOutput<typeof YnabCategorySchema>;
 
 /**
- * A category that failed {@link YnabCategorySchema}. It holds no field values but these, since a
- * failing value may be an amount.
+ * A category that failed {@link YnabCategorySchema}. It holds no field values but its ID and
+ * name, since a failing value may be an amount.
  */
 export interface SkippedCategory {
-  /** The raw `name` if it is text, else `null`. The user's own text: show it, never log it. */
-  name: string | null;
+  /** The raw `id` if it is text, else `null`. Lets settings saved for it be kept. */
+  readonly id: string | null;
+  /**
+   * The raw `name` if it is text that is not blank, else `null`. The user's own text: show it,
+   * never log it.
+   */
+  readonly name: string | null;
+  /**
+   * Where the first problem is, as a dot path inside the category (for example `goal_type`);
+   * `null` when the category is not an object. Never holds a value.
+   */
+  readonly field: string | null;
   /**
    * Whether the raw value has `hidden`, `deleted` or `internal` set to `true`: a category the app
    * would drop even if it were valid, so its loss need not be reported.
    */
-  ignorable: boolean;
+  readonly ignorable: boolean;
 }
 
 /** A category group as received, before its categories are checked one by one. */
@@ -109,16 +119,24 @@ const RawCategoryGroupSchema = v.object({
 /** One category group: the categories that parsed, and those that did not. */
 export const YnabCategoryGroupSchema = v.pipe(
   RawCategoryGroupSchema,
-  v.transform(({ categories, ...group }) => {
-    const parsed: YnabCategory[] = [];
-    const skipped: SkippedCategory[] = [];
-    for (const raw of categories) {
-      const result = v.safeParse(YnabCategorySchema, raw);
-      if (result.success) parsed.push(result.output);
-      else skipped.push(describeSkipped(raw));
-    }
-    return { ...group, categories: parsed, skipped };
-  }),
+  v.transform(
+    ({
+      categories,
+      ...group
+    }): Omit<v.InferOutput<typeof RawCategoryGroupSchema>, 'categories'> & {
+      categories: YnabCategory[];
+      skipped: SkippedCategory[];
+    } => {
+      const parsed: YnabCategory[] = [];
+      const skipped: SkippedCategory[] = [];
+      for (const raw of categories) {
+        const result = v.safeParse(YnabCategorySchema, raw);
+        if (result.success) parsed.push(result.output);
+        else skipped.push(describeSkipped(raw, result.issues[0]));
+      }
+      return { ...group, categories: parsed, skipped };
+    },
+  ),
 );
 export type YnabCategoryGroup = v.InferOutput<typeof YnabCategoryGroupSchema>;
 
@@ -130,11 +148,16 @@ export const CategoriesResponseSchema = v.object({
 });
 export type CategoriesResponse = v.InferOutput<typeof CategoriesResponseSchema>;
 
-function describeSkipped(raw: unknown): SkippedCategory {
-  if (typeof raw !== 'object' || raw === null) return { name: null, ignorable: false };
+function describeSkipped(raw: unknown, issue: v.BaseIssue<unknown>): SkippedCategory {
+  const field = issue.path?.map((item) => String(item.key)).join('.') ?? null;
+  if (typeof raw !== 'object' || raw === null) {
+    return { id: null, name: null, field, ignorable: false };
+  }
   const fields: Record<string, unknown> = Object.fromEntries(Object.entries(raw));
   return {
-    name: typeof fields.name === 'string' ? fields.name : null,
+    id: typeof fields.id === 'string' ? fields.id : null,
+    name: typeof fields.name === 'string' && fields.name.trim() !== '' ? fields.name : null,
+    field,
     ignorable: fields.hidden === true || fields.deleted === true || fields.internal === true,
   };
 }

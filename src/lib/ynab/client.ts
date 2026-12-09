@@ -13,20 +13,26 @@ import {
   CategoriesResponseSchema,
   PlansResponseSchema,
   type PlanSummary,
+  type SkippedCategory,
   type YnabCategory,
   type YnabCategoryGroup,
 } from './schemas';
 
+/**
+ * A category YNAB sent malformed, so it is not in {@link CategoryList.categories}. It holds no
+ * field values: the name is the user's own text (show it, never log it), and `field` is a path.
+ */
+export type UnreadCategory = Pick<SkippedCategory, 'id' | 'name' | 'field'>;
+
 /** A plan's budget categories, and the ones that could not be read. */
 export interface CategoryList {
   /** The categories a user budgets for, flattened across groups. */
-  categories: YnabCategory[];
+  readonly categories: readonly YnabCategory[];
   /**
-   * Names of malformed categories that were left out, in response order; `null` for one with no
-   * readable name. Only categories the app would otherwise keep are listed. The names are the
-   * user's own text: show them, never log them.
+   * Malformed categories that were left out, in response order. Only categories the app would
+   * otherwise keep are listed.
    */
-  skipped: (string | null)[];
+  readonly skipped: readonly UnreadCategory[];
 }
 
 const BASE_URL = 'https://api.ynab.com/v1';
@@ -63,8 +69,9 @@ const REQUEST_TIMEOUT_MS = 30_000;
  * - `aborted`: the caller cancelled the request through its `signal`. This is not a failure to
  *   show the user: they moved on (for example to another plan), so drop the result.
  * - `invalid_response`: the body was not JSON, or its envelope (anything outside a category) did
- *   not match the schema. `detail` gives the path, for example `data.category_groups.2.name`. It
- *   never holds the failing value or the token.
+ *   not match the schema. `detail` is `body is not JSON`, `response body` (the body is not an
+ *   object), or the path, for example `data.category_groups.2.name`. It never holds the failing
+ *   value or the token.
  * - `http`: any other non-2xx status (never 401 or 429, which have their own kinds).
  */
 export type YnabError =
@@ -226,7 +233,7 @@ function budgetCategories(groups: YnabCategoryGroup[]): CategoryList {
     skipped: kept
       .flatMap((group) => group.skipped)
       .filter((category) => !category.ignorable)
-      .map((category) => category.name),
+      .map(({ id, name, field }) => ({ id, name, field })),
   };
 }
 

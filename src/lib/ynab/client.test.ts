@@ -142,13 +142,23 @@ describe('createYnabClient', () => {
       const groceries = categoryNamed(body, 'Groceries (weekly, cadence 2)');
       groceries.goal_type = 'XYZ';
 
-      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
-      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const client = createYnabClient('t', fakeFetch(200, body));
+      const result = await client.listCategories('p1');
+      const valid = await createYnabClient('t', fakeFetch(200, categoriesBody())).listCategories(
+        'p1',
+      );
+      if (!result.ok || !valid.ok) throw new Error('expected ok');
       const names = result.value.categories.map((c) => c.name);
       expect(names).not.toContain('Groceries (weekly, cadence 2)');
       expect(names).toContain('Rent (monthly, NEED)');
-      expect(names).toHaveLength(13);
-      expect(result.value.skipped).toEqual(['Groceries (weekly, cadence 2)']);
+      expect(names).toHaveLength(valid.value.categories.length - 1);
+      expect(result.value.skipped).toEqual([
+        {
+          id: '00000000-0000-4000-8000-000000000401',
+          name: 'Groceries (weekly, cadence 2)',
+          field: 'goal_type',
+        },
+      ]);
     });
 
     it('reports a malformed category with no readable name as null', async () => {
@@ -157,7 +167,24 @@ describe('createYnabClient', () => {
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      expect(result.value.skipped).toEqual([null]);
+      expect(result.value.skipped).toEqual([
+        { id: '00000000-0000-4000-8000-000000000301', name: null, field: 'name' },
+      ]);
+    });
+
+    it('lists skipped categories in response order across groups', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Vacation (TBD)').budgeted = 1.5;
+      categoryNamed(body, 'Rent (monthly, NEED)').budgeted = 1.5;
+      categoryNamed(body, 'Groceries (weekly, cadence 2)').budgeted = 1.5;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped.map((c) => c.name)).toEqual([
+        'Rent (monthly, NEED)',
+        'Groceries (weekly, cadence 2)',
+        'Vacation (TBD)',
+      ]);
     });
 
     it('skips nothing in a valid response', async () => {
@@ -284,6 +311,20 @@ describe('createYnabClient', () => {
         ok: false,
         error: { kind: 'invalid_response', detail: 'data.category_groups.2.name' },
       });
+    });
+
+    it('never puts the failing value in an envelope error', async () => {
+      const body = categoriesBody();
+      const bills = body.data.category_groups[2];
+      if (bills === undefined) throw new Error('fixture has no third group');
+      Reflect.set(bills, 'name', 123456);
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (result.ok || result.error.kind !== 'invalid_response') {
+        throw new Error('expected invalid_response');
+      }
+      expect(result.error.detail).toBe('data.category_groups.2.name');
+      expect(result.error.detail).not.toContain('123456');
     });
 
     it('says "response body" when the body is not an object', async () => {

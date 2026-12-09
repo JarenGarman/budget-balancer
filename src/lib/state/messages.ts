@@ -2,6 +2,7 @@
 import type { AuthError } from '../auth/oauth';
 import type { ShareError } from '../setup/share';
 import type { LoadProblem } from '../setup/storage';
+import type { UnreadCategory } from '../ynab/client';
 import type { AppError, LoadProblems, PendingImport, ShownYnabError, Unsaved } from './app.svelte';
 
 /** Why a sign-in was refused, for the Connect screen. */
@@ -17,8 +18,8 @@ export function authErrorMessage(reason: AuthError): string {
 }
 
 /**
- * Why a YNAB request failed. An `invalid_response` detail is a path in the response, never a
- * value from it.
+ * Why a YNAB request failed. An `invalid_response` detail is a path in the response,
+ * `response body` or `body is not JSON`: never a value from it.
  */
 export function ynabErrorMessage(error: ShownYnabError): string {
   switch (error.kind) {
@@ -73,17 +74,20 @@ export function unsavedMessage(unsaved: Unsaved): string | null {
 }
 
 /**
- * Which categories YNAB sent malformed and the app left out; `null` when none were. Names are
- * the user's own text (fine to show); categories with no readable name are counted.
+ * Which categories YNAB sent malformed and the app left out, with the field that failed; `null`
+ * when none were. Names are the user's own text (fine to show); categories with no readable name
+ * are counted.
  */
-export function skippedCategoriesMessage(skipped: readonly (string | null)[]): string | null {
+export function skippedCategoriesMessage(skipped: readonly UnreadCategory[]): string | null {
   if (skipped.length === 0) return null;
-  const names = skipped.filter((name) => name !== null);
-  const unnamed = skipped.length - names.length;
-  const listed = unnamed === 0 ? names : [...names, `${String(unnamed)} with no name`];
+  const named = skipped.flatMap(({ name, field }) =>
+    name === null ? [] : [field === null ? name : `${name} (${field})`],
+  );
+  const unnamed = skipped.length - named.length;
+  const listed = unnamed === 0 ? named : [...named, `${String(unnamed)} with no name`];
   const count = skipped.length === 1 ? '1 category' : `${String(skipped.length)} categories`;
   const verb = skipped.length === 1 ? 'is' : 'are';
-  return `${count} from YNAB could not be read and ${verb} left out: ${listed.join(', ')}.`;
+  return `${count} from YNAB could not be read and ${verb} left out of the totals: ${listed.join(', ')}.`;
 }
 
 /** Why a setup link or file could not be imported. */

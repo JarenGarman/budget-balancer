@@ -104,17 +104,23 @@ describe('CategoriesResponseSchema', () => {
 
     const group = parsed.data.category_groups[0];
     expect(group?.categories.map((c) => c.id)).toEqual(['c1']);
-    expect(group?.skipped).toEqual([{ name: 'Groceries', ignorable: false }]);
+    expect(group?.skipped).toEqual([
+      { id: 'c2', name: 'Groceries', field: 'goal_type', ignorable: false },
+    ]);
   });
 
   it('records no name for a skipped category whose name is not text', () => {
     const parsed = v.parse(CategoriesResponseSchema, oneGroup([{ ...validCategory(), name: 42 }]));
-    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: null, ignorable: false }]);
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: 'c1', name: null, field: 'name', ignorable: false },
+    ]);
   });
 
   it('records no name for a skipped category that is not an object', () => {
     const parsed = v.parse(CategoriesResponseSchema, oneGroup([null]));
-    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: null, ignorable: false }]);
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: null, name: null, field: null, ignorable: false },
+    ]);
   });
 
   it.each(['hidden', 'deleted', 'internal'])(
@@ -122,14 +128,41 @@ describe('CategoriesResponseSchema', () => {
     (flag) => {
       const bad = { ...validCategory(), budgeted: 1.5, [flag]: true };
       const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
-      expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: 'Rent', ignorable: true }]);
+      expect(parsed.data.category_groups[0]?.skipped).toEqual([
+        { id: 'c1', name: 'Rent', field: 'budgeted', ignorable: true },
+      ]);
     },
   );
 
   it('does not treat a non-boolean flag as true', () => {
     const bad = { ...validCategory(), hidden: 'yes' };
     const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
-    expect(parsed.data.category_groups[0]?.skipped).toEqual([{ name: 'Rent', ignorable: false }]);
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: 'c1', name: 'Rent', field: 'hidden', ignorable: false },
+    ]);
+  });
+
+  it.each(['', '   '])('records no name for a skipped category named %o', (name) => {
+    const bad = { ...validCategory(), name, budgeted: 1.5 };
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([bad]));
+    expect(parsed.data.category_groups[0]?.skipped[0]?.name).toBeNull();
+  });
+
+  it('records no id for a skipped category whose id is not text', () => {
+    const parsed = v.parse(CategoriesResponseSchema, oneGroup([{ ...validCategory(), id: 7 }]));
+    expect(parsed.data.category_groups[0]?.skipped).toEqual([
+      { id: null, name: 'Rent', field: 'id', ignorable: false },
+    ]);
+  });
+
+  it('gives the path of a nested field without its value', () => {
+    const parsed = v.parse(
+      CategoriesResponseSchema,
+      oneGroup([without(validCategory(), 'budgeted')]),
+    );
+    const skipped = parsed.data.category_groups[0]?.skipped[0];
+    expect(skipped?.field).toBe('budgeted');
+    expect(JSON.stringify(skipped)).not.toContain('1500000');
   });
 
   it('skips nothing in the fixture', () => {

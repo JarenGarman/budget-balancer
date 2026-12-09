@@ -12,16 +12,30 @@ drop silently out of the math.
 
 ## Decision
 
-- Each category is validated on its own. One that fails is left out of the plan's categories,
-  and its name is kept. The envelope (the response, the group list and each group's own fields)
+- Each category is validated on its own. One that fails is left out of the plan's categories.
+  Its ID, its name and the path of the field that failed go in the `skipped` list, but none of
+  its values. The envelope (the response, the group list and each group's own fields)
   is still validated as a whole, and a failure there still fails the call.
-- `listCategories` returns `{ categories, skipped }`. `skipped` lists the names of the left-out
-  categories, or `null` for one with no readable name. A skipped category is not listed if the
+- `listCategories` returns `{ categories, skipped }`. Each `skipped` entry is
+  `{ id, name, field }`; any of them is `null` when YNAB sent nothing readable for it. A skipped category is not listed if the
   app would drop it anyway: it sits in a hidden, deleted or internal group, or in "Credit Card
   Payments", or its own raw `hidden`, `deleted` or `internal` flag is `true`.
-- The Workspace names the skipped categories in a notice. It shows names, never amounts.
+- The Workspace names the skipped categories and the field that failed in a notice, which a
+  status line reads out. It shows names, never amounts.
+- An import treats skipped IDs as live, so the settings for a skipped category are kept.
 
 No goal drops silently: a skipped one is named on screen.
+
+## Consequences
+
+- One malformed category no longer blocks the plan. The rest loads, and the notice says what
+  is missing from the totals.
+- The 50/30/20 totals leave out the skipped categories until YNAB sends them in a valid form.
+  The notice says so.
+- A skipped category keeps its tag and settings. They apply again as soon as the category
+  reads.
+- `invalid_response` now covers only the envelope, so its `detail` never holds a category
+  name.
 
 ## Alternatives
 

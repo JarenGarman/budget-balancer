@@ -278,6 +278,9 @@
     {/if}
   </header>
 
+  <!-- Always mounted (and out of the layout), so screen readers announce a new notice. -->
+  <p role="status" class="visually-hidden">{skipped ?? ''}</p>
+
   <div class="banners">
     {#if store.phase === 'expired'}
       <div role="alert" class="banner">
@@ -342,7 +345,8 @@
     {/if}
 
     {#if skipped !== null}
-      <p role="status" class="banner">{skipped}</p>
+      <!-- Read out by the status line above, which stays mounted so the change is announced. -->
+      <p class="banner" aria-hidden="true">{skipped}</p>
     {/if}
 
     {#if unsaved !== null}
