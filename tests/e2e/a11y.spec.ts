@@ -78,7 +78,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page);
     });
 
-    test('the workspace with every section open and a change listed', async ({ page }) => {
+    test('the workspace with every section open and a change listed', async ({
+      page,
+      isMobile,
+    }) => {
       await mockYnab(page);
       await seedSetup(page, 1_000_000, { [GROCERIES_ID]: need, [RENT_ID]: need });
       await connect(page);
@@ -96,8 +99,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       }
       await expectAccessible(page);
 
-      // Phones show one group at a time.
+      // Phones show one group at a time; wider screens have no tabs.
       const tabs = page.getByRole('tab');
+      expect(await tabs.count()).toBe(isMobile ? 3 : 0);
       for (let i = 0; i < (await tabs.count()); i += 1) {
         await tabs.nth(i).click();
         await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
@@ -134,19 +138,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeVisible();
       await expectAccessible(page);
     });
-
-    test('the CSP check catches a blocked inline script', async ({ page, cspViolations }) => {
-      await page.goto('/');
-      await page.evaluate(() => {
-        const script = document.createElement('script');
-        script.textContent = 'void 0';
-        document.body.append(script);
-      });
-      await expect
-        .poll(() => [...cspViolations])
-        .toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
-      // The violation is what this test checks for, so the fixture's own check must not fail on it.
-      cspViolations.length = 0;
-    });
   });
 }
+
+// Not a colour check: run it once, outside the scheme loop.
+test('the CSP check catches a blocked inline script', async ({ page, cspViolations }) => {
+  await page.goto('/');
+  await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'void 0';
+    document.body.append(script);
+  });
+  await expect
+    .poll(() => [...cspViolations])
+    .toEqual([expect.stringMatching(/^CSP violation: script-src/)]);
+  // The violation is what this test checks for, so the fixture's own check must not fail on it.
+  cspViolations.length = 0;
+});

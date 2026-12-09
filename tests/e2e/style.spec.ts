@@ -16,8 +16,15 @@ async function styleOf(locator: Locator, property: string): Promise<string> {
 test('uses Manrope, served by the app', async ({ page }) => {
   await mockYnab(page);
   await page.goto('/');
-  await page.evaluate(() => document.fonts.ready);
-  expect(await page.evaluate(() => document.fonts.check('16px "Manrope Variable"'))).toBe(true);
+  // `fonts.load` answers the faces it loaded; `fonts.check` would also say true for a family that
+  // is not registered at all.
+  const loaded = await page.evaluate(async () =>
+    (await document.fonts.load('16px "Manrope Variable"')).map((face) => [
+      face.family,
+      face.status,
+    ]),
+  );
+  expect(loaded).toContainEqual(['Manrope Variable', 'loaded']);
   expect(await styleOf(page.locator('body'), 'font-family')).toMatch(/^"?Manrope Variable"?,/);
 });
 
@@ -96,6 +103,11 @@ test('controls move only when motion is welcome', async ({ page }) => {
 /** The colour a token resolves to, as `getComputedStyle` reports colours (`rgb(…)`). */
 async function tokenColour(page: Page, token: string): Promise<string> {
   return page.evaluate((name) => {
+    // An undefined token would leave the probe the inherited text colour, and a check against an
+    // element that falls back the same way would pass.
+    if (getComputedStyle(document.documentElement).getPropertyValue(name).trim() === '') {
+      throw new Error(`No ${name} token`);
+    }
     const probe = document.createElement('span');
     probe.style.setProperty('color', `var(${name})`);
     document.body.append(probe);
@@ -191,11 +203,17 @@ test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page })
   await page.setViewportSize({ width: 320, height: 640 });
   await connect(page);
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  // Against the layout viewport (clientWidth): on a touch device the visual viewport can widen
+  // to fit wide content, so innerWidth could hide an overflow.
   const overflow = (): Promise<number> =>
-    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
   expect(await overflow()).toBeLessThanOrEqual(0);
 
   await page.setViewportSize({ width: 1280, height: 800 });
+  // The wide layout has group headings; wait for it before measuring.
+  await expect(page.getByRole('heading', { level: 3, name: 'Needs', exact: true })).toBeVisible();
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
   });
