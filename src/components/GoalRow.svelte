@@ -204,7 +204,7 @@
     display: grid;
     gap: var(--space-1);
     padding: var(--space-2) 0;
-    border-block-end: 1px solid var(--border);
+    border-block-end: 1px solid var(--surface-raised);
   }
 
   .attention {
@@ -220,9 +220,9 @@
   }
 
   .badge {
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0 var(--space-1);
+    background: var(--surface-raised);
+    border-radius: var(--radius-pill);
+    padding: 0 var(--space-2);
     font-size: 0.875rem;
   }
 

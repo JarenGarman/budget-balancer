@@ -62,5 +62,9 @@
   .connect {
     max-width: 36rem;
     margin-inline: auto;
+    padding: var(--space-4);
+    background: var(--surface);
+    border: 1px solid var(--surface-raised);
+    border-radius: var(--radius);
   }
 </style>

@@ -62,6 +62,7 @@
 
 <style>
   .confirm {
+    background: var(--surface);
     border: 2px solid var(--danger);
     border-radius: var(--radius);
     padding: var(--space-2) var(--space-3);

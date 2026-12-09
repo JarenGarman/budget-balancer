@@ -96,7 +96,24 @@ main {
 
 h1 {
   font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
   margin: 0 0 var(--space-3);
+  color: var(--accent);
+}
+
+/* Each group's own colour (ADR 0013), set on any element that belongs to one group. Labels and
+   percentages always accompany it, so colour is never the only signal (spec §5.10). */
+[data-group='need'] {
+  --group: var(--need);
+}
+
+[data-group='want'] {
+  --group: var(--want);
+}
+
+[data-group='savings'] {
+  --group: var(--savings);
 }
 
 /* Thumb-sized controls: at least 44 px tall, well above the 24 px WCAG 2.2 minimum. */
@@ -194,6 +211,7 @@ a:hover {
 }
 
 .banner {
+  background: var(--surface);
   border: 2px solid var(--danger);
   border-radius: var(--radius);
   padding: var(--space-2) var(--space-3);
@@ -202,6 +220,17 @@ a:hover {
 .error {
   color: var(--danger);
   font-weight: 600;
+}
+
+/* Forced colours (Windows High Contrast) drop background colours, so a selected tier, tab or lock
+   would look like the rest; an outline keeps it apart. */
+@media (forced-colors: active) {
+  [aria-checked='true'],
+  [aria-pressed='true'],
+  [aria-selected='true'] {
+    outline: 2px solid CanvasText;
+    outline-offset: -4px;
+  }
 }
 
 .visually-hidden {

@@ -32,7 +32,8 @@
 
 <style>
   .untagged {
-    border: 1px solid var(--border);
+    background: var(--surface);
+    border: 1px solid var(--surface-raised);
     border-radius: var(--radius);
     padding: var(--space-3);
   }

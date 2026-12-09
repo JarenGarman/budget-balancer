@@ -206,7 +206,22 @@
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--border);
     border-radius: var(--radius);
+    background: var(--surface);
     cursor: pointer;
+    transition-property: background-color, border-color;
+    transition-duration: var(--duration);
+    transition-timing-function: var(--ease);
+  }
+
+  .file:hover:not(.disabled) {
+    background: var(--surface-raised);
+    border-color: var(--hover-border);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .file {
+      transition: none;
+    }
   }
 
   .file input {

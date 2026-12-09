@@ -471,6 +471,7 @@
           type="button"
           role="tab"
           id="tab-{group.id}"
+          data-group={group.id}
           aria-selected={selected === group.id}
           aria-controls="panel-{group.id}"
           tabindex={selected === group.id ? 0 : -1}
@@ -491,7 +492,12 @@
   <div class="groups">
     {#each GROUPS as group (group.id)}
       {#if wide.current}
-        <section class="group" id="panel-{group.id}" aria-labelledby="heading-{group.id}">
+        <section
+          class="group"
+          id="panel-{group.id}"
+          aria-labelledby="heading-{group.id}"
+          data-group={group.id}
+        >
           <h3 id="heading-{group.id}">{group.label}</h3>
           <GroupPanel
             label={group.label}
@@ -504,6 +510,7 @@
         <div
           class="group"
           id="panel-{group.id}"
+          data-group={group.id}
           role="tabpanel"
           aria-labelledby="tab-{group.id}"
           hidden={selected !== group.id}
@@ -578,8 +585,9 @@
     position: sticky;
     top: env(safe-area-inset-top, 0);
     z-index: 1;
+    /* Panel colour, not the page's: the group labels' colours reach 4.5:1 only on panels. */
     background: var(--surface);
-    border-block-end: 1px solid var(--border);
+    border-block-end: 1px solid var(--surface-raised);
     padding-block: var(--space-2);
   }
 
@@ -587,6 +595,15 @@
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: var(--space-1);
+  }
+
+  /* Each tab is underlined in its group's colour; the selected one is filled with the accent,
+     the colour of a selection. */
+  .tabs [role='tab'] {
+    background: var(--surface);
+    border-color: var(--surface-raised);
+    border-block-end: 3px solid var(--group);
+    font-weight: 600;
   }
 
   .tabs [role='tab'][aria-selected='true'] {
@@ -600,9 +617,18 @@
   .income,
   .setup,
   .changes {
-    border: 1px solid var(--border);
+    background: var(--surface);
+    border: 1px solid var(--surface-raised);
     border-radius: var(--radius);
     padding: var(--space-3);
+  }
+
+  .group {
+    border-block-start: 4px solid var(--group);
+  }
+
+  .group h3 {
+    color: var(--group);
   }
 
   .group h3,
@@ -712,7 +738,8 @@
        plan bar. */
     .summary {
       grid-area: 1 / 2 / 6 / 3;
-      border: 1px solid var(--border);
+      background: var(--surface);
+      border: 1px solid var(--surface-raised);
       border-radius: var(--radius);
       padding: var(--space-3);
     }
