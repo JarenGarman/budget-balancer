@@ -1,15 +1,17 @@
 /**
  * The colour tokens in `src/app.css` (ADR 0013) meet WCAG 2.2 AA in both colour schemes: 4.5:1
  * for text, 3:1 for UI parts and bars (SC 1.4.3, 1.4.11). axe in the e2e tests checks rendered
- * text too, but only on the screens it visits; this checks every token pair, whatever the screen.
+ * text too, but only on the screens it visits and never in a hover state; this checks the token
+ * pairs the app uses, listed below, whatever the screen.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Group } from './lib/domain/types';
 
 type Scheme = 'light' | 'dark';
 
-/** The WCAG relative luminance of one sRGB channel (0–255). */
+/** One sRGB channel (0–255), linearised for the WCAG relative-luminance formula. */
 function channel(value: number): number {
   const c = value / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -40,7 +42,9 @@ function declarations(block: string): Record<string, string> {
  * The custom properties in effect for a scheme: the top-level `:root` block (light, the
  * default), with the `prefers-color-scheme: dark` block's `:root` merged over it for dark.
  */
-function readTokens(css: string, scheme: Scheme): Record<string, string> {
+function readTokens(source: string, scheme: Scheme): Record<string, string> {
+  // Without comments, so a commented-out token never counts.
+  const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
   const light = /^:root\s*\{([^}]*)\}/m.exec(css)?.[1];
   if (light === undefined) throw new Error('app.css has no top-level :root block');
   if (scheme === 'light') return declarations(light);
@@ -74,12 +78,24 @@ describe('readTokens', () => {
   it('merges the dark block over the light one for dark', () => {
     expect(readTokens(css, 'dark')).toEqual({ '--a': '#eeeeee', '--b': '#222222' });
   });
+
+  it('ignores commented-out tokens', () => {
+    expect(readTokens(':root {\n  /* --a: #000000; */\n  --a: #111111;\n}\n', 'light')).toEqual({
+      '--a': '#111111',
+    });
+  });
 });
 
 const APP_CSS = readFileSync(join(process.cwd(), 'src/app.css'), 'utf8');
 
 const TEXT = ['--text', '--muted', '--accent', '--danger'];
 const BACKGROUNDS = ['--surface', '--canvas'];
+/**
+ * Hovered buttons and badges sit on `--surface-raised`. Only body and muted text may go there:
+ * Latte's accent and danger are about 4.45:1 on it, so they must not be text on a raised surface
+ * (the delete button keeps its panel background on hover for this reason).
+ */
+const TEXT_ON_RAISED = ['--text', '--muted'];
 const UI_PARTS = ['--border', '--focus', '--need', '--want', '--savings'];
 
 describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
@@ -100,6 +116,10 @@ describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
       expect(contrastRatio(token(fg), token(bg))).toBeGreaterThanOrEqual(4.5);
     },
   );
+
+  it.each(TEXT_ON_RAISED)('text %s on --surface-raised is at least 4.5:1', (fg) => {
+    expect(contrastRatio(token(fg), token('--surface-raised'))).toBeGreaterThanOrEqual(4.5);
+  });
 
   it('text on the accent is at least 4.5:1', () => {
     expect(contrastRatio(token('--on-accent'), token('--accent'))).toBeGreaterThanOrEqual(4.5);
@@ -122,5 +142,21 @@ describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
     for (const group of ['--need', '--want', '--savings']) {
       expect(contrastRatio(token(group), token('--surface-raised'))).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+/** Each group's token. A `Record` over `Group`, so adding a group fails type checking here. */
+const GROUP_TOKENS: Record<Group, string> = {
+  need: '--need',
+  want: '--want',
+  savings: '--savings',
+};
+
+describe('group colour rules', () => {
+  it.each(Object.entries(GROUP_TOKENS))('app.css gives %s its colour, %s', (group, token) => {
+    const rule = new RegExp(
+      `\\[data-group='${group}'\\]\\s*\\{\\s*--group:\\s*var\\(${token}\\);\\s*\\}`,
+    );
+    expect(APP_CSS).toMatch(rule);
   });
 });

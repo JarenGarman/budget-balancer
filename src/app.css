@@ -1,9 +1,10 @@
 /*
  * Global tokens and base styles (ADR 0013): Catppuccin Latte (light) and Mocha (dark), accent
  * Mauve, and Manrope, self-hosted from @fontsource-variable/manrope (spec §5.11: no outside
- * hosts). Components use these tokens only (src/styles.test.ts); src/theme.test.ts checks that
- * every text pair meets 4.5:1 and every UI part 3:1 (WCAG 2.2 AA) in both schemes. Where a
- * Catppuccin colour fails where it is used, the comment gives the original.
+ * hosts). Components use these tokens only (src/styles.test.ts); src/theme.test.ts checks the
+ * pairs the app uses (text 4.5:1, UI parts 3:1, WCAG 2.2 AA) in both schemes. Accent and danger
+ * are not text on --surface-raised: in Latte they are about 4.45:1 there. Where a Catppuccin
+ * colour fails where it is used, the comment gives the original.
  */
 @import '@fontsource-variable/manrope';
 
