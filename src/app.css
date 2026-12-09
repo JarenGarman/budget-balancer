@@ -223,13 +223,13 @@ a:hover {
 }
 
 /* Forced colours (Windows High Contrast) drop background colours, so a selected tier, tab or lock
-   would look like the rest; an outline keeps it apart. */
+   would look like the rest. Keep its own filled look instead; an outline would hide the focus
+   ring, and the focused item in a roving group is always the selected one. */
 @media (forced-colors: active) {
   [aria-checked='true'],
   [aria-pressed='true'],
   [aria-selected='true'] {
-    outline: 2px solid CanvasText;
-    outline-offset: -4px;
+    forced-color-adjust: none;
   }
 }
 

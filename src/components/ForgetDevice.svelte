@@ -82,4 +82,11 @@
     border-color: var(--danger);
     color: var(--danger);
   }
+
+  /* Stays red on hover: Mauve is the colour of a selection, not of deleting. The plain panel
+     background keeps the red text at 4.5:1 (it falls short on the raised hover colour). */
+  .danger:hover:not(:disabled) {
+    border-color: var(--danger);
+    background: var(--surface);
+  }
 </style>

@@ -467,7 +467,7 @@ An element that belongs to one group carries `data-group="need|want|savings"`, w
 `--group`. A new group-coloured element needs that attribute, and text in a group colour goes on
 `--surface` only. Panels use `--surface` on the `--canvas` page. Hover, press and the primary
 glow are global rules that skip `:disabled`, and they turn off under `prefers-reduced-motion`.
-`[aria-checked|pressed|selected='true']` gets an outline under `forced-colors: active`. The font
+Under `forced-colors: active`, `[aria-checked|pressed|selected='true']` gets `forced-color-adjust: none`, so a selected item keeps its Mauve fill and its focus ring. An outline there would hide focus. The hover tests run only on chromium-desktop, because every WebKit project is a touch iPhone. The font
 is `@fontsource-variable/manrope`, and `vite.config.ts` keeps `.woff2` files out of `data:`
 URLs for the CSP. The e2e `expectAccessible` waits for transitions to finish, and `a11y.spec.ts`
 runs in both colour schemes.

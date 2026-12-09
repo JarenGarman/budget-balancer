@@ -76,22 +76,25 @@ const CAR_LOAN_ID = '00000000-0000-4000-8000-000000000304';
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const settings = { tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
 
-/** The [r, g, b] of a screenshot's pixel 5% in from the left, halfway down. */
-async function pixelNearStart(page: Page, png: Buffer): Promise<number[]> {
-  return page.evaluate(async (base64) => {
-    const image = new Image();
-    image.src = `data:image/png;base64,${base64}`;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('No 2D canvas');
-    context.drawImage(image, 0, 0);
-    const x = Math.round(image.width * 0.05);
-    const y = Math.floor(image.height / 2);
-    return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
-  }, png.toString('base64'));
+/** The [r, g, b] of a screenshot's pixel `at` (0–1) of the way across, halfway down. */
+async function pixelNearStart(page: Page, png: Buffer, at = 0.05): Promise<number[]> {
+  return page.evaluate(
+    async ({ base64, at }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d');
+      if (context === null) throw new Error('No 2D canvas');
+      context.drawImage(image, 0, 0);
+      const x = Math.round(image.width * at);
+      const y = Math.floor(image.height / 2);
+      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+    },
+    { base64: png.toString('base64'), at },
+  );
 }
 
 const GROUPS = [
@@ -148,20 +151,6 @@ test.describe('group colours', () => {
   }
 });
 
-test('a selected tier stands out in forced colours', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'Forced colours are a desktop (Windows) setting');
-  await page.emulateMedia({ forcedColors: 'active' });
-  await mockYnab(page);
-  await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
-  await connect(page);
-  const tiers = page.getByRole('radiogroup', { name: /Rent/ });
-  const selected = tiers.getByRole('radio', { name: 'B', exact: true });
-  const other = tiers.getByRole('radio', { name: 'A', exact: true });
-  await expect(selected).toHaveAttribute('aria-checked', 'true');
-  expect(await styleOf(selected, 'outline-style')).toBe('solid');
-  expect(await styleOf(other, 'outline-style')).toBe('none');
-});
-
 test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page }) => {
   await mockYnab(page);
   await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
@@ -177,4 +166,67 @@ test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page })
     document.documentElement.style.fontSize = '200%';
   });
   expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test('the danger button keeps its colour and contrast on hover', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Touch screens have no hover');
+  await mockYnab(page);
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Delete my data on this device' });
+  await button.hover();
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+  expect(await styleOf(button, 'border-color')).toBe(await tokenColour(page, '--danger'));
+  const ratio = await button.evaluate((element) => {
+    const rgb = (value: string): number[] => (value.match(/\d+/g) ?? []).map(Number);
+    const lum = ([r = 0, g = 0, b = 0]: number[]): number =>
+      [r, g, b]
+        .map((v) => v / 255)
+        .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, c, i) => sum + c * ([0.2126, 0.7152, 0.0722][i] ?? 0), 0);
+    const style = getComputedStyle(element);
+    const [a, b] = [lum(rgb(style.color)), lum(rgb(style.backgroundColor))].sort((x, y) => y - x);
+    return ((a ?? 0) + 0.05) / ((b ?? 0) + 0.05);
+  });
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+test.describe('forced colours', () => {
+  test.skip(({ isMobile }) => isMobile, 'Forced colours are a desktop (Windows) setting');
+  // Screenshots: see 'group colours'.
+  test.use({ bypassCSP: true });
+
+  test('a selected tier stands out, and keeps its focus ring when focused', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    const tiers = page.getByRole('radiogroup', { name: /Rent/ });
+    const selected = tiers.getByRole('radio', { name: 'B', exact: true });
+    const other = tiers.getByRole('radio', { name: 'A', exact: true });
+    await selected.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(selected).toBeFocused();
+    expect(await styleOf(selected, 'outline-offset')).toBe('2px');
+    expect(await styleOf(selected, 'background-color')).not.toBe(
+      await styleOf(other, 'background-color'),
+    );
+  });
+
+  test('the summary bars still show their fill', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    const meter = page
+      .getByRole('region', { name: 'Summary' })
+      .getByRole('listitem', { name: 'Needs' })
+      .locator('meter');
+    const png = await meter.screenshot({ caret: 'initial' });
+    expect(await pixelNearStart(page, png, 0.05)).not.toEqual(
+      await pixelNearStart(page, png, 0.95),
+    );
+  });
 });
