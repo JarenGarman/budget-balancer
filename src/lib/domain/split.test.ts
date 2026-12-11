@@ -229,26 +229,61 @@ describe('computeSplit', () => {
     ).toThrow(RangeError);
   });
 
+  // Each case names its own check, so a later `milli()` inside computeSplit cannot pass for it.
   it.each([
-    ['negative income', [], 0, { monthly: -1, retirementMonthly: 0 }],
-    ['negative retirement', [], 0, { monthly: 0, retirementMonthly: -1 }],
-    ['retirement larger than income', [], 0, { monthly: 0, retirementMonthly: 400_000 }],
-    ['NaN income', [], 0, { monthly: Number.NaN, retirementMonthly: 0 }],
-    ['a negative excluded amount', [], -1, { monthly: 0, retirementMonthly: 0 }],
+    ['negative income', [], 0, { monthly: -1, retirementMonthly: 0 }, /^income\.monthly /],
+    [
+      'negative retirement',
+      [],
+      0,
+      { monthly: 0, retirementMonthly: -1 },
+      /^income\.retirementMonthly must/,
+    ],
+    [
+      'retirement larger than income',
+      [],
+      0,
+      { monthly: 0, retirementMonthly: 400_000 },
+      /^income\.retirementMonthly is larger/,
+    ],
+    ['NaN income', [], 0, { monthly: Number.NaN, retirementMonthly: 0 }, /^income\.monthly /],
+    [
+      'a negative excluded amount',
+      [],
+      -1,
+      { monthly: 0, retirementMonthly: 0 },
+      /^excludedMonthly /,
+    ],
     [
       'a fractional row amount',
       [{ ...row('need', 0), monthly: uncheckedMilli(1.5) }],
       0,
       { monthly: 0, retirementMonthly: 0 },
+      /^monthly of need-0 /,
     ],
-    ['a negative row amount', [row('want', -1)], 0, { monthly: 0, retirementMonthly: 0 }],
-  ])('rejects %s', (_label, rows: SplitRow[], excluded: number, income) => {
+    [
+      'a negative row amount',
+      [row('want', -1)],
+      0,
+      { monthly: 0, retirementMonthly: 0 },
+      /^monthly of want--1 /,
+    ],
+  ])('rejects %s', (_label, rows: SplitRow[], excluded: number, income, message: RegExp) => {
     const unchecked = {
       monthly: uncheckedMilli(income.monthly),
       retirementMonthly: uncheckedMilli(income.retirementMonthly),
     };
-    expect(() => computeSplit(rows, uncheckedMilli(excluded), unchecked, DEFAULT_SHARES)).toThrow(
-      RangeError,
-    );
+    const run = () => computeSplit(rows, uncheckedMilli(excluded), unchecked, DEFAULT_SHARES);
+    expect(run).toThrow(RangeError);
+    expect(run).toThrow(message);
+  });
+
+  it('refuses plain numbers for amounts', () => {
+    const income = { monthly: milli(1_000_000), retirementMonthly: milli(0) };
+    // @ts-expect-error -- the excluded amount is milliunits, not a plain number.
+    expect(() => computeSplit([], 0, income, DEFAULT_SHARES)).not.toThrow();
+    const plainIncome = { monthly: 1000, retirementMonthly: 0 };
+    // @ts-expect-error -- income amounts are milliunits.
+    expect(() => computeSplit([], milli(0), plainIncome, DEFAULT_SHARES)).not.toThrow();
   });
 });

@@ -413,7 +413,8 @@ describe('Workspace', () => {
       await rig.store.start('');
       render(Workspace, { store: rig.store });
       expect(panel('Summary').textContent).toContain('too large to add up');
-      expect(screen.getByText('Huge', { selector: 'strong' })).toBeTruthy();
+      const name = screen.getByText('Huge', { selector: 'strong' });
+      expect(name.closest('li')?.textContent).toContain('too large per month');
     });
 
     it('asks for income while there is none (Review Focus 2)', async () => {

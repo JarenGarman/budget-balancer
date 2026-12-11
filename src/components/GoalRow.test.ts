@@ -5,7 +5,6 @@ import GoalRow from './GoalRow.svelte';
 import type { CategoryRow } from '../lib/domain/categorize';
 import type { GoalProposal } from '../lib/domain/types';
 import { milli } from '../lib/money';
-import { uncheckedMilli } from '../lib/test-money';
 
 function renderRow(overrides: Partial<CategoryRow> = {}) {
   const onupdate = vi.fn();
@@ -26,7 +25,7 @@ describe('GoalRow', () => {
   });
 
   it('says a monthly amount past the safe integer range is too large instead of failing', () => {
-    renderRow({ monthly: uncheckedMilli(Number.MAX_SAFE_INTEGER * 4) });
+    renderRow({ monthly: milli(Number.MAX_SAFE_INTEGER * 4) });
     expect(screen.getByRole('listitem').textContent).toContain('too large per month');
   });
 

@@ -319,6 +319,19 @@ describe('monthlyEquivalent', () => {
     expect(monthlyEquivalent(weekly60)).toBe(260_000);
   });
 
+  it('can return an amount past the safe integer range, which milli() lets through', () => {
+    // A goal row shows this as "too large per month" (ADR 0015), so milli() must not throw.
+    const huge = milli(Number.MAX_SAFE_INTEGER);
+    const goal = {
+      kind: 'repeating',
+      amount: huge,
+      unit: 'week',
+      every: 1,
+      snoozed: false,
+    } as const;
+    expect(monthlyEquivalent(goal)).toBeGreaterThan(Number.MAX_SAFE_INTEGER);
+  });
+
   it('converts a yearly $1,200 goal', () => {
     expect(
       monthlyEquivalent({
@@ -431,6 +444,13 @@ describe('monthlyEquivalent', () => {
 });
 
 describe('withMonthly', () => {
+  it('refuses a plain number for the monthly amount or the unit', () => {
+    // @ts-expect-error -- the monthly amount is milliunits, not dollars.
+    expect(withMonthly(weekly60, 216_667)).toEqual(withMonthly(weekly60, milli(216_667)));
+    // @ts-expect-error -- the rounding unit is milliunits.
+    expect(withMonthly(weekly60, milli(216_667), 1000)).toBeTruthy();
+  });
+
   it('converts back into a weekly goal and rounds to whole dollars', () => {
     expect(describeGoal(withMonthly(weekly60, milli(216_667)))).toBe('$50/week');
   });
