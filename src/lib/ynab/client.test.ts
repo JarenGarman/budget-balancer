@@ -165,6 +165,19 @@ describe('createYnabClient', () => {
       ).toEqual([]);
     });
 
+    it('keeps card payment categories whose group has another name', async () => {
+      // The group's name is the only guard for card payments: YNAB marks it internal, like many
+      // ordinary groups (issue #60). This pins that a renamed group would enter the split.
+      const body = categoriesBody();
+      const cards = body.data.category_groups.find((g) => g.name === 'Credit Card Payments');
+      if (cards === undefined) throw new Error('fixture has no Credit Card Payments group');
+      cards.name = 'Pagos de tarjetas de crédito';
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.categories.map((c) => c.name)).toContain('Example Card');
+    });
+
     it('drops internal categories in a visible group', async () => {
       const body = categoriesBody();
       categoryNamed(body, 'Rent (monthly, NEED)').internal = true;
