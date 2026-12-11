@@ -18,16 +18,24 @@ declare const errorNameBrand: unique symbol;
  */
 export type ErrorName = string & { readonly [errorNameBrand]: true };
 
+/*
+ * Each closed set is one tuple, used for both its type and its run-time check, so the two cannot
+ * drift apart.
+ */
+const REASONS = ['not_json', 'invalid'] as const;
+const STAGES = ['request', 'body'] as const;
+const ENTRIES = ['setup', 'preview'] as const;
+
 /** The fields a log entry may carry, and the values each may hold. */
 export interface LogFieldValues {
   /** Why a stored token was discarded. */
-  readonly reason: 'not_json' | 'invalid';
+  readonly reason: (typeof REASONS)[number];
   /** Where a YNAB request failed: sending it, or reading its body. */
-  readonly stage: 'request' | 'body';
+  readonly stage: (typeof STAGES)[number];
   /** Whether the client's own 30-second timeout ended the request. */
   readonly timedOut: boolean;
   /** Which saved entry of a plan failed to save. */
-  readonly entry: 'setup' | 'preview';
+  readonly entry: (typeof ENTRIES)[number];
   /**
    * The thrown value's class name, such as `TypeError` or `QuotaExceededError`; `unknown` when
    * it has none or the name is not a plain identifier.
@@ -87,12 +95,17 @@ const UNKNOWN = 'unknown' as ErrorName;
 
 /** Checks each field's value at run time, so a cast cannot pass user data through. */
 const VALID: { readonly [F in LogField]: (value: unknown) => value is LogFieldValues[F] } = {
-  reason: (value) => value === 'not_json' || value === 'invalid',
-  stage: (value) => value === 'request' || value === 'body',
+  reason: oneOf(REASONS),
+  stage: oneOf(STAGES),
   timedOut: (value) => typeof value === 'boolean',
-  entry: (value) => value === 'setup' || value === 'preview',
+  entry: oneOf(ENTRIES),
   errorName: (value): value is ErrorName => typeof value === 'string',
 };
+
+/** A check that passes only the values in `values`. */
+function oneOf<T extends string>(values: readonly T[]): (value: unknown) => value is T {
+  return (value): value is T => (values as readonly unknown[]).includes(value);
+}
 
 /**
  * Writes one entry, `{ app, level, event, fields }`, with `console[level]`. Fields the event does
