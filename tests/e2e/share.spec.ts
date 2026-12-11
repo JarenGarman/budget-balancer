@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
 import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
@@ -225,9 +226,9 @@ test('a signed-out device says a shared setup is waiting, until the link is answ
   await expect(prompt).toBeHidden();
 
   // Signed out again in the same tab: the answered link is not waiting any more.
-  await page.evaluate(() => {
-    sessionStorage.removeItem('bb.oauth.token');
-  });
+  await page.evaluate((key) => {
+    sessionStorage.removeItem(key);
+  }, TOKEN_KEY);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
   await expect(notice).toBeHidden();
