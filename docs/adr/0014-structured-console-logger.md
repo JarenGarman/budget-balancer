@@ -37,7 +37,7 @@ in logs, and the app may not send anything to a host other than `api.ynab.com`.
 - The console shows which handled failure happened and the error class. That is enough to tell
   a full quota from blocked storage, or a timeout from going offline. It never shows what
   the user was working on.
-- Unit tests that reach a logged failure see one console entry; tests that check it spy on the
+- Unit tests that reach a logged failure see one console entry. Tests that check it spy on the
   console method.
 
 ## Alternatives
