@@ -1,0 +1,117 @@
+/**
+ * A small structured logger for failures the app handles without telling the user exactly what
+ * went wrong (ADR 0014). It writes to the browser console only and sends nothing anywhere.
+ *
+ * Nothing that identifies the user or their money may reach it: no token, amount, category or
+ * income-source name, or other user data (spec §5.11). This is enforced by an allowlist rather
+ * than by convention: each event is listed in {@link EVENTS} with the fields it may carry, and
+ * every field has a closed type in {@link LogFieldValues}. A field outside that list does not
+ * type-check, and is dropped at run time if a cast lets it through. Values are closed sets, a
+ * boolean, or an error's class name (see {@link errorName}), never a message.
+ */
+
+/** The fields a log entry may carry, and the values each may hold. */
+export interface LogFieldValues {
+  /** Why a stored token was discarded. */
+  readonly reason: 'not_json' | 'invalid';
+  /** Where a YNAB request failed: sending it, or reading its body. */
+  readonly stage: 'request' | 'body';
+  /** Whether the client's own 30-second timeout ended the request. */
+  readonly timedOut: boolean;
+  /** Which saved entry of a plan failed to save. */
+  readonly entry: 'setup' | 'preview';
+  /**
+   * The thrown value's class name, such as `TypeError` or `QuotaExceededError`; `unknown` when
+   * it has none or the name is not a plain identifier.
+   */
+  readonly errorName: string;
+}
+
+/** A field name a log entry may carry. */
+export type LogField = keyof LogFieldValues;
+
+/** Every event the app logs, with the fields it carries. */
+const EVENTS = {
+  /** A stored token was corrupt and was removed; the user sees "not connected". */
+  'auth.stored_token_discarded': ['reason'],
+  /** A YNAB request failed in the network or timed out; the user sees a network error. */
+  'ynab.request_failed': ['stage', 'errorName', 'timedOut'],
+  /** The share sheet refused the link, so the app copies it instead. */
+  'share.sheet_failed': ['errorName'],
+  /** A chosen setup file could not be read; the user sees "Could not read that file." */
+  'share.file_unreadable': ['errorName'],
+  /** A share link could not be held in `sessionStorage`, so it is held in memory only. */
+  'share.link_not_held': ['errorName'],
+  /** The browser refused site storage, so the app shows a message instead of starting. */
+  'storage.unavailable': ['errorName'],
+  /** The last used plan could not be saved, so the plan picker shows on the next connect. */
+  'storage.last_plan_not_saved': ['errorName'],
+  /** A plan's setup or preview could not be saved; the user sees it as unsaved. */
+  'storage.entry_not_saved': ['entry', 'errorName'],
+  /** Storage failed during a step, so the app shows its storage error. */
+  'storage.failed': ['errorName'],
+  /** Deleting this device's data did not finish; the user is offered it again. */
+  'storage.forget_failed': ['errorName'],
+} as const satisfies Record<string, readonly LogField[]>;
+
+/** The name of an event the app logs. */
+export type LogEvent = keyof typeof EVENTS;
+
+/** The fields `event` carries: every listed field, and no other. */
+export type LogFieldsOf<E extends LogEvent> = {
+  readonly [F in (typeof EVENTS)[E][number]]: LogFieldValues[F];
+};
+
+/** How serious an entry is; each level writes with the console method of the same name. */
+export type LogLevel = 'info' | 'warn' | 'error';
+
+const APP = 'budget-balancer';
+
+/** A plain identifier, as error class names are. Anything else could carry text. */
+const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+/** Checks each field's value at run time, so a cast cannot pass user data through. */
+const VALID: { readonly [F in LogField]: (value: unknown) => value is LogFieldValues[F] } = {
+  reason: (value) => value === 'not_json' || value === 'invalid',
+  stage: (value) => value === 'request' || value === 'body',
+  timedOut: (value) => typeof value === 'boolean',
+  entry: (value) => value === 'setup' || value === 'preview',
+  errorName: (value): value is string => typeof value === 'string',
+};
+
+/**
+ * Writes one entry, `{ app, level, event, fields }`, with `console[level]`. Fields the event does
+ * not list, and values outside a field's type, are dropped; an error name that is not a plain
+ * identifier becomes `unknown`; an unknown event is not written. It never throws: logging must
+ * not turn a handled failure into an unhandled one.
+ */
+export function log<E extends LogEvent>(level: LogLevel, event: E, fields: LogFieldsOf<E>): void {
+  try {
+    if (!Object.hasOwn(EVENTS, event)) return;
+    const allowed: readonly LogField[] = EVENTS[event];
+    const given = fields as Readonly<Record<string, unknown>>;
+    const kept: Record<string, unknown> = {};
+    for (const field of allowed) {
+      const value = given[field];
+      if (!VALID[field](value)) continue;
+      kept[field] = field === 'errorName' ? identifierOrUnknown(value) : value;
+    }
+    console[level]({ app: APP, level, event, fields: kept });
+  } catch {
+    // The console itself failed; there is nowhere left to report it.
+  }
+}
+
+/**
+ * The class name of a thrown value, such as `TypeError` or `QuotaExceededError`, for the
+ * `errorName` field. Never its message, which may echo a request, a token or user text. A value
+ * with no string `name`, or a name that is not a plain identifier, gives `unknown`.
+ */
+export function errorName(thrown: unknown): string {
+  if (typeof thrown !== 'object' || thrown === null || !('name' in thrown)) return 'unknown';
+  return identifierOrUnknown(thrown.name);
+}
+
+function identifierOrUnknown(name: unknown): string {
+  return typeof name === 'string' && IDENTIFIER.test(name) ? name : 'unknown';
+}
