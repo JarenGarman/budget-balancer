@@ -3,7 +3,7 @@
  * monthly equivalent for the 50/30/20 math, and convert a monthly amount back into the goal's own
  * cadence for the change list. Spec §5.3 and §5.7.
  */
-import { assertNonNegativeInteger, formatMoney, roundToUnit } from '../money';
+import { assertNonNegativeInteger, formatMoney, milli, roundToUnit } from '../money';
 import type { YnabCategory } from '../ynab/schemas';
 import type { GoalProposal, Milli } from './types';
 
@@ -142,7 +142,7 @@ function datedGoal(c: YnabCategory, target: Milli, targetDate: string, snoozed: 
     target,
     targetDate,
     monthsLeft: c.goal_months_to_budget,
-    fundedBefore: Math.max(0, (c.goal_overall_funded ?? 0) - c.budgeted),
+    fundedBefore: milli(Math.max(0, (c.goal_overall_funded ?? 0) - c.budgeted)),
     snoozed,
   };
 }
@@ -163,7 +163,7 @@ export function toGoal(c: YnabCategory): Goal {
   const snoozed = c.goal_snoozed_at !== null;
   const target = c.goal_target;
   if (target === null) {
-    return { kind: 'balance', target: 0, snoozed, reason: 'no-target' };
+    return { kind: 'balance', target: milli(0), snoozed, reason: 'no-target' };
   }
   if (target < 0) {
     return { kind: 'balance', target, snoozed, reason: 'negative-target' };
@@ -228,14 +228,16 @@ export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
   switch (g.kind) {
     case 'repeating': {
       const { months, periods } = periodLength(g.unit, g.every);
-      return Math.round((g.amount * periods) / months);
+      return milli(Math.round((g.amount * periods) / months));
     }
     case 'dated':
-      return Math.max(0, Math.round((g.target - g.fundedBefore) / monthsToSpread(g.monthsLeft)));
+      return milli(
+        Math.max(0, Math.round((g.target - g.fundedBefore) / monthsToSpread(g.monthsLeft))),
+      );
     case 'balance':
-      return planningMonthly ?? 0;
+      return planningMonthly ?? milli(0);
     case 'none':
-      return 0;
+      return milli(0);
   }
 }
 
@@ -258,7 +260,7 @@ export function monthlyEquivalent(g: Goal, planningMonthly?: Milli): Milli {
  */
 export function withMonthly(g: ChangeableGoal, monthly: Milli, unit?: Milli): ChangeableGoal;
 export function withMonthly(g: Goal, monthly: Milli, unit?: Milli): Goal;
-export function withMonthly(g: Goal, monthly: Milli, unit: Milli = MILLI_PER_UNIT): Goal {
+export function withMonthly(g: Goal, monthly: Milli, unit: Milli = milli(MILLI_PER_UNIT)): Goal {
   assertNonNegativeInteger('monthly', monthly);
   // Checked here, not only in the rounding below, so a bad setting fails on every path.
   if (!Number.isSafeInteger(unit) || unit <= 0) {
@@ -269,13 +271,13 @@ export function withMonthly(g: Goal, monthly: Milli, unit: Milli = MILLI_PER_UNI
   }
   if (g.kind === 'dated') {
     const target = monthly * monthsToSpread(g.monthsLeft) + g.fundedBefore;
-    return { ...g, target: roundToUnit(target, unit) };
+    return { ...g, target: roundToUnit(milli(target), unit) };
   }
   const { months, periods } = periodLength(g.unit, g.every);
   // One rounding step, straight to `unit`: rounding to whole milliunits first can turn 0.4997 of
   // a unit into exactly a half, which then rounds the wrong way. Both operands are non-negative,
   // so Math.round rounds halves away from zero, as roundToUnit does.
-  return { ...g, amount: Math.round((monthly * months) / (periods * unit)) * unit };
+  return { ...g, amount: milli(Math.round((monthly * months) / (periods * unit)) * unit) };
 }
 
 /**

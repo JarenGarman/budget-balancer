@@ -4,6 +4,8 @@ import { commitText, goalRow } from './test-fixtures';
 import GoalRow from './GoalRow.svelte';
 import type { CategoryRow } from '../lib/domain/categorize';
 import type { GoalProposal } from '../lib/domain/types';
+import { milli } from '../lib/money';
+import { uncheckedMilli } from '../lib/test-money';
 
 function renderRow(overrides: Partial<CategoryRow> = {}) {
   const onupdate = vi.fn();
@@ -24,13 +26,13 @@ describe('GoalRow', () => {
   });
 
   it('says a monthly amount past the safe integer range is too large instead of failing', () => {
-    renderRow({ monthly: Number.MAX_SAFE_INTEGER * 4 });
+    renderRow({ monthly: uncheckedMilli(Number.MAX_SAFE_INTEGER * 4) });
     expect(screen.getByRole('listitem').textContent).toContain('too large per month');
   });
 
   it('marks a snoozed goal', () => {
     renderRow({
-      goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: true },
+      goal: { kind: 'repeating', amount: milli(60_000), unit: 'week', every: 1, snoozed: true },
     });
     expect(screen.getByText('Snoozed')).toBeTruthy();
   });
@@ -46,7 +48,7 @@ describe('GoalRow', () => {
   });
 
   it('shows the saved tag', () => {
-    renderRow({ setup: { tier: 'B', locked: false, minimumPerPeriod: 0, tag: 'excluded' } });
+    renderRow({ setup: { tier: 'B', locked: false, minimumPerPeriod: milli(0), tag: 'excluded' } });
     expect(screen.getByRole('combobox', { name: 'Group for Groceries' })).toHaveProperty(
       'value',
       'excluded',
@@ -78,7 +80,9 @@ describe('GoalRow', () => {
     });
 
     it('wraps from S to D and back', async () => {
-      const onupdate = renderRow({ setup: { tier: 'S', locked: false, minimumPerPeriod: 0 } });
+      const onupdate = renderRow({
+        setup: { tier: 'S', locked: false, minimumPerPeriod: milli(0) },
+      });
       await fireEvent.keyDown(tier('S'), { key: 'ArrowLeft' });
       expect(onupdate).toHaveBeenLastCalledWith({ tier: 'D' });
       await fireEvent.keyDown(tier('S'), { key: 'ArrowDown' });
@@ -93,7 +97,7 @@ describe('GoalRow', () => {
   });
 
   it('shows the lock state to screen readers and toggles it', async () => {
-    const onupdate = renderRow({ setup: { tier: 'B', locked: true, minimumPerPeriod: 0 } });
+    const onupdate = renderRow({ setup: { tier: 'B', locked: true, minimumPerPeriod: milli(0) } });
     const lock = screen.getByRole('button', { name: 'Lock Groceries' });
     expect(lock.getAttribute('aria-pressed')).toBe('true');
     await fireEvent.click(lock);
@@ -112,8 +116,8 @@ describe('GoalRow', () => {
 
   it('offers a planning amount, not tier or minimum, for a goal with no monthly rate', async () => {
     const onupdate = renderRow({
-      goal: { kind: 'balance', target: 5_000_000, snoozed: false, reason: 'target-balance' },
-      monthly: 0,
+      goal: { kind: 'balance', target: milli(5_000_000), snoozed: false, reason: 'target-balance' },
+      monthly: milli(0),
     });
     expect(screen.getByText(/No monthly rate/)).toBeTruthy();
     expect(screen.queryByRole('radiogroup')).toBeNull();
@@ -128,9 +132,14 @@ describe('GoalRow', () => {
 
   it('stops asking for a planning amount once one is entered', () => {
     renderRow({
-      goal: { kind: 'balance', target: 5_000_000, snoozed: false, reason: 'target-balance' },
-      monthly: 50_000,
-      setup: { tier: 'B', locked: false, minimumPerPeriod: 0, planningMonthly: 50_000 },
+      goal: { kind: 'balance', target: milli(5_000_000), snoozed: false, reason: 'target-balance' },
+      monthly: milli(50_000),
+      setup: {
+        tier: 'B',
+        locked: false,
+        minimumPerPeriod: milli(0),
+        planningMonthly: milli(50_000),
+      },
     });
     const item = screen.getByRole('listitem');
     expect(item.textContent).toContain('No monthly rate in YNAB');
@@ -145,13 +154,13 @@ describe('GoalRow', () => {
     renderRow({
       goal: {
         kind: 'dated',
-        target: 1_200_000,
+        target: milli(1_200_000),
         targetDate: '2027-06-30',
         monthsLeft: 6,
-        fundedBefore: 0,
+        fundedBefore: milli(0),
         snoozed: false,
       },
-      monthly: 200_000,
+      monthly: milli(200_000),
     });
     expect(screen.getByRole('listitem').textContent).toContain('$1,200 by Jun 2027');
     expect(
@@ -161,16 +170,16 @@ describe('GoalRow', () => {
 
   it('says why a goal it could not read has no amount', () => {
     renderRow({
-      goal: { kind: 'balance', target: 0, snoozed: false, reason: 'no-target' },
-      monthly: 0,
+      goal: { kind: 'balance', target: milli(0), snoozed: false, reason: 'no-target' },
+      monthly: milli(0),
     });
     expect(screen.getByText(/YNAB goal has no target amount/)).toBeTruthy();
   });
 
   it('says "plan", not "budget", for a dated goal with no months left (YNAB OAuth review)', () => {
     renderRow({
-      goal: { kind: 'balance', target: 1_200_000, snoozed: false, reason: 'no-months' },
-      monthly: 0,
+      goal: { kind: 'balance', target: milli(1_200_000), snoozed: false, reason: 'no-months' },
+      monthly: milli(0),
     });
     const text = screen.getByRole('listitem').textContent;
     expect(text).toContain('YNAB goal has no months left in its period.');
@@ -178,7 +187,7 @@ describe('GoalRow', () => {
   });
 
   it('offers only the tag for a category with no goal', () => {
-    renderRow({ goal: { kind: 'none' }, monthly: 0 });
+    renderRow({ goal: { kind: 'none' }, monthly: milli(0) });
     expect(screen.getByRole('listitem').textContent).toContain('No goal');
     expect(screen.getByRole('combobox')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
@@ -191,7 +200,7 @@ describe('GoalRow', () => {
       render(GoalRow, {
         row: goalRow(overrides),
         onupdate: vi.fn(),
-        preview: { proposal, unit: 1000, onchange: onpreview },
+        preview: { proposal, unit: milli(1000), onchange: onpreview },
       });
       return onpreview;
     }
@@ -204,7 +213,7 @@ describe('GoalRow', () => {
     });
 
     it('shows the proposed amount', () => {
-      renderPreview({}, { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 });
+      renderPreview({}, { kind: 'repeating', amount: milli(50_000), unit: 'week', every: 1 });
       expect(field(NEW_GOAL)).toHaveProperty('value', '50');
     });
 
@@ -226,10 +235,10 @@ describe('GoalRow', () => {
         name: 'Laptop',
         goal: {
           kind: 'dated',
-          target: 1_200_000,
+          target: milli(1_200_000),
           targetDate: '2027-06-30',
           monthsLeft: 7,
-          fundedBefore: 500_000,
+          fundedBefore: milli(500_000),
           snoozed: false,
         },
       });
@@ -237,7 +246,7 @@ describe('GoalRow', () => {
     });
 
     it('has no field for a goal suggestions cannot change', () => {
-      renderPreview({ goal: { kind: 'none' }, monthly: 0 });
+      renderPreview({ goal: { kind: 'none' }, monthly: milli(0) });
       expect(screen.queryByRole('textbox', { name: /^New/ })).toBeNull();
     });
 

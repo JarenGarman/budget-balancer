@@ -8,6 +8,7 @@ import type {
   YnabError,
 } from '../ynab/client';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
+import { milli } from '../money';
 
 /** An in-memory `Storage`, so tests never touch the real browser storage. */
 export class FakeStorage implements Storage {
@@ -124,7 +125,7 @@ export function category(id: string, name = `Category ${id}`): YnabCategory {
     hidden: false,
     internal: false,
     deleted: false,
-    budgeted: 0,
+    budgeted: milli(0),
     goal_type: null,
     goal_target: null,
     goal_target_date: null,

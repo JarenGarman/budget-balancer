@@ -5,6 +5,7 @@ import { createAppStore, type AppStore } from '../lib/state/app.svelte';
 import { FakeStorage, FakeYnab, plan } from '../lib/state/test-fixtures';
 import { fireEvent } from '@testing-library/svelte';
 import { onTestFinished, vi } from 'vitest';
+import { milli } from '../lib/money';
 
 /**
  * Stubs `matchMedia` (jsdom has none) so that `(min-width: 768px)` matches only when `wide`.
@@ -61,8 +62,8 @@ export function goalRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
   return {
     id: 'c1',
     name: 'Groceries',
-    goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: false },
-    monthly: 260_000,
+    goal: { kind: 'repeating', amount: milli(60_000), unit: 'week', every: 1, snoozed: false },
+    monthly: milli(260_000),
     setup: { ...DEFAULT_CATEGORY_SETUP },
     place: 'untagged',
     ...overrides,

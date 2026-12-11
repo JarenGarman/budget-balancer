@@ -14,6 +14,26 @@ function assertMilli(name: string, value: number): void {
 }
 
 /**
+ * Checks that `value` is a whole number and types it as milliunits. The only place a plain
+ * number becomes a {@link Milli} (ADR 0015): use it for amounts written in code and for the
+ * result of arithmetic on amounts, which TypeScript leaves as a plain `number`.
+ *
+ * It does not check the safe integer range. The schemas already refuse amounts past it, and a
+ * total of YNAB amounts can still pass it; the guards that turn that into a notice (the split's
+ * and suggestion's total checks, GoalRow's "too large") stay where they are.
+ *
+ * @param value - An amount in milliunits.
+ * @returns `value`, unchanged.
+ * @throws RangeError if `value` is NaN, infinite or has a fraction.
+ */
+export function milli(value: number): Milli {
+  if (!Number.isInteger(value)) {
+    throw new RangeError(`milli must be a whole number, got ${String(value)}`);
+  }
+  return value as Milli;
+}
+
+/**
  * Throws unless `value` is a non-negative safe integer: an amount in milliunits or a count.
  * One shared check, so every domain module rejects bad input the same way.
  *
@@ -51,14 +71,14 @@ export function formatMoney(milli: Milli, currency = 'USD'): string {
  * @param unit - Rounding step in milliunits; a positive integer. Defaults to one whole unit.
  * @throws RangeError if `milli` is not a safe integer or `unit` is not a positive integer.
  */
-export function roundToUnit(milli: Milli, unit: Milli = MILLI_PER_UNIT): Milli {
-  assertMilli('milli', milli);
+export function roundToUnit(amount: Milli, unit: Milli = milli(MILLI_PER_UNIT)): Milli {
+  assertMilli('milli', amount);
   if (!Number.isSafeInteger(unit) || unit <= 0) {
     throw new RangeError(`unit must be a positive integer, got ${String(unit)}`);
   }
-  const rounded = Math.round(Math.abs(milli) / unit) * unit;
+  const rounded = Math.round(Math.abs(amount) / unit) * unit;
   // `+ 0` turns a possible -0 into 0.
-  return milli < 0 ? -rounded + 0 : rounded;
+  return milli(amount < 0 ? -rounded + 0 : rounded);
 }
 
 /**
@@ -86,7 +106,7 @@ export function distribute(total: Milli, weights: readonly number[]): Milli[] {
     throw new RangeError('the sum of weights must be a safe integer');
   }
   if (totalWeight === 0) {
-    return weights.map(() => 0);
+    return weights.map(() => milli(0));
   }
 
   const magnitude = BigInt(Math.abs(total));
@@ -109,7 +129,7 @@ export function distribute(total: Milli, weights: readonly number[]): Milli[] {
   }
 
   // Shares never exceed `total`, so converting back to number is exact.
-  return parts.map((p) => (total < 0 ? -Number(p.share) + 0 : Number(p.share)));
+  return parts.map((p) => milli(total < 0 ? -Number(p.share) + 0 : Number(p.share)));
 }
 
 /**
@@ -132,9 +152,9 @@ export function parseMoneyInput(text: string, max = Number.MAX_SAFE_INTEGER): Mi
   // The pattern also matches text with no digits at all: "", "$", "." and "$.".
   if (match === null || !/\d/.test(trimmed)) return null;
   const [whole = '', cents = ''] = trimmed.replace(/[$,]/g, '').split('.');
-  const milli =
+  const amount =
     Number(whole === '' ? '0' : whole) * MILLI_PER_UNIT + Number(cents.padEnd(2, '0')) * 10;
-  return Number.isSafeInteger(milli) && milli <= max ? milli : null;
+  return Number.isSafeInteger(amount) && amount <= max ? milli(amount) : null;
 }
 
 /**

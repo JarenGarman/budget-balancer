@@ -15,6 +15,7 @@
  */
 import * as v from 'valibot';
 import type { GoalProposal, Setup } from '../domain/types';
+import { milli } from '../money';
 import {
   defaultSetup,
   MAX_MILLI,
@@ -52,7 +53,14 @@ export interface Loaded<T> {
   problem: LoadProblem | null;
 }
 
-const MilliSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(MAX_MILLI));
+/** An amount in milliunits, typed as `Milli` once its bounds pass (ADR 0015). */
+const MilliSchema = v.pipe(
+  v.number(),
+  v.safeInteger(),
+  v.minValue(0),
+  v.maxValue(MAX_MILLI),
+  v.transform(milli),
+);
 
 const ProposalSchema: v.GenericSchema<unknown, GoalProposal> = v.variant('kind', [
   v.object({

@@ -16,6 +16,7 @@ import { decodeShareFragment } from '../lib/setup/share';
 import { fullSetup } from '../lib/setup/test-fixtures';
 import type { Setup } from '../lib/domain/types';
 import ShareSetup from './ShareSetup.svelte';
+import { milli } from '../lib/money';
 
 /** `console.warn`, where the logger writes, captured without printing. */
 let warn: MockInstance<typeof console.warn>;
@@ -237,7 +238,7 @@ describe('ShareSetup', () => {
       ...setup,
       categories: {
         ...setup.categories,
-        'cat-7f3a-private': { tier: 'B', locked: false, minimumPerPeriod: -1 },
+        'cat-7f3a-private': { tier: 'B', locked: false, minimumPerPeriod: milli(-1) },
       },
     };
     render(ShareSetup, { props: { setup: refused, canImport: true, onimport: vi.fn() } });

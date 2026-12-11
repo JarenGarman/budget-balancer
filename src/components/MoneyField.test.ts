@@ -2,8 +2,10 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import MoneyField from './MoneyField.svelte';
 import { commitText } from './test-fixtures';
+import { milli } from '../lib/money';
+import type { Milli } from '../lib/domain/types';
 
-function field(value = 0, validate?: (value: number) => string | null) {
+function field(value: Milli = milli(0), validate?: (value: number) => string | null) {
   const onchange = vi.fn();
   // `props:` because `context` is also a Svelte mount option.
   const { rerender } = render(MoneyField, {
@@ -22,7 +24,7 @@ function field(value = 0, validate?: (value: number) => string | null) {
 
 describe('MoneyField', () => {
   it('shows the amount and names it with its context and period', () => {
-    const { input } = field(40_500);
+    const { input } = field(milli(40_500));
     expect(input).toHaveProperty('value', '40.50');
     expect(screen.getByRole('textbox', { name: 'Minimum for Groceries (dollars per week)' })).toBe(
       input,
@@ -68,16 +70,18 @@ describe('MoneyField', () => {
   });
 
   it('clears the error when the amount changes from outside', async () => {
-    const { input, rerender } = field(1_000);
+    const { input, rerender } = field(milli(1_000));
     await commitText(input, 'abc');
-    await rerender({ value: 2_000 });
+    await rerender({ value: milli(2_000) });
     expect(input).toHaveProperty('value', '2');
     expect(input.getAttribute('aria-invalid')).toBe('false');
     expect(screen.queryByText(/Enter an amount/)).toBeNull();
   });
 
   it('shows the caller’s own error for an amount it rejects, and reports nothing', async () => {
-    const { input, onchange } = field(0, (v) => (v > 10_000 ? 'Keep it to $10 or less.' : null));
+    const { input, onchange } = field(milli(0), (v) =>
+      v > 10_000 ? 'Keep it to $10 or less.' : null,
+    );
     await commitText(input, '11');
     expect(onchange).not.toHaveBeenCalled();
     expect(input.getAttribute('aria-invalid')).toBe('true');
@@ -89,9 +93,9 @@ describe('MoneyField', () => {
   });
 
   it('keeps rejected text when re-rendered with the same amount', async () => {
-    const { input, rerender } = field(1_000);
+    const { input, rerender } = field(milli(1_000));
     await commitText(input, 'abc');
-    await rerender({ value: 1_000, label: 'Minimum' });
+    await rerender({ value: milli(1_000), label: 'Minimum' });
     expect(input).toHaveProperty('value', 'abc');
     expect(input.getAttribute('aria-invalid')).toBe('true');
   });

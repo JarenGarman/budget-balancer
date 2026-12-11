@@ -2,13 +2,14 @@ import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { goalRow } from './test-fixtures';
 import UntaggedList from './UntaggedList.svelte';
+import { milli } from '../lib/money';
 
 describe('UntaggedList', () => {
   it('lists untagged categories and marks the ones whose goal counts', () => {
     render(UntaggedList, {
       rows: [
         goalRow({ id: 'a', name: 'Rent' }),
-        goalRow({ id: 'b', name: 'Coffee', goal: { kind: 'none' }, monthly: 0 }),
+        goalRow({ id: 'b', name: 'Coffee', goal: { kind: 'none' }, monthly: milli(0) }),
       ],
       onupdate: vi.fn(),
     });

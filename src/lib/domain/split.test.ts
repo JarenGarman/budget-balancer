@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { computeSplit, type SplitRow } from './split';
 import { DEFAULT_SHARES, type Group } from './types';
+import { milli } from '../money';
+import { uncheckedMilli } from '../test-money';
 
 function row(
   group: Group | 'untagged',
   monthly: number,
   categoryId = `${group}-${String(monthly)}`,
 ): SplitRow {
-  return { categoryId, group, monthly };
+  return { categoryId, group, monthly: milli(monthly) };
 }
 
 const KNOWN_ROWS: readonly SplitRow[] = [
@@ -22,8 +24,8 @@ describe('computeSplit', () => {
   it('computes totals, percents, targets and gaps for a known split', () => {
     const split = computeSplit(
       KNOWN_ROWS,
-      200_000,
-      { monthly: 10_000_000, retirementMonthly: 500_000 },
+      milli(200_000),
+      { monthly: milli(10_000_000), retirementMonthly: milli(500_000) },
       DEFAULT_SHARES,
     );
     expect(split).toEqual({
@@ -48,8 +50,8 @@ describe('computeSplit', () => {
   it('rounds percents to one decimal', () => {
     const split = computeSplit(
       [row('need', 1_000_000), row('want', 2_000_000)],
-      0,
-      { monthly: 3_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(3_000_000), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     expect(split.groups.need.percent).toBe(33.3);
@@ -59,8 +61,8 @@ describe('computeSplit', () => {
   it('counts retirement as savings', () => {
     const split = computeSplit(
       [],
-      0,
-      { monthly: 4_000_000, retirementMonthly: 400_000 },
+      milli(0),
+      { monthly: milli(4_000_000), retirementMonthly: milli(400_000) },
       DEFAULT_SHARES,
     );
     expect(split.groups.savings.monthly).toBe(400_000);
@@ -71,8 +73,8 @@ describe('computeSplit', () => {
   it('counts untagged rows in untagged and unplanned, not in any group', () => {
     const split = computeSplit(
       [row('untagged', 250_000), row('untagged', 50_000)],
-      0,
-      { monthly: 1_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(1_000_000), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     expect(split.untagged).toBe(300_000);
@@ -83,14 +85,14 @@ describe('computeSplit', () => {
   it('keeps excluded amounts out of the percents and unplanned', () => {
     const base = computeSplit(
       KNOWN_ROWS,
-      0,
-      { monthly: 10_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(10_000_000), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     const withExcluded = computeSplit(
       KNOWN_ROWS,
-      900_000,
-      { monthly: 10_000_000, retirementMonthly: 0 },
+      milli(900_000),
+      { monthly: milli(10_000_000), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     expect(withExcluded.excluded).toBe(900_000);
@@ -101,8 +103,8 @@ describe('computeSplit', () => {
   it('shows overcommitment as negative unplanned', () => {
     const split = computeSplit(
       [row('need', 1_200_000)],
-      0,
-      { monthly: 1_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(1_000_000), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     expect(split.unplanned).toBe(-200_000);
@@ -113,14 +115,14 @@ describe('computeSplit', () => {
   it('gives null percents and no NaN when income is zero (Review Focus 2)', () => {
     const split = computeSplit(
       KNOWN_ROWS,
-      100_000,
-      { monthly: 0, retirementMonthly: 0 },
+      milli(100_000),
+      { monthly: milli(0), retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     for (const g of Object.values(split.groups)) {
       expect(g.percent).toBeNull();
       expect(g.target).toBe(0);
-      expect(g.gap).toBe(-g.monthly);
+      expect(g.gap).toBe(g.monthly * -1);
     }
     const numbers = JSON.stringify(split);
     expect(numbers).not.toMatch(/NaN|Infinity/);
@@ -130,8 +132,8 @@ describe('computeSplit', () => {
   it('splits targets exactly so they sum to income', () => {
     const split = computeSplit(
       [],
-      0,
-      { monthly: 1_000_001, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(1_000_001), retirementMonthly: milli(0) },
       {
         need: 33,
         want: 33,
@@ -147,8 +149,8 @@ describe('computeSplit', () => {
   it('gives a zero share a zero target', () => {
     const split = computeSplit(
       [row('need', 100_000)],
-      0,
-      { monthly: 1_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(1_000_000), retirementMonthly: milli(0) },
       { need: 0, want: 50, savings: 50 },
     );
     expect(split.groups.need).toEqual({
@@ -165,7 +167,12 @@ describe('computeSplit', () => {
     // Simulates a caller passing a Tag straight through from untyped data.
     const excluded = { categoryId: 'x', group: 'excluded', monthly: 1 } as unknown as SplitRow;
     expect(() =>
-      computeSplit([excluded], 0, { monthly: 1_000_000, retirementMonthly: 0 }, DEFAULT_SHARES),
+      computeSplit(
+        [excluded],
+        milli(0),
+        { monthly: milli(1_000_000), retirementMonthly: milli(0) },
+        DEFAULT_SHARES,
+      ),
     ).toThrow(RangeError);
   });
 
@@ -174,19 +181,19 @@ describe('computeSplit', () => {
     expect(() =>
       computeSplit(
         [row('need', big), row('want', big)],
-        0,
-        { monthly: 0, retirementMonthly: 0 },
+        milli(0),
+        { monthly: milli(0), retirementMonthly: milli(0) },
         DEFAULT_SHARES,
       ),
     ).toThrow(RangeError);
   });
 
   it('computes percents without overflow for large safe amounts', () => {
-    const big = 2 ** 52;
+    const big = milli(2 ** 52);
     const split = computeSplit(
       [row('need', big)],
-      0,
-      { monthly: big, retirementMonthly: 0 },
+      milli(0),
+      { monthly: big, retirementMonthly: milli(0) },
       DEFAULT_SHARES,
     );
     expect(split.groups.need.percent).toBe(100);
@@ -195,8 +202,8 @@ describe('computeSplit', () => {
   it('uses custom shares', () => {
     const split = computeSplit(
       [],
-      0,
-      { monthly: 1_000_000, retirementMonthly: 0 },
+      milli(0),
+      { monthly: milli(1_000_000), retirementMonthly: milli(0) },
       {
         need: 60,
         want: 20,
@@ -212,9 +219,14 @@ describe('computeSplit', () => {
     ['are fractional', { need: 49.5, want: 30.5, savings: 20 }],
     ['are negative', { need: 110, want: -10, savings: 0 }],
   ])('rejects shares that %s', (_label, shares) => {
-    expect(() => computeSplit([], 0, { monthly: 1_000_000, retirementMonthly: 0 }, shares)).toThrow(
-      RangeError,
-    );
+    expect(() =>
+      computeSplit(
+        [],
+        milli(0),
+        { monthly: milli(1_000_000), retirementMonthly: milli(0) },
+        shares,
+      ),
+    ).toThrow(RangeError);
   });
 
   it.each([
@@ -223,9 +235,20 @@ describe('computeSplit', () => {
     ['retirement larger than income', [], 0, { monthly: 0, retirementMonthly: 400_000 }],
     ['NaN income', [], 0, { monthly: Number.NaN, retirementMonthly: 0 }],
     ['a negative excluded amount', [], -1, { monthly: 0, retirementMonthly: 0 }],
-    ['a fractional row amount', [row('need', 1.5)], 0, { monthly: 0, retirementMonthly: 0 }],
+    [
+      'a fractional row amount',
+      [{ ...row('need', 0), monthly: uncheckedMilli(1.5) }],
+      0,
+      { monthly: 0, retirementMonthly: 0 },
+    ],
     ['a negative row amount', [row('want', -1)], 0, { monthly: 0, retirementMonthly: 0 }],
   ])('rejects %s', (_label, rows: SplitRow[], excluded: number, income) => {
-    expect(() => computeSplit(rows, excluded, income, DEFAULT_SHARES)).toThrow(RangeError);
+    const unchecked = {
+      monthly: uncheckedMilli(income.monthly),
+      retirementMonthly: uncheckedMilli(income.retirementMonthly),
+    };
+    expect(() => computeSplit(rows, uncheckedMilli(excluded), unchecked, DEFAULT_SHARES)).toThrow(
+      RangeError,
+    );
   });
 });

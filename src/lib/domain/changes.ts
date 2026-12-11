@@ -2,6 +2,7 @@
  * The change list (spec §5.8): the goal changes the preview proposes, in YNAB's own terms, for
  * the user to make by hand in YNAB and tick off. See ADR 0006.
  */
+import { milli } from '../money';
 import type { Preview } from '../setup/storage';
 import { isGroup, type CategoryRow } from './categorize';
 import {
@@ -36,7 +37,7 @@ function describeProposal(p: GoalProposal): string {
   const goal: Goal =
     p.kind === 'repeating'
       ? { ...p, snoozed: false }
-      : { ...p, monthsLeft: 1, fundedBefore: 0, snoozed: false };
+      : { ...p, monthsLeft: 1, fundedBefore: milli(0), snoozed: false };
   return describeGoal(goal);
 }
 

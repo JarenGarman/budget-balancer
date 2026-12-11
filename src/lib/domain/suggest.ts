@@ -3,7 +3,7 @@
  * change by tier weight and never touching locked goals or cutting below a minimum.
  * See ADR 0003.
  */
-import { assertNonNegativeInteger, distribute } from '../money';
+import { assertNonNegativeInteger, distribute, milli } from '../money';
 import type { Milli, Tier, TierWeights } from './types';
 
 /** One goal of a group, with the user's tier, lock and minimum. */
@@ -101,9 +101,9 @@ function boost(
   // places nothing.
   if (shares.every((s) => s === 0)) return amount;
   items.forEach((i, k) => {
-    amounts[i.id] = i.monthly + (shares[k] ?? 0);
+    amounts[i.id] = milli(i.monthly + (shares[k] ?? 0));
   });
-  return 0;
+  return milli(0);
 }
 
 /**
@@ -129,13 +129,13 @@ function cut(
     const overflowing = eligible.filter((i, k) => (shares[k] ?? 0) > i.monthly - i.minimumMonthly);
     if (overflowing.length === 0) {
       eligible.forEach((i, k) => {
-        amounts[i.id] = i.monthly - (shares[k] ?? 0);
+        amounts[i.id] = milli(i.monthly - (shares[k] ?? 0));
       });
-      return 0;
+      return milli(0);
     }
     for (const i of overflowing) {
       amounts[i.id] = i.minimumMonthly;
-      remaining -= i.monthly - i.minimumMonthly;
+      remaining = milli(remaining - (i.monthly - i.minimumMonthly));
     }
     eligible = eligible.filter((i) => !overflowing.includes(i));
   }
@@ -172,9 +172,9 @@ export function suggestForGroup(
   const unlocked = items.filter((i) => !i.locked);
   const shortfall =
     delta < 0
-      ? cut(unlocked, -delta, weights, amounts)
+      ? cut(unlocked, milli(-delta), weights, amounts)
       : delta > 0
-        ? boost(unlocked, delta, boostWeights(weights), amounts)
-        : 0;
+        ? boost(unlocked, milli(delta), boostWeights(weights), amounts)
+        : milli(0);
   return { amounts, shortfall };
 }

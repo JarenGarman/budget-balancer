@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Split } from '../lib/domain/split';
   import { GROUP_LABELS, GROUPS, type Milli, type TargetShares } from '../lib/domain/types';
-  import { formatMoney } from '../lib/money';
+  import { formatMoney, milli } from '../lib/money';
 
   interface Props {
     split: Split;
@@ -18,7 +18,9 @@
 
   function gapText(gap: Milli): string {
     if (gap === 0) return 'on target';
-    return gap > 0 ? `${formatMoney(gap)} under target` : `${formatMoney(-gap)} over target`;
+    return gap > 0
+      ? `${formatMoney(gap)} under target`
+      : `${formatMoney(milli(gap * -1))} over target`;
   }
 </script>
 
@@ -69,13 +71,15 @@
     {#if split.unplanned >= 0}
       <li>Unplanned: {formatMoney(split.unplanned)}/month</li>
     {:else}
-      <li class="over">Overcommitted by {formatMoney(-split.unplanned)}/month</li>
+      <li class="over">Overcommitted by {formatMoney(milli(split.unplanned * -1))}/month</li>
     {/if}
     {#if preview !== undefined}
       {#if preview.unplanned >= 0}
         <li>Preview unplanned: {formatMoney(preview.unplanned)}/month</li>
       {:else}
-        <li class="over">Preview overcommitted by {formatMoney(-preview.unplanned)}/month</li>
+        <li class="over">
+          Preview overcommitted by {formatMoney(milli(preview.unplanned * -1))}/month
+        </li>
       {/if}
     {/if}
   {/if}

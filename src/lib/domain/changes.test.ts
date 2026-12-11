@@ -7,6 +7,7 @@ import { categoryRows, type CategoryRow } from './categorize';
 import { buildChangeList, setProposal, toggleDone } from './changes';
 import type { ChangeableGoal } from './goals';
 import type { GoalProposal, Tag } from './types';
+import { milli } from '../money';
 
 /** Groceries: $`amount` a week. */
 function weekly(id = 'g', amount = 60_000): YnabCategory {
@@ -14,7 +15,7 @@ function weekly(id = 'g', amount = 60_000): YnabCategory {
     ...category(id),
     name: 'Groceries',
     goal_type: 'NEED',
-    goal_target: amount,
+    goal_target: milli(amount),
     goal_cadence: 2,
   };
 }
@@ -25,11 +26,11 @@ function dated(id = 'l'): YnabCategory {
     ...category(id),
     name: 'Laptop',
     goal_type: 'TBD',
-    goal_target: 1_200_000,
+    goal_target: milli(1_200_000),
     goal_target_date: '2027-06-30',
     goal_months_to_budget: 7,
-    goal_overall_funded: 600_000,
-    budgeted: 100_000,
+    goal_overall_funded: milli(600_000),
+    budgeted: milli(100_000),
   };
 }
 
@@ -40,7 +41,7 @@ function rows(cats: YnabCategory[], tag: Tag | null = 'need'): CategoryRow[] {
     setup.categories[c.id] = {
       tier: 'B',
       locked: false,
-      minimumPerPeriod: 0,
+      minimumPerPeriod: milli(0),
       ...(tag === null ? {} : { tag }),
     };
   }
@@ -49,7 +50,7 @@ function rows(cats: YnabCategory[], tag: Tag | null = 'need'): CategoryRow[] {
 
 const perWeek = (amount: number): GoalProposal => ({
   kind: 'repeating',
-  amount,
+  amount: milli(amount),
   unit: 'week',
   every: 1,
 });
@@ -116,7 +117,7 @@ describe('buildChangeList', () => {
   it('keeps a dated goal’s date and changes its target total', () => {
     const preview = setProposal(emptyPreview(), 'l', goalOf(dated()), {
       kind: 'dated',
-      target: 850_000,
+      target: milli(850_000),
       targetDate: '2027-06-30',
     });
     expect(buildChangeList(rows([dated()]), preview)[0]).toMatchObject({
@@ -134,7 +135,7 @@ describe('buildChangeList', () => {
   });
 
   it('never lists a balance goal or a category with no goal', () => {
-    const balance = { ...category('e'), goal_type: 'TB' as const, goal_target: 1 };
+    const balance = { ...category('e'), goal_type: 'TB' as const, goal_target: milli(1) };
     const preview: Preview = {
       ...emptyPreview(),
       proposed: { e: perWeek(1), n: perWeek(1) },
@@ -192,11 +193,11 @@ describe('buildChangeList', () => {
   it('keeps a dated proposal’s target when a month passes (no drift)', () => {
     const preview = setProposal(emptyPreview(), 'l', goalOf(dated()), {
       kind: 'dated',
-      target: 1_500_000,
+      target: milli(1_500_000),
       targetDate: '2027-06-30',
     });
     // A month on: one month fewer to go and $100 more funded.
-    const later = { ...dated(), goal_months_to_budget: 6, goal_overall_funded: 700_000 };
+    const later = { ...dated(), goal_months_to_budget: 6, goal_overall_funded: milli(700_000) };
     expect(buildChangeList(rows([later]), preview)[0]?.to).toBe('$1,500 by Jun 2027');
   });
 });

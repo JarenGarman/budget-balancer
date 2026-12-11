@@ -19,9 +19,13 @@
  * months left cannot break. Code that divides by a goal field checks it there.
  */
 import * as v from 'valibot';
+import { milli } from '../money';
 
-/** An amount in milliunits. Must be a safe integer so integer arithmetic stays exact. */
-const MilliSchema = v.pipe(v.number(), v.safeInteger());
+/**
+ * An amount in milliunits. Must be a safe integer so integer arithmetic stays exact; then typed
+ * as `Milli` (ADR 0015).
+ */
+const MilliSchema = v.pipe(v.number(), v.safeInteger(), v.transform(milli));
 
 /** A date such as `2027-06-30` (OpenAPI `format: date`). */
 const DateSchema = v.pipe(v.string(), v.isoDate());

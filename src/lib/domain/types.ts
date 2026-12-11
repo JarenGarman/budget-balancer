@@ -2,8 +2,14 @@
  * Shared domain types. Types and shared constants only; logic lives in sibling modules.
  */
 
-/** Money as integer milliunits (1000 = one currency unit), as YNAB returns it. */
-export type Milli = number;
+declare const milliBrand: unique symbol;
+
+/**
+ * Money as integer milliunits (1000 = one currency unit), as YNAB returns it. The brand exists
+ * only in types: it stops a plain number, such as dollars, cents or a percent, from passing as
+ * milliunits. Make one with `milli()` in `money.ts` or read one through a schema (ADR 0015).
+ */
+export type Milli = number & { readonly [milliBrand]: true };
 
 /**
  * The three 50/30/20 groups, in the order the app shows them. The order also breaks ties when
