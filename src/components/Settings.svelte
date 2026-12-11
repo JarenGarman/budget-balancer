@@ -6,6 +6,8 @@
 <script lang="ts">
   import { checkShares, type SettingsPatch, type ShareTexts } from '../lib/domain/settings';
   import {
+    GROUP_LABELS,
+    GROUPS,
     ROUNDING_UNITS,
     type Group,
     type RoundingUnit,
@@ -27,11 +29,6 @@
   let { weights, shares, roundingUnit, onchange }: Props = $props();
 
   const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
-  const GROUPS: readonly { id: Group; label: string }[] = [
-    { id: 'need', label: 'Needs' },
-    { id: 'want', label: 'Wants' },
-    { id: 'savings', label: 'Savings' },
-  ];
 
   const sameShares = (a: TargetShares, b: TargetShares) =>
     a.need === b.need && a.want === b.want && a.savings === b.savings;
@@ -55,7 +52,7 @@
 
   /** The total of the shares typed so far, while each is a whole number. */
   let total = $derived.by(() => {
-    const values = GROUPS.map((g) => texts[g.id].trim());
+    const values = GROUPS.map((g) => texts[g].trim());
     return values.every((t) => /^\d+$/.test(t))
       ? values.reduce((sum, t) => sum + Number(t), 0)
       : null;
@@ -107,19 +104,19 @@
     <fieldset>
       <legend>Target shares</legend>
       <div class="row">
-        {#each GROUPS as group (group.id)}
+        {#each GROUPS as group (group)}
           <div class="share">
-            <label for="share-{group.id}">{group.label} share (%)</label>
+            <label for="share-{group}">{GROUP_LABELS[group]} share (%)</label>
             <input
-              id="share-{group.id}"
+              id="share-{group}"
               type="text"
               inputmode="numeric"
               autocomplete="off"
-              value={texts[group.id]}
+              value={texts[group]}
               aria-invalid={sharesError !== null}
               aria-describedby={sharesError === null ? undefined : 'shares-error'}
               oninput={(event) => {
-                typeShare(group.id, event.currentTarget.value);
+                typeShare(group, event.currentTarget.value);
               }}
             />
           </div>

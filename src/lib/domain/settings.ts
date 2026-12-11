@@ -1,6 +1,12 @@
 /** Rules for the Settings form (spec §5.5): target shares are whole percentages totalling 100. */
 import type { Result } from '../result';
-import type { Group, RoundingUnit, TargetShares, TierWeights } from './types';
+import {
+  GROUPS,
+  type Group,
+  type RoundingUnit,
+  type TargetShares,
+  type TierWeights,
+} from './types';
 
 /** One setting changed in the Settings form, to merge into the setup. */
 export type SettingsPatch =
@@ -8,8 +14,6 @@ export type SettingsPatch =
 
 /** What the user typed for each group's share. */
 export type ShareTexts = Record<Group, string>;
-
-const GROUPS: readonly Group[] = ['need', 'want', 'savings'];
 
 /** Reads one share: a whole number from 0 to 100, or `null`. */
 function readShare(text: string): number | null {

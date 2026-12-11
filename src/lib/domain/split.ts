@@ -4,7 +4,7 @@
  */
 import { assertNonNegativeInteger, distribute } from '../money';
 import type { PlanningIncome } from './income';
-import type { Group, Milli, TargetShares } from './types';
+import { GROUPS, type Group, type Milli, type TargetShares } from './types';
 
 /** One category's monthly goal amount, by the group it is tagged with. */
 export interface SplitRow {
@@ -41,8 +41,6 @@ export interface Split {
   /** `income − need − want − savings − untagged`; negative means overcommitted. */
   unplanned: Milli;
 }
-
-const GROUPS: readonly Group[] = ['need', 'want', 'savings'];
 
 function assertShares(shares: TargetShares): void {
   for (const g of GROUPS) assertNonNegativeInteger(`shares.${g}`, shares[g]);

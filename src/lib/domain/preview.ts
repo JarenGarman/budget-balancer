@@ -21,9 +21,14 @@ import {
 } from './goals';
 import { planningIncome } from './income';
 import { suggestForGroup, type SuggestItem } from './suggest';
-import type { GoalProposal, Group, Milli, Setup } from './types';
-
-const GROUPS: readonly Group[] = ['need', 'want', 'savings'];
+import {
+  GROUP_LABELS,
+  GROUPS,
+  type GoalProposal,
+  type Group,
+  type Milli,
+  type Setup,
+} from './types';
 
 function inGroup(place: Place): boolean {
   return (GROUPS as readonly Place[]).includes(place);
@@ -236,8 +241,6 @@ export function suggest(
 
   return { preview: { ...next, handEdited: [...handEdited] }, shortfalls };
 }
-
-const GROUP_LABELS: Record<Group, string> = { need: 'Needs', want: 'Wants', savings: 'Savings' };
 
 /** The message for a group that suggestions could not bring to its target (spec §5.7). */
 export function shortfallMessage(s: GroupShortfall, share: number): string {
