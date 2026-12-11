@@ -207,20 +207,45 @@ describe('token storage', () => {
   });
 
   it.each([
-    ['not JSON', '{'],
-    ['a non-object', JSON.stringify('abc')],
-    ['a non-string token', JSON.stringify({ token: 1, expiresAt: 5000 })],
-    ['an empty token', JSON.stringify({ token: '', expiresAt: 5000 })],
-    ['missing expiresAt', JSON.stringify({ token: 'abc' })],
-    ['a null expiresAt', JSON.stringify({ token: 'abc', expiresAt: null })],
-    ['a string expiresAt', JSON.stringify({ token: 'abc', expiresAt: '5000' })],
-  ])('returns null and clears an entry that is %s', (_label, raw) => {
+    ['not JSON', '{abc', 'not_json'],
+    ['a non-object', JSON.stringify('abc'), 'invalid'],
+    ['a non-string token', JSON.stringify({ token: 1, expiresAt: 5000 }), 'invalid'],
+    ['an empty token', JSON.stringify({ token: '', expiresAt: 5000 }), 'invalid'],
+    ['missing expiresAt', JSON.stringify({ token: 'abc' }), 'invalid'],
+    ['a null expiresAt', JSON.stringify({ token: 'abc', expiresAt: null }), 'invalid'],
+    ['a string expiresAt', JSON.stringify({ token: 'abc', expiresAt: '5000' }), 'invalid'],
+  ])(
+    'returns null, clears and logs (without the token) an entry that is %s',
+    (_label, raw, reason) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
+      const storage = new FakeStorage();
+      saveToken(storage, { token: 'abc', expiresAt: 5000 });
+      const key = storage.key(0) ?? '';
+      storage.setItem(key, raw);
+
+      expect(loadToken(storage, 0)).toBeNull();
+      expect(storage.length).toBe(0);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'auth.stored_token_discarded', fields: { reason } }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('abc');
+    },
+  );
+
+  it('does not log an expired token or a missing one: neither is a failure', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
     const storage = new FakeStorage();
-    saveToken(storage, { token: 'abc', expiresAt: 5000 });
-    const key = storage.key(0) ?? '';
-    storage.setItem(key, raw);
     expect(loadToken(storage, 0)).toBeNull();
-    expect(storage.length).toBe(0);
+    saveToken(storage, { token: 'abc', expiresAt: 5000 });
+    expect(loadToken(storage, 5000)).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('clearToken removes the token', () => {
@@ -255,6 +280,10 @@ describe('token storage', () => {
     });
 
     it('clearing a corrupt token leaves the login state', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
       const { storage, tokenKey } = stateAndToken();
       storage.setItem(tokenKey, '{');
       expect(loadToken(storage, 0)).toBeNull();

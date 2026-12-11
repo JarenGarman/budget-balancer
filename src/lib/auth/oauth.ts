@@ -9,10 +9,11 @@
  * `error=access_denied`. A real login has not yet confirmed either.
  *
  * The app passes `sessionStorage` wherever a `Storage` is taken; tests pass a fake. Functions
- * that write to it throw what `Storage` throws (for example `QuotaExceededError`). Nothing here
- * logs, and no error carries the token.
+ * that write to it throw what `Storage` throws (for example `QuotaExceededError`). Only a
+ * discarded corrupt token is logged, by reason alone; no log entry or error carries the token.
  */
 import * as v from 'valibot';
+import { log } from '../log';
 import type { Result } from '../result';
 
 const AUTHORIZE_URL = 'https://app.ynab.com/oauth/authorize';
@@ -145,7 +146,8 @@ export function saveToken(storage: Storage, t: StoredToken): void {
 
 /**
  * The saved token, or `null` if none is saved or it has expired (`nowMs >= expiresAt`). An
- * expired entry, or one that is not a valid token, is removed and treated as none.
+ * expired entry, or one that is not a valid token, is removed and treated as none. Only the
+ * second is logged (`auth.stored_token_discarded`, with the reason and never the entry).
  */
 export function loadToken(storage: Storage, nowMs: number): StoredToken | null {
   const raw = storage.getItem(TOKEN_KEY);
@@ -156,13 +158,15 @@ export function loadToken(storage: Storage, nowMs: number): StoredToken | null {
     parsed = JSON.parse(raw);
   } catch {
     // A corrupt entry is the same as no token: the user connects again. Removed so it cannot
-    // linger; nothing is logged because the entry may hold a token.
+    // linger. The log names only the reason, because the entry may hold a token.
     clearToken(storage);
+    log('warn', 'auth.stored_token_discarded', { reason: 'not_json' });
     return null;
   }
   const result = v.safeParse(StoredTokenSchema, parsed);
   if (!result.success) {
     clearToken(storage);
+    log('warn', 'auth.stored_token_discarded', { reason: 'invalid' });
     return null;
   }
   if (nowMs >= result.output.expiresAt) {
