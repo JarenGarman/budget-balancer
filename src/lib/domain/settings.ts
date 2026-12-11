@@ -24,6 +24,15 @@ function readShare(text: string): number | null {
 }
 
 /**
+ * The total of the shares typed so far, while each is a whole number from 0 to 100 (it need not
+ * be 100); otherwise `null`. Settings shows it as the user types.
+ */
+export function shareTotal(texts: ShareTexts): number | null {
+  const shares = GROUPS.map((g) => readShare(texts[g]));
+  return shares.every((n) => n !== null) ? shares.reduce((sum, n) => sum + n, 0) : null;
+}
+
+/**
  * The shares as numbers, or why they cannot be saved: a share that is not a whole number from 0
  * to 100, or shares that do not total 100 (the message says what they total).
  */

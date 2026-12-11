@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkShares } from './settings';
+import { checkShares, shareTotal } from './settings';
 
 describe('checkShares', () => {
   it('accepts whole percentages that total 100', () => {
@@ -25,5 +25,16 @@ describe('checkShares', () => {
       ok: false,
       error: 'Enter a whole number from 0 to 100 for each group.',
     });
+  });
+});
+
+describe('shareTotal', () => {
+  it('adds up the shares typed so far, whatever they total', () => {
+    expect(shareTotal({ need: '55', want: ' 30 ', savings: '20' })).toBe(105);
+    expect(shareTotal({ need: '0', want: '0', savings: '0' })).toBe(0);
+  });
+
+  it.each(['', 'ten', '-5', '50.5', '101'])('has no total while a share is %j', (text) => {
+    expect(shareTotal({ need: '50', want: text, savings: '20' })).toBeNull();
   });
 });
