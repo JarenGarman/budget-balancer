@@ -129,6 +129,16 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 
+  it('says a shared setup is waiting on the Reconnect screen too', async () => {
+    const { store, ynab, session } = storeRig();
+    session.setItem(PENDING_SHARE_KEY, '#setup=held');
+    ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
+    await store.start('');
+    render(App, { store });
+    expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
+    expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
+  });
+
   it("deletes this device's data from Setup and returns to Connect with a notice", async () => {
     const rig = storeRig();
     rig.ynab.categories.set('p1', { ok: true, value: [] });
