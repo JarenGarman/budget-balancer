@@ -40,9 +40,9 @@ const BASE_URL = 'https://api.ynab.com/v1';
 
 /**
  * The group YNAB creates for credit card payment categories; these are not spending goals.
- * It is matched by name: its `internal` flag says nothing (see {@link budgetCategories}). If YNAB
- * renames or localizes it, its categories would enter the split; the client test pins the current
- * name.
+ * It is matched by name, since YNAB marks many ordinary groups `internal` too (see
+ * {@link budgetCategories}). If YNAB renames or localizes it, its categories would enter the
+ * split; the client tests pin the current name and that limit.
  */
 const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
 
@@ -252,10 +252,11 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
 /**
  * Keeps the categories a user budgets for, flattened across groups, and the skipped ones.
  *
- * A group's `internal` flag is ignored: YNAB sets it on ordinary, visible groups (its starter
- * groups such as "Bills", and "Credit Card Payments"), so dropping those groups lost whole groups
- * of goals (issue #60). The categories' own flags do mark what is not budgeted: the categories of
- * the "Internal Master Category", such as "Inflow: Ready to Assign", are `internal`.
+ * A group's `internal` flag is not read (the schema drops it): YNAB sets it on ordinary, visible
+ * groups it created, such as "Bills", and on "Credit Card Payments", so dropping those groups lost
+ * whole groups of goals (issue #60). The categories' own flags do mark what is not budgeted: the
+ * categories of the "Internal Master Category", such as "Inflow: Ready to Assign", are `internal`.
+ * The category filter here must match `SkippedCategory.ignorable` in `schemas.ts`.
  */
 function budgetCategories(groups: YnabCategoryGroup[]): CategoryList {
   const kept = groups.filter(
