@@ -17,14 +17,15 @@ brand.
 - **Shape:** `Milli` is `number & { readonly [milliBrand]: true }`, where `milliBrand` is a
   `declare const … : unique symbol` in `src/lib/domain/types.ts`, the same pattern as
   `ErrorName`. The brand exists only in types; at run time a `Milli` is an ordinary number.
-- **One constructor:** `milli(value)` in `src/lib/money.ts` is the only place that turns a
+- **One constructor:** `milli(value)` in `src/lib/money.ts` is the only place app code turns a
   `number` into a `Milli`. It throws `RangeError` unless the value is a whole number (not NaN,
   infinite or fractional). It does not check the safe integer range: the schemas already refuse
   amounts past it, and a total of YNAB amounts (each a safe integer) can still pass it. The app
   shows that case as a notice ("too large per month", "too large to add up"), so a throw in
-  `milli()` would change behaviour. The existing range guards (`formatMoney`, the split and
-  suggestion totals, `GoalRow`) stay where they are. The cast that adds the brand is inside
-  `milli()` and nowhere else.
+  `milli()` would change behaviour. The existing range guards (such as `formatMoney`, the
+  income, split and suggestion totals, and `GoalRow`) stay where they are. In app code, the cast
+  that adds the brand is inside `milli()` and nowhere else; the test-only `uncheckedMilli` below
+  is the one other cast.
 - **Where values are branded:**
   - At the Valibot schemas that read amounts from outside the app: YNAB responses
     (`ynab/schemas.ts`), the setup schema (`setup/setup-schema.ts`) and the stored preview
@@ -32,8 +33,10 @@ brand.
     that make `milli` safe to call, so parsed data is typed `Milli` with no cast.
   - In `money.ts`: `milli`, and the helpers that return amounts (`roundToUnit`, `distribute`,
     `parseMoneyInput`) return `Milli`.
-  - At each place domain code does arithmetic on amounts. TypeScript drops the brand from the
-    result of `+`, `-`, `*`, `/` and `Math.*`, so the result is passed through `milli()`.
+  - At each place where an arithmetic result is stored or returned as an amount. TypeScript
+    drops the brand from the result of `+`, `-`, `*`, `/` and `Math.*`, so that result is passed
+    through `milli()`. Running totals used only for checks and comparisons (for example
+    `committed` in `split.ts` and `total` in `preview.ts`) stay plain `number`.
     Fixed amounts in code, such as `0`, are made with `milli()` too. The `RoundingUnit`
     setting stays a literal union of plain numbers, because it is a choice from a list; code
     that uses it as an amount wraps it with `milli()`.
@@ -43,7 +46,7 @@ brand.
 - **Tests:** type-level tests use `// @ts-expect-error` with a reason to show that a plain
   number is refused where milliunits are expected. Existing tests build their amounts with
   `milli()`; their values and expectations stay the same. Tests that feed a function an invalid
-  amount (NaN, a fraction) to check its own guard use `uncheckedMilli` from
+  amount (NaN, an infinite value or a fraction) to check its own guard use `uncheckedMilli` from
   `src/lib/test-money.ts`, a test-only cast, so `milli()` does not throw first.
 
 ## Consequences
@@ -53,12 +56,19 @@ brand.
   for it.
 - A `Milli` is a whole number of milliunits but not always a safe integer. Code that needs a
   safe integer still checks, as before.
-- Every arithmetic result on amounts carries a run-time whole-number check. Amounts are
-  already integers and every result is rounded, so the check does not throw for any input the
-  app accepts today; it would catch a NaN or a fraction from a future bug.
+- Every arithmetic result kept or returned as a `Milli` carries a run-time whole-number check.
+  Amounts are already integers, and each result is a sum or difference of integers or is
+  rounded, so the check does not throw for any input the app accepts today; it would catch a NaN
+  or a fraction from a future bug.
+- Four places catch any `RangeError` and treat it as an amount past the safe range:
+  `Workspace.svelte` (the current and preview splits), `IncomeCalculator.svelte` and the
+  setup schema's income check. A `milli()` throw inside the code they wrap would show there as
+  "too large" or as an invalid setup, not as a bug. That cannot happen with data the schemas
+  accept; narrowing those catches to a dedicated overflow error would change which failures
+  they hide, so it is left out of this refactor.
 - Arithmetic reads a little longer (`milli(a - b)` instead of `a - b`).
-- Svelte components that hold amounts in `$state` type them as `Milli` and get them from the
-  store or from `parseMoneyInput`, as before.
+- Svelte components take amounts as `Milli` props or derive them from the store, and typed input
+  becomes an amount only through `parseMoneyInput`.
 
 ## Alternatives
 
