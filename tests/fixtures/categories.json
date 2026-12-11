@@ -44,7 +44,7 @@
         "id": "00000000-0000-4000-8000-000000000002",
         "name": "Credit Card Payments",
         "hidden": false,
-        "internal": false,
+        "internal": true,
         "deleted": false,
         "categories": [
           {
@@ -75,7 +75,7 @@
         "id": "00000000-0000-4000-8000-000000000003",
         "name": "Bills",
         "hidden": false,
-        "internal": false,
+        "internal": true,
         "deleted": false,
         "categories": [
           {
@@ -483,6 +483,14 @@
             "deleted": false
           }
         ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "name": "Hidden Categories",
+        "hidden": false,
+        "internal": true,
+        "deleted": false,
+        "categories": []
       }
     ]
   }

@@ -40,8 +40,9 @@ const BASE_URL = 'https://api.ynab.com/v1';
 
 /**
  * The group YNAB creates for credit card payment categories; these are not spending goals.
- * YNAB sends this group with `internal: false`, so it can only be matched by name. If YNAB renames
- * or localizes it, its categories would enter the split; the client test pins the current name.
+ * It is matched by name: its `internal` flag says nothing (see {@link budgetCategories}). If YNAB
+ * renames or localizes it, its categories would enter the split; the client test pins the current
+ * name.
  */
 const CREDIT_CARD_PAYMENTS_GROUP = 'Credit Card Payments';
 
@@ -116,9 +117,9 @@ export interface YnabClient {
   /** Lists the user's plans (formerly "budgets"). */
   listPlans(options?: RequestOptions): Promise<Result<PlanSummary[], YnabError>>;
   /**
-   * Lists a plan's budget categories, flattened across groups. Hidden, deleted and internal
-   * groups, the "Credit Card Payments" group, and hidden, deleted and internal categories
-   * (such as "Inflow: Ready to Assign") are removed. A malformed category is left out and named
+   * Lists a plan's budget categories, flattened across groups. Hidden and deleted groups, the
+   * "Credit Card Payments" group, and hidden, deleted and internal categories (such as
+   * "Inflow: Ready to Assign") are removed. A group's own `internal` flag is not used. A malformed category is left out and named
    * in `skipped` (see {@link CategoryList}).
    */
   listCategories(
@@ -248,14 +249,17 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
   };
 }
 
-/** Keeps the categories a user budgets for, flattened across groups, and the skipped ones. */
+/**
+ * Keeps the categories a user budgets for, flattened across groups, and the skipped ones.
+ *
+ * A group's `internal` flag is ignored: YNAB sets it on ordinary, visible groups (its starter
+ * groups such as "Bills", and "Credit Card Payments"), so dropping those groups lost whole groups
+ * of goals (issue #60). The categories' own flags do mark what is not budgeted: the categories of
+ * the "Internal Master Category", such as "Inflow: Ready to Assign", are `internal`.
+ */
 function budgetCategories(groups: YnabCategoryGroup[]): CategoryList {
   const kept = groups.filter(
-    (group) =>
-      !group.hidden &&
-      !group.deleted &&
-      !group.internal &&
-      group.name !== CREDIT_CARD_PAYMENTS_GROUP,
+    (group) => !group.hidden && !group.deleted && group.name !== CREDIT_CARD_PAYMENTS_GROUP,
   );
   return {
     categories: kept
