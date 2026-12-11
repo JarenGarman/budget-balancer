@@ -364,3 +364,69 @@ describe('review fixes', () => {
     expect(storage.getItem('bb:setup:p2')).toBeNull();
   });
 });
+
+describe('a link waiting while signed out', () => {
+  it('is waiting once a link is opened before connecting', async () => {
+    const store = newStore();
+    expect(store.linkWaiting).toBe(false);
+    await store.start(await link(shared()));
+    expect(store.phase).toBe('signed-out');
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is waiting after a page load that finds a link held earlier in this tab', async () => {
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = newStore();
+    await store.start('');
+    expect(store.phase).toBe('signed-out');
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is waiting once a link arrives on the signed-out page', async () => {
+    const store = newStore();
+    await store.start('');
+    await store.openShareLink(await link(shared()));
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is not waiting without a link', async () => {
+    const store = newStore();
+    await store.start('');
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it('is not waiting when sessionStorage refuses the link, since connecting would lose it', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it.each([
+    [
+      'replaced',
+      (s: AppStore) => {
+        s.confirmImport();
+      },
+    ],
+    [
+      'cancelled',
+      (s: AppStore) => {
+        s.dismissImport();
+      },
+    ],
+  ])('stops waiting once the import is %s', async (_, answer) => {
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = await openStore();
+    expect(store.linkWaiting).toBe(true);
+    answer(store);
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it('stops waiting when this device’s data is deleted', async () => {
+    const store = newStore();
+    await store.start(await link(shared()));
+    store.forgetDevice();
+    expect(store.linkWaiting).toBe(false);
+  });
+});

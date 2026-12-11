@@ -174,6 +174,8 @@ export class AppStore {
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
   categoriesLoaded = $state(false);
   #forgotten = $state(false);
+  /** Whether a share link is held in `sessionStorage`, where it survives connecting. */
+  #linkHeld = $state(false);
 
   /** The open plan's summary, if it is in the plan list. */
   plan = $derived(this.plans.find((p) => p.id === this.planId));
@@ -193,6 +195,15 @@ export class AppStore {
    */
   get forgotten(): boolean {
     return this.#forgotten && this.phase === 'signed-out';
+  }
+
+  /**
+   * Whether a share link is waiting for a plan to open and the user to answer it (spec §5.9), and
+   * will still be there after connecting to YNAB. A link that `sessionStorage` refused is held for
+   * this page only, so it is not counted: connecting leaves the page.
+   */
+  get linkWaiting(): boolean {
+    return this.#linkHeld;
   }
 
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
@@ -231,6 +242,7 @@ export class AppStore {
    */
   async start(hash: string): Promise<void> {
     await this.#guard(async () => {
+      this.#linkHeld = this.#storedLink() !== null;
       if (isShareLink(hash)) this.#holdLink(hash);
       if (isOAuthResponse(hash)) {
         await this.#handleCallback(hash);
@@ -321,6 +333,7 @@ export class AppStore {
     this.#closePlan();
     this.plans = [];
     this.#heldInMemory = null;
+    this.#linkHeld = false;
     this.#forgotten = false;
     try {
       forgetAppData([this.#deps.session, this.#deps.storage]);
@@ -496,6 +509,7 @@ export class AppStore {
     this.#heldInMemory = hash;
     try {
       this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+      this.#linkHeld = true;
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
       log('warn', 'share.link_not_held', { errorName: errorName(error) });
@@ -510,14 +524,20 @@ export class AppStore {
     return this.pendingImport !== null;
   }
 
+  /** The share link held in `sessionStorage`, if any. */
+  #storedLink(): string | null {
+    const stored = this.#deps.session.getItem(PENDING_SHARE_KEY);
+    return stored !== null && isShareLink(stored) ? stored : null;
+  }
+
   /** The held share link, if any. */
   #heldLink(): string | null {
-    const stored = this.#deps.session.getItem(PENDING_SHARE_KEY);
-    return stored !== null && isShareLink(stored) ? stored : this.#heldInMemory;
+    return this.#storedLink() ?? this.#heldInMemory;
   }
 
   #forgetLink(): void {
     this.#heldInMemory = null;
+    this.#linkHeld = false;
     this.#deps.session.removeItem(PENDING_SHARE_KEY);
   }
 
