@@ -3,11 +3,13 @@
  * went wrong (ADR 0014). It writes to the browser console only and sends nothing anywhere.
  *
  * Nothing that identifies the user or their money may reach it: no token, amount, category or
- * income-source name, or other user data (spec §5.11). This is enforced by an allowlist rather
- * than by convention: each event is listed in {@link EVENTS} with the fields it may carry, and
- * every field has a closed type in {@link LogFieldValues}. A field outside that list does not
- * type-check, and is dropped at run time if a cast lets it through. Values are closed sets, a
- * boolean, or an error's class name (see {@link errorName}), never a message.
+ * income-source name, or other user data (spec §5.11). An allowlist enforces this: each event
+ * is listed in {@link EVENTS} with the fields it may carry, and every field has a closed type in
+ * {@link LogFieldValues}. In an object literal, a field outside that list does not type-check.
+ * A wider object or a cast can still carry one through the type check, so `log` also drops it at
+ * run time. Values are closed sets, a boolean, or an error's class name made by
+ * {@link errorName} (the {@link ErrorName} brand), never a message. At run time an error name is
+ * only checked to be an identifier, so the brand is what keeps a one-word category name out.
  */
 
 declare const errorNameBrand: unique symbol;

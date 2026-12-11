@@ -586,7 +586,10 @@ export class AppStore {
     }
   }
 
-  /** Moves to `error` for a thrown error; rethrows any that is not a storage failure. */
+  /**
+   * Moves to `error` for a thrown error. A storage failure (`DOMException`) is logged as
+   * `storage.failed` by its class name; any other error is rethrown and not logged.
+   */
   #fail(error: unknown): void {
     this.#cancel();
     const storage = error instanceof DOMException;

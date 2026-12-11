@@ -10,7 +10,8 @@ connected" (PR #23 Review B). The YNAB client dropped the error behind a `networ
 Review B). Other `catch` blocks dropped a storage error or a share-sheet refusal the same way.
 Reviews deferred reporting these "until a logger exists" (issue #43). The global rules ask for
 structured logs and no silently swallowed failures. Spec §5.11 forbids financial data or tokens
-in logs, and the app may not send anything to a host other than `api.ynab.com`.
+in logs, and third-party requests. Its Content-Security-Policy limits `connect-src` to
+`api.ynab.com`.
 
 ## Decision
 
@@ -19,14 +20,21 @@ in logs, and the app may not send anything to a host other than `api.ynab.com`.
   `console.info`, `console.warn` or `console.error`. It sends nothing over the network and
   stores nothing.
 - Events are a closed list. Each event names the fields it may carry. Each field has a closed
-  type: a set of strings, a boolean, or an error class name (`errorName`). A field the
-  event does not list, or an unknown event, does not type-check.
+  type: a set of strings, a boolean, or an error class name. An error class name has the
+  branded type `ErrorName`, which only `errorName()` makes, so a plain string cannot pass as
+  one. In an object literal, a field that the event does not list does not type-check. An
+  unknown event, a value outside its type and a missing field do not type-check either.
+  TypeScript does not check the extra properties of a wider object or a cast, so the run-time
+  check below is the guard there.
 - `log` checks the same allowlist at run time, so a cast cannot pass data through. It drops a
   field that the event does not list, and a value outside its type. An error name that is not a plain
-  identifier becomes `unknown`. An unknown event is not written.
+  identifier becomes `unknown`. An unknown event is not written. Each set of strings is one
+  tuple that gives both the type and its run-time check. At run time `log` only checks
+  that an error name is an identifier. The brand keeps out a one-word name such as a category.
 - `errorName` reads only a thrown value's `name`, never its `message`, which can echo the
   request URL, a token or the user's own text.
-- `log` never throws, so logging cannot turn a handled failure into an unhandled one.
+- `log` and `errorName` never throw, so logging cannot turn a handled failure into an
+  unhandled one. `errorName` runs at the call site, before `log`, so it must not throw either.
 - Handled failures log at `warn`. Bugs are still rethrown and reach the console through the
   browser, as before.
 
@@ -39,15 +47,23 @@ in logs, and the app may not send anything to a host other than `api.ynab.com`.
   the user was working on.
 - Unit tests that reach a logged failure see one console entry. Tests that check it spy on the
   console method.
+- `log` writes an entry each time a handled failure happens, with no de-duplication. While a
+  failure lasts, the same entry can repeat once for each edit. For example, a browser without
+  `CompressionStream` logs `share.link_not_made` each time the setup changes, and full storage
+  logs `storage.entry_not_saved` for each saved edit. We accept this: the entries stay in the
+  local console, and each one is a real failure. To log once for each failure state, the store
+  and `ShareSetup` would need state that is reset on the next success. That state could itself
+  hide a second failure of a different kind.
 
 ## Alternatives
 
 - **A logging library (for example `pino` or `loglevel`):** each adds a runtime dependency,
   which needs the owner's approval. None enforces a field allowlist by type. The module
-  is under 100 lines.
+  holds about 70 lines of code.
 - **Free-form fields with a deny list (for example `token` or `amount`):** a deny list misses
   any name that nobody thought of. The type system cannot help.
 - **Logging error messages:** a `fetch` error message can contain the request URL. A storage
   error message can contain a key. Class names are enough to diagnose these failures.
-- **Sending logs to a server:** this breaks the rule that the app talks only to
-  `api.ynab.com` (spec §5.11). It also needs a privacy policy change and the user's consent.
+- **Sending logs to a server:** spec §5.11 forbids third-party requests, and the CSP lets the
+  app connect only to `api.ynab.com`. It also needs a privacy policy change and the user's
+  consent.

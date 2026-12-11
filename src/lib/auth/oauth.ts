@@ -10,7 +10,8 @@
  *
  * The app passes `sessionStorage` wherever a `Storage` is taken; tests pass a fake. Functions
  * that write to it throw what `Storage` throws (for example `QuotaExceededError`). Only a
- * discarded corrupt token is logged, by reason alone; no log entry or error carries the token.
+ * discarded corrupt or invalid token is logged, by reason alone; no log entry or error carries
+ * the token.
  */
 import * as v from 'valibot';
 import { log } from '../log';
