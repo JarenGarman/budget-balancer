@@ -239,7 +239,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
   (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
   "Replace this device's setup?"; either answer, or dismissing a link that cannot be read,
-  forgets the link.
+  forgets the link. While the device is signed out, the Connect screen says that a shared
+  setup is waiting and will be offered after connecting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
   and question as a link.
