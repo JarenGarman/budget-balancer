@@ -45,7 +45,7 @@ export class FullStorage extends FakeStorage {
  */
 export class FailingStorage extends FakeStorage {
   constructor(
-    public fails: (key: string, op: 'get' | 'set') => boolean,
+    public fails: (key: string, op: 'get' | 'set', value?: string) => boolean,
     private readonly error: () => Error = () => new DOMException('full', 'QuotaExceededError'),
   ) {
     super();
@@ -55,7 +55,7 @@ export class FailingStorage extends FakeStorage {
     return super.getItem(key);
   }
   override setItem(key: string, value: string): void {
-    if (this.fails(key, 'set')) throw this.error();
+    if (this.fails(key, 'set', value)) throw this.error();
     super.setItem(key, value);
   }
 }

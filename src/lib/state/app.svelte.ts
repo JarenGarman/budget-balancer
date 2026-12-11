@@ -503,7 +503,8 @@ export class AppStore {
   /**
    * Holds a share link in `sessionStorage` so it survives signing in. If storage refuses it, the
    * link is kept in memory instead: it still works unless the page is left, and holding a link
-   * never fails the app.
+   * never fails the app. An earlier link left in storage is then dropped, so it does not come back
+   * in place of this one.
    */
   #holdLink(hash: string): void {
     this.#heldInMemory = hash;
@@ -513,6 +514,8 @@ export class AppStore {
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
       log('warn', 'share.link_not_held', { errorName: errorName(error) });
+      this.#linkHeld = false;
+      this.#deps.session.removeItem(PENDING_SHARE_KEY);
     }
   }
 

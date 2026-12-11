@@ -341,6 +341,23 @@ describe('review fixes', () => {
     expect(JSON.stringify(warn.mock.calls)).not.toContain('#setup=');
   });
 
+  it('drops an earlier held link when sessionStorage refuses a later one', async () => {
+    const earlier = await link(shared());
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    session = new FailingStorage(
+      (key, op, value) => key === PENDING_SHARE_KEY && op === 'set' && value === later,
+    );
+    session.setItem(PENDING_SHARE_KEY, earlier);
+    const store = newStore();
+    await store.start('');
+    expect(store.linkWaiting).toBe(true);
+    await store.openShareLink(later);
+    // The later link is only in memory, so connecting would lose it: nothing is waiting.
+    expect(store.linkWaiting).toBe(false);
+    // Nor is the earlier link left to come back after connecting in place of the later one.
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
   it('starts normally when sessionStorage refuses a link opened at load', async () => {
     session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
     saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
