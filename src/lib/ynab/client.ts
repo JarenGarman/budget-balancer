@@ -8,6 +8,7 @@
  * silently out of the math.
  */
 import * as v from 'valibot';
+import { errorName, log } from '../log';
 import type { Result } from '../result';
 import {
   CategoriesResponseSchema,
@@ -82,6 +83,19 @@ export type YnabError =
   | { kind: 'invalid_response'; detail: string }
   | { kind: 'http'; status: number };
 
+/**
+ * A `network` failure as {@link createYnabClient}'s `send` sees it: whether sending the request
+ * or reading its body failed, and what was thrown. `get` logs it and returns a plain `network`.
+ */
+interface NetworkFailure {
+  readonly kind: 'network';
+  readonly stage: 'request' | 'body';
+  readonly thrown: unknown;
+}
+
+/** What `send` can fail with: any {@link YnabError} but `network`, or a {@link NetworkFailure}. */
+type SendError = Exclude<YnabError, { kind: 'network' }> | NetworkFailure;
+
 /** Options for one YNAB call. */
 export interface RequestOptions {
   /**
@@ -139,13 +153,30 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     const abort = () => {
       controller.abort();
     };
+    // An object, so TypeScript does not narrow `fired` to `false` across the `await`.
+    const timeout = { fired: false };
     callerSignal?.addEventListener('abort', abort);
-    const timer = setTimeout(abort, REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => {
+      timeout.fired = true;
+      abort();
+    }, REQUEST_TIMEOUT_MS);
     try {
       const result = await send(path, schema, controller.signal);
       // The caller may have cancelled after the response arrived (no rejection then), or `send`
-      // may have reported the cancel as a failure: either way the caller has moved on.
-      return cancelled() ? { ok: false, error: { kind: 'aborted' } } : result;
+      // may have reported the cancel as a failure: either way the caller has moved on, and a
+      // cancel is not logged.
+      if (cancelled()) return { ok: false, error: { kind: 'aborted' } };
+      if (result.ok) return result;
+      const error = result.error;
+      if (error.kind !== 'network') return { ok: false, error };
+      // The result says only `network`; the log keeps the stage, the error's class name and
+      // whether the timeout fired. Never its message, which can echo the request URL.
+      log('warn', 'ynab.request_failed', {
+        stage: error.stage,
+        errorName: errorName(error.thrown),
+        timedOut: timeout.fired,
+      });
+      return { ok: false, error: { kind: 'network' } };
     } finally {
       clearTimeout(timer);
       callerSignal?.removeEventListener('abort', abort);
@@ -157,7 +188,7 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
     path: string,
     schema: TSchema,
     signal: AbortSignal,
-  ): Promise<Result<v.InferOutput<TSchema>, YnabError>> {
+  ): Promise<Result<v.InferOutput<TSchema>, SendError>> {
     let response: Response;
     try {
       response = await fetchFn(`${BASE_URL}${path}`, {
@@ -165,11 +196,11 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
         headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         signal,
       });
-    } catch {
+    } catch (thrown) {
       // `get` checked the token before calling `send`, so the request is well formed and a
-      // rejection means it did not complete (offline, timed out or cancelled). The error is
-      // dropped, not logged: its message could echo the request.
-      return { ok: false, error: { kind: 'network' } };
+      // rejection means it did not complete (offline, timed out or cancelled). `get` logs only
+      // the error's class name: its message could echo the request.
+      return { ok: false, error: { kind: 'network', stage: 'request', thrown } };
     }
 
     if (response.status === 401) return { ok: false, error: { kind: 'unauthorized' } };
@@ -185,7 +216,7 @@ export function createYnabClient(token: string, fetchFn: typeof fetch = fetch): 
       }
       // Not a parse error, so the body stream itself failed (the connection dropped, or the
       // request timed out or was cancelled).
-      return { ok: false, error: { kind: 'network' } };
+      return { ok: false, error: { kind: 'network', stage: 'body', thrown: error } };
     }
 
     const parsed = v.safeParse(schema, body);

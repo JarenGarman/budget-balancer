@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { openStorage } from './browser';
 import { FakeStorage } from './test-fixtures';
 
@@ -19,7 +19,18 @@ describe('openStorage', () => {
       },
       sessionStorage: new FakeStorage(),
     };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => {
+      warn.mockRestore();
+    });
     expect(openStorage(win)).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'storage.unavailable',
+        fields: { errorName: 'SecurityError' },
+      }),
+    );
   });
 
   it('lets any other error propagate', () => {
