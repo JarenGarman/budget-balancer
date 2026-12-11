@@ -171,4 +171,19 @@ describe('errorName', () => {
     error.name = 'Token abc for Groceries';
     expect(errorName(error)).toBe('unknown');
   });
+
+  it('returns "unknown" for a revoked Proxy, without throwing', () => {
+    const { proxy, revoke } = Proxy.revocable({}, {});
+    revoke();
+    expect(errorName(proxy)).toBe('unknown');
+  });
+
+  it('returns "unknown" when reading `name` throws', () => {
+    const thrown = {
+      get name(): string {
+        throw new Error('getter failed');
+      },
+    };
+    expect(errorName(thrown)).toBe('unknown');
+  });
 });

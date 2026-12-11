@@ -82,6 +82,9 @@ const APP = 'budget-balancer';
 /** A plain identifier, as error class names are. Anything else could carry text. */
 const IDENTIFIER = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
+/** The error name for a value with no usable class name. */
+const UNKNOWN = 'unknown' as ErrorName;
+
 /** Checks each field's value at run time, so a cast cannot pass user data through. */
 const VALID: { readonly [F in LogField]: (value: unknown) => value is LogFieldValues[F] } = {
   reason: (value) => value === 'not_json' || value === 'invalid',
@@ -117,14 +120,19 @@ export function log<E extends LogEvent>(level: LogLevel, event: E, fields: LogFi
 /**
  * The class name of a thrown value, such as `TypeError` or `QuotaExceededError`, for the
  * `errorName` field. Never its message, which may echo a request, a token or user text. A value
- * with no string `name`, or a name that is not a plain identifier, gives `unknown`.
+ * with no string `name`, or a name that is not a plain identifier, gives `unknown`. It never
+ * throws, even for a value whose `name` cannot be read.
  */
 export function errorName(thrown: unknown): ErrorName {
-  if (typeof thrown !== 'object' || thrown === null || !('name' in thrown)) return UNKNOWN;
-  return identifierOrUnknown(thrown.name);
+  try {
+    if (typeof thrown !== 'object' || thrown === null || !('name' in thrown)) return UNKNOWN;
+    return identifierOrUnknown(thrown.name);
+  } catch {
+    // A revoked Proxy or a throwing `name` getter. The caller evaluates this before `log` runs,
+    // so a throw here would escape the failure path that called it.
+    return UNKNOWN;
+  }
 }
-
-const UNKNOWN = 'unknown' as ErrorName;
 
 function identifierOrUnknown(name: unknown): ErrorName {
   return typeof name === 'string' && IDENTIFIER.test(name) ? (name as ErrorName) : UNKNOWN;
