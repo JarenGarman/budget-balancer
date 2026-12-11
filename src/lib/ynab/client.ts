@@ -119,8 +119,8 @@ export interface YnabClient {
   /**
    * Lists a plan's budget categories, flattened across groups. Hidden and deleted groups, the
    * "Credit Card Payments" group, and hidden, deleted and internal categories (such as
-   * "Inflow: Ready to Assign") are removed. A group's own `internal` flag is not used. A malformed category is left out and named
-   * in `skipped` (see {@link CategoryList}).
+   * "Inflow: Ready to Assign") are removed. A group's own `internal` flag is not used. A malformed
+   * category is left out and named in `skipped` (see {@link CategoryList}).
    */
   listCategories(
     planId: string,
