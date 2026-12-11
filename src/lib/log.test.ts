@@ -10,6 +10,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The shape `log` passes to the console. */
+interface Entry {
+  readonly app: string;
+  readonly level: string;
+  readonly event: string;
+  readonly fields: Readonly<Record<string, unknown>>;
+}
+
 const SECURITY_ERROR = errorName(new DOMException('blocked', 'SecurityError'));
 const TYPE_ERROR = errorName(new TypeError('Failed to fetch'));
 
@@ -28,13 +36,16 @@ describe('log', () => {
     });
   });
 
-  it.each(['info', 'error'] as const)('writes a %s entry with console.%s', (level) => {
-    const write = spyOn(level);
+  it.each(['info', 'error'] as const)(
+    'writes a %s entry with the console method of that name',
+    (level) => {
+      const write = spyOn(level);
 
-    log(level, 'storage.unavailable', { errorName: SECURITY_ERROR });
+      log(level, 'storage.unavailable', { errorName: SECURITY_ERROR });
 
-    expect(write).toHaveBeenCalledWith(expect.objectContaining({ level }));
-  });
+      expect(write).toHaveBeenCalledWith(expect.objectContaining({ level }));
+    },
+  );
 
   it('refuses a field the event does not allow, even when a cast lets it through', () => {
     const warn = spyOn('warn');
@@ -118,30 +129,41 @@ describe('log', () => {
 
   describe('types', () => {
     it('refuses, at compile time, a field the event does not list', () => {
-      spyOn('warn');
+      const warn = spyOn('warn');
       // @ts-expect-error -- `token` is not an allowed log field: tokens must never be logged.
-      log('warn', 'storage.unavailable', { errorName: 'SecurityError', token: 't' });
+      log('warn', 'storage.unavailable', { errorName: SECURITY_ERROR, token: 't' });
       // @ts-expect-error -- `reason` is an allowed field, but not for this event.
-      log('warn', 'storage.unavailable', { errorName: 'SecurityError', reason: 'invalid' });
-      expect(true).toBe(true);
+      log('warn', 'storage.unavailable', { errorName: SECURITY_ERROR, reason: 'invalid' });
+
+      const written = warn.mock.calls.map(([entry]: unknown[]) => (entry as Entry).fields);
+      expect(written).toEqual([{ errorName: 'SecurityError' }, { errorName: 'SecurityError' }]);
     });
 
     it('refuses, at compile time, an unknown event or a value outside a closed set', () => {
-      spyOn('warn');
+      const warn = spyOn('warn');
       // @ts-expect-error -- events are a closed list, so a name cannot carry user text.
       log('warn', 'category.Groceries', { errorName: TYPE_ERROR });
       // @ts-expect-error -- `reason` takes only the listed values.
       log('warn', 'auth.stored_token_discarded', { reason: 'Groceries' });
       // @ts-expect-error -- every field the event lists is required.
       log('warn', 'ynab.request_failed', { stage: 'request' });
-      expect(true).toBe(true);
+
+      const written = warn.mock.calls.map(([entry]: unknown[]) => entry as Entry);
+      expect(written).toEqual([
+        expect.objectContaining({ event: 'auth.stored_token_discarded', fields: {} }),
+        expect.objectContaining({ event: 'ynab.request_failed', fields: { stage: 'request' } }),
+      ]);
     });
 
     it('refuses, at compile time, an error name that errorName() did not make', () => {
-      spyOn('warn');
+      const warn = spyOn('warn');
       // @ts-expect-error -- a plain string could be a category or payee name.
       log('warn', 'share.copy_failed', { errorName: 'Groceries' });
-      expect(true).toBe(true);
+
+      // At run time only the identifier check applies, so the brand is what keeps such a name out.
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ fields: { errorName: 'Groceries' } }),
+      );
     });
   });
 });
