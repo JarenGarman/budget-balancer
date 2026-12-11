@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import fixture from '../../../tests/fixtures/categories.json';
 import { createYnabClient } from './client';
 
@@ -25,6 +25,30 @@ function fakeFetch(status: number, body: unknown) {
       }),
     ),
   );
+}
+
+/** Captures `console.warn` for one test, where the logger writes, without printing. */
+function captureWarn() {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  return warn;
+}
+
+/** The one `ynab.request_failed` entry `warn` received, checked to hold no request details. */
+function expectOneRequestFailure(
+  warn: ReturnType<typeof captureWarn>,
+  fields: { stage: 'request' | 'body'; errorName: string; timedOut: boolean },
+): void {
+  expect(warn).toHaveBeenCalledTimes(1);
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ event: 'ynab.request_failed', fields }),
+  );
+  const logged = JSON.stringify(warn.mock.calls);
+  for (const text of ['secret-token', 'api.ynab.com', 'p1', 'Failed to fetch']) {
+    expect(logged).not.toContain(text);
+  }
 }
 
 const plansBody = {
@@ -267,9 +291,30 @@ describe('createYnabClient', () => {
     });
 
     it('maps a thrown fetch to network', async () => {
+      captureWarn();
       const fetchFn = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
       const result = await createYnabClient('t', fetchFn).listPlans();
       expect(result).toEqual({ ok: false, error: { kind: 'network' } });
+    });
+
+    it('logs a thrown fetch by its error name alone', async () => {
+      const warn = captureWarn();
+      const fetchFn = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+      await createYnabClient('secret-token', fetchFn).listCategories('p1');
+      expectOneRequestFailure(warn, { stage: 'request', errorName: 'TypeError', timedOut: false });
+    });
+
+    it.each([
+      ['a 401', () => fakeFetch(401, {})],
+      ['a 429', () => fakeFetch(429, {})],
+      ['a 500', () => fakeFetch(500, {})],
+      ['a body that is not JSON', () => vi.fn(() => Promise.resolve(new Response('<html>')))],
+      ['a 200 with the wrong shape', () => fakeFetch(200, { data: {} })],
+      ['success', () => fakeFetch(200, plansBody)],
+    ])('logs nothing for %s, which the result describes in full', async (_, fetchFn) => {
+      const warn = captureWarn();
+      await createYnabClient('t', fetchFn()).listPlans();
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('maps a body that is not JSON to invalid_response', async () => {
@@ -296,8 +341,10 @@ describe('createYnabClient', () => {
         },
       });
       const fetchFn = vi.fn<typeof fetch>(() => Promise.resolve(new Response(body)));
+      const warn = captureWarn();
       const result = await createYnabClient('t', fetchFn).listPlans();
       expect(result).toEqual({ ok: false, error: { kind: 'network' } });
+      expectOneRequestFailure(warn, { stage: 'body', errorName: 'TypeError', timedOut: false });
     });
 
     it('gives the path when a group is invalid', async () => {
@@ -423,6 +470,7 @@ describe('createYnabClient', () => {
     it.each(signals)(
       'maps a response that never arrives to network after 30 seconds, not before, %s',
       async (_, signal) => {
+        const warn = captureWarn();
         const call = track(createYnabClient('t', stalledFetch()).listPlans({ signal: signal() }));
 
         await vi.advanceTimersByTimeAsync(TIMEOUT_MS - 1);
@@ -430,12 +478,18 @@ describe('createYnabClient', () => {
 
         await vi.advanceTimersByTimeAsync(1);
         expect(call.result).toEqual({ ok: false, error: { kind: 'network' } });
+        expectOneRequestFailure(warn, {
+          stage: 'request',
+          errorName: 'AbortError',
+          timedOut: true,
+        });
       },
     );
 
     it.each(signals)(
       'counts the body in the same 30 seconds as the response, %s',
       async (_, signal) => {
+        const warn = captureWarn();
         const call = track(
           createYnabClient('t', slowThenStalledBodyFetch(20_000)).listCategories('p1', {
             signal: signal(),
@@ -447,10 +501,12 @@ describe('createYnabClient', () => {
 
         await vi.advanceTimersByTimeAsync(1);
         expect(call.result).toEqual({ ok: false, error: { kind: 'network' } });
+        expectOneRequestFailure(warn, { stage: 'body', errorName: 'AbortError', timedOut: true });
       },
     );
 
     it('maps a cancel by the caller while waiting for the response to aborted', async () => {
+      const warn = captureWarn();
       const controller = new AbortController();
       const call = track(
         createYnabClient('t', stalledFetch()).listPlans({ signal: controller.signal }),
@@ -459,9 +515,12 @@ describe('createYnabClient', () => {
       controller.abort();
       await vi.advanceTimersByTimeAsync(0);
       expect(call.result).toEqual({ ok: false, error: { kind: 'aborted' } });
+      // A cancel is the user moving on, not a failure.
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('maps a cancel by the caller while reading the body to aborted', async () => {
+      const warn = captureWarn();
       const controller = new AbortController();
       const call = track(
         createYnabClient('t', stalledBodyFetch()).listCategories('p1', {
@@ -473,6 +532,7 @@ describe('createYnabClient', () => {
       controller.abort();
       await vi.advanceTimersByTimeAsync(0);
       expect(call.result).toEqual({ ok: false, error: { kind: 'aborted' } });
+      expect(warn).not.toHaveBeenCalled();
     });
 
     // The cancel lands after the whole response arrived, so neither `fetch` nor `json()` rejects;
@@ -526,6 +586,7 @@ describe('createYnabClient', () => {
     ] as const)(
       'leaves no timer or abort listener behind when the call %s',
       async (_, makeFetch, cancel) => {
+        captureWarn();
         const controller = new AbortController();
         const add = vi.spyOn(controller.signal, 'addEventListener');
         const remove = vi.spyOn(controller.signal, 'removeEventListener');
