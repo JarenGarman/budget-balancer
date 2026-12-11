@@ -301,9 +301,9 @@ export function sameYnabGoal(a: Goal, b: Goal): boolean {
 }
 
 /** Money for goal text: whole amounts without cents (`$60`), others with them (`$60.50`). */
-export function formatGoalAmount(milli: Milli): string {
+export function formatGoalAmount(amount: Milli): string {
   // formatMoney always shows two decimals for USD; drop them only when they are zero.
-  return formatMoney(milli).replace(/\.00$/, '');
+  return formatMoney(amount).replace(/\.00$/, '');
 }
 
 const monthYear = new Intl.DateTimeFormat('en-US', {

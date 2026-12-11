@@ -112,7 +112,7 @@ describe('formatMoney', () => {
   it('rejects an amount that is not a safe integer', () => {
     expect(() => formatMoney(uncheckedMilli(Number.NaN))).toThrow(RangeError);
     expect(() => formatMoney(uncheckedMilli(1.5))).toThrow(RangeError);
-    expect(() => formatMoney(uncheckedMilli(2 ** 53))).toThrow(RangeError);
+    expect(() => formatMoney(milli(2 ** 53))).toThrow(RangeError);
   });
 });
 
@@ -145,7 +145,7 @@ describe('roundToUnit', () => {
   it('rejects an amount that is not a safe integer', () => {
     expect(() => roundToUnit(uncheckedMilli(Number.NaN))).toThrow(RangeError);
     expect(() => roundToUnit(uncheckedMilli(1.5))).toThrow(RangeError);
-    expect(() => roundToUnit(uncheckedMilli(2 ** 53))).toThrow(RangeError);
+    expect(() => roundToUnit(milli(2 ** 53))).toThrow(RangeError);
   });
 });
 
@@ -207,8 +207,8 @@ describe('distribute', () => {
 
   it('rejects a total that is not a safe integer', () => {
     expect(() => distribute(uncheckedMilli(1.5), [1])).toThrow(RangeError);
-    expect(() => distribute(uncheckedMilli(2 ** 53), [1, 1])).toThrow(RangeError);
-    expect(() => distribute(uncheckedMilli(1e300), [1, 1])).toThrow(RangeError);
+    expect(() => distribute(milli(2 ** 53), [1, 1])).toThrow(RangeError);
+    expect(() => distribute(milli(1e300), [1, 1])).toThrow(RangeError);
   });
 
   it('rejects weights that are not non-negative safe integers', () => {
@@ -243,8 +243,8 @@ describe('parseMoneyInput', () => {
   );
 
   it('rejects amounts above the given maximum', () => {
-    expect(parseMoneyInput('101', 100_000)).toBeNull();
-    expect(parseMoneyInput('100', 100_000)).toBe(100_000);
+    expect(parseMoneyInput('101', milli(100_000))).toBeNull();
+    expect(parseMoneyInput('100', milli(100_000))).toBe(100_000);
   });
 });
 

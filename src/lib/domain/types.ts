@@ -8,6 +8,8 @@ declare const milliBrand: unique symbol;
  * Money as integer milliunits (1000 = one currency unit), as YNAB returns it. The brand exists
  * only in types: it stops a plain number, such as dollars, cents or a percent, from passing as
  * milliunits. Make one with `milli()` in `money.ts` or read one through a schema (ADR 0015).
+ * A `Milli` is a whole number but not always a safe integer: a total of YNAB amounts can pass the
+ * range, so code that needs a safe integer still checks.
  */
 export type Milli = number & { readonly [milliBrand]: true };
 

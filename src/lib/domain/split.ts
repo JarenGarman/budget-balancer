@@ -108,7 +108,7 @@ export function computeSplit(
     }
     committed += r.monthly;
     assertSafeTotal(committed);
-    // No larger than `committed`, which is checked above, so `milli` cannot throw here.
+    // Both terms are integers, so `milli` cannot throw; the range is checked through `committed`.
     totals[r.group] = milli(totals[r.group] + r.monthly);
   }
 
