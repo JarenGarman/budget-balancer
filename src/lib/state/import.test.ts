@@ -161,6 +161,50 @@ describe('a share link', () => {
     expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: true, dropped: 4 });
   });
 
+  it('is offered again for the new plan when another plan opens before it is answered', async () => {
+    ynab.plans = { ok: true, value: [plan('p1'), plan('p2')] };
+    ynab.categories.set('p2', { ok: true, value: [category('rent')] });
+    storage.setItem('bb:last-plan', 'p1');
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: false });
+
+    await store.choosePlan('p2');
+    expect(store.planId).toBe('p2');
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true, otherPlan: true });
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.planId).toBe('p2');
+  });
+
+  it('offers the later of two links that arrive together, and keeps it held', async () => {
+    const store = await openStore();
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await Promise.all([store.openShareLink(await link(shared())), store.openShareLink(later)]);
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
+  });
+
+  it('replaces a link prompt that is showing with a link opened after it', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).not.toBe(60);
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await store.openShareLink(later);
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    store.dismissImport();
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('leaves a file prompt that is showing, and keeps a link opened after it held', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await store.openShareLink(later);
+    expect(store.pendingImport?.source).toBe('file');
+    store.dismissImport();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
+  });
+
   it('reports a damaged link', async () => {
     const store = await openStore();
     await store.openShareLink('#setup=%%%');
@@ -249,6 +293,7 @@ describe('deciding on an import', () => {
     store.dismissImport();
     expect(store.pendingImport).toBeNull();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    expect(store.linkWaiting).toBe(false);
   });
 
   it('saves over a saved setup that could not be read, since the user chose to replace it', async () => {
@@ -276,10 +321,28 @@ describe('deciding on an import', () => {
     savePreview(storage, 'p1', emptyPreview());
     saveSetup(storage, defaultSetup('p1'));
     const before = store.setup;
+    const setItem = vi.spyOn(storage, 'setItem');
     store.confirmImport();
     store.importFileText('nope');
     store.confirmImport();
     expect(store.setup).toBe(before);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('does nothing to confirm while no plan is open', () => {
+    const store = newStore();
+    store.pendingImport = {
+      source: 'file',
+      ok: true,
+      setup: shared(),
+      dropped: 0,
+      otherPlan: false,
+    };
+    const setItem = vi.spyOn(storage, 'setItem');
+    store.confirmImport();
+    expect(store.setup).toBeNull();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(store.pendingImport).not.toBeNull();
   });
 });
 
@@ -299,6 +362,46 @@ describe('review fixes', () => {
       }),
     );
     expect(JSON.stringify(warn.mock.calls)).not.toContain('#setup=');
+  });
+
+  it('drops an earlier held link when sessionStorage refuses a later one', async () => {
+    const earlier = await link(shared());
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    session = new FailingStorage(
+      (key, op, value) => key === PENDING_SHARE_KEY && op === 'set' && value === later,
+    );
+    session.setItem(PENDING_SHARE_KEY, earlier);
+    const store = newStore();
+    await store.start('');
+    expect(store.linkWaiting).toBe(true);
+    await store.openShareLink(later);
+    // The later link is only in memory, so connecting would lose it: nothing is waiting.
+    expect(store.linkWaiting).toBe(false);
+    // Nor is the earlier link left to come back after connecting in place of the later one.
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('does not fail the app when sessionStorage refuses a link and then refuses to drop an earlier one', async () => {
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    session = new FailingStorage(
+      (key, op, value) => key === PENDING_SHARE_KEY && op === 'set' && value === later,
+    );
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = newStore();
+    await store.start('');
+    session.removeItem = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    await store.openShareLink(later);
+    expect(store.phase).toBe('signed-out');
+    expect(store.error).toBeNull();
+    expect(store.linkWaiting).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'share.link_not_dropped',
+        fields: { errorName: 'SecurityError' },
+      }),
+    );
   });
 
   it('starts normally when sessionStorage refuses a link opened at load', async () => {
@@ -345,6 +448,7 @@ describe('review fixes', () => {
     await expect(store.reload()).rejects.toThrow();
     vi.unstubAllGlobals();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    expect(store.linkWaiting).toBe(false);
     await store.retry();
     expect(store.phase).toBe('ready');
   });
@@ -362,5 +466,82 @@ describe('review fixes', () => {
     store.confirmImport();
     expect(store.setup).toBe(before);
     expect(storage.getItem('bb:setup:p2')).toBeNull();
+  });
+});
+
+describe('a link waiting while signed out', () => {
+  it('is waiting once a link is opened before connecting', async () => {
+    const store = newStore();
+    expect(store.linkWaiting).toBe(false);
+    await store.start(await link(shared()));
+    expect(store.phase).toBe('signed-out');
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is waiting after a page load that finds a link held earlier in this tab', async () => {
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = newStore();
+    await store.start('');
+    expect(store.phase).toBe('signed-out');
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is waiting once a link arrives on the signed-out page', async () => {
+    const store = newStore();
+    await store.start('');
+    await store.openShareLink(await link(shared()));
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('is not waiting without a link', async () => {
+    const store = newStore();
+    await store.start('');
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it('is not waiting when sessionStorage refuses the link, since connecting would lose it', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it.each([
+    [
+      'replaced',
+      (s: AppStore) => {
+        s.confirmImport();
+      },
+    ],
+    [
+      'cancelled',
+      (s: AppStore) => {
+        s.dismissImport();
+      },
+    ],
+  ])('stops waiting once the import is %s', async (_, answer) => {
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = await openStore();
+    expect(store.linkWaiting).toBe(true);
+    answer(store);
+    expect(store.linkWaiting).toBe(false);
+  });
+
+  it('keeps waiting when deleting this device’s data does not finish, since the link may remain', async () => {
+    const store = newStore();
+    await store.start(await link(shared()));
+    session.removeItem = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    store.forgetDevice();
+    expect(store.error).toEqual({ source: 'forget' });
+    expect(store.linkWaiting).toBe(true);
+  });
+
+  it('stops waiting when this device’s data is deleted', async () => {
+    const store = newStore();
+    await store.start(await link(shared()));
+    store.forgetDevice();
+    expect(store.linkWaiting).toBe(false);
   });
 });

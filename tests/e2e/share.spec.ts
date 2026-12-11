@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
 import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
@@ -196,4 +197,39 @@ test('a share link opened in a tab that already has the app is offered and strip
     'Target shares: 60/20/20',
   );
   expect(page.url()).not.toContain('#');
+});
+
+test('a signed-out device says a shared setup is waiting, until the link is answered', async ({
+  page,
+}) => {
+  await mockYnab(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+  const notice = page.getByText('A shared setup is waiting.');
+  await expect(notice).toBeHidden();
+
+  // A link that arrives while the connect screen is open.
+  const fragment = await encodeShareFragment(sharedSetup());
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragment);
+  await expect(
+    page.getByRole('status').filter({ hasText: 'A shared setup is waiting.' }),
+  ).toBeVisible();
+  expect(page.url()).not.toContain('#');
+  await expectAccessible(page);
+
+  await page.getByRole('button', { name: 'Connect YNAB' }).click();
+  await page.getByRole('button', { name: 'Household' }).click();
+  const prompt = page.getByRole('region', { name: 'Setup from a link' });
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(prompt).toBeHidden();
+
+  // Signed out again in the same tab: the answered link is not waiting any more.
+  await page.evaluate((key) => {
+    sessionStorage.removeItem(key);
+  }, TOKEN_KEY);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+  await expect(notice).toBeHidden();
 });

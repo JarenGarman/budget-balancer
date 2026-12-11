@@ -7,7 +7,9 @@ import {
   currentSplit,
   DEFAULT_CATEGORY_SETUP,
   goalPeriod,
+  isGroup,
   withCategory,
+  type Place,
 } from './categorize';
 import type { Setup } from './types';
 
@@ -188,5 +190,12 @@ describe('goalPeriod', () => {
     expect(
       goalPeriod({ kind: 'balance', target: 1, snoozed: false, reason: 'target-balance' }),
     ).toBeNull();
+  });
+});
+
+describe('isGroup', () => {
+  it('is true for each group and false for Excluded and Untagged', () => {
+    const places: Place[] = ['need', 'want', 'savings', 'excluded', 'untagged'];
+    expect(places.map(isGroup)).toEqual([true, true, true, false, false]);
   });
 });

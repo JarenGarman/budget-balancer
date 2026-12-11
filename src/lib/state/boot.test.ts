@@ -40,7 +40,10 @@ describe('boot', () => {
 describe('shareLinkArrived', () => {
   it('removes a share link from the URL and hands it to the store', async () => {
     const { replaceState, location } = fakes('#setup=abc');
-    const openShareLink = vi.fn(() => Promise.resolve());
+    const openShareLink = vi.fn(() => {
+      expect(replaceState).toHaveBeenCalledWith(null, '', '/app/?x=1');
+      return Promise.resolve();
+    });
     await shareLinkArrived({ openShareLink }, location, { replaceState });
     expect(replaceState).toHaveBeenCalledWith(null, '', '/app/?x=1');
     expect(openShareLink).toHaveBeenCalledWith('#setup=abc');

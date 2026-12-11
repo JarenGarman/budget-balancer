@@ -1,12 +1,26 @@
 /**
- * Shared domain types. Types and default constants only; logic lives in sibling modules.
+ * Shared domain types. Types and shared constants only; logic lives in sibling modules.
  */
 
 /** Money as integer milliunits (1000 = one currency unit), as YNAB returns it. */
 export type Milli = number;
 
+/**
+ * The three 50/30/20 groups, in the order the app shows them. The order also breaks ties when
+ * `split.ts` divides income (a milliunit left in a tie goes to the earlier group), so a reorder
+ * can move one.
+ */
+export const GROUPS = Object.freeze(['need', 'want', 'savings'] as const);
+
 /** A 50/30/20 group. */
-export type Group = 'need' | 'want' | 'savings';
+export type Group = (typeof GROUPS)[number];
+
+/** Each group's name as the app shows it. */
+export const GROUP_LABELS: Readonly<Record<Group, string>> = Object.freeze({
+  need: 'Needs',
+  want: 'Wants',
+  savings: 'Savings',
+});
 
 /** What a category is tagged as. `excluded` categories stay out of the percentages. */
 export type Tag = Group | 'excluded';
@@ -51,12 +65,8 @@ export interface IncomeSource {
   retirementPerPaycheck: Milli;
 }
 
-/** Target share per group, in percent. The three values sum to 100. */
-export interface TargetShares {
-  need: number;
-  want: number;
-  savings: number;
-}
+/** Target share per group, in percent. The values sum to 100. */
+export type TargetShares = Record<Group, number>;
 
 /** Everything the user configures for one plan; shared between devices. */
 export interface Setup {

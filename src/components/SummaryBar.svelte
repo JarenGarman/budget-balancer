@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Split } from '../lib/domain/split';
-  import type { Group, Milli, TargetShares } from '../lib/domain/types';
+  import { GROUP_LABELS, GROUPS, type Milli, type TargetShares } from '../lib/domain/types';
   import { formatMoney } from '../lib/money';
 
   interface Props {
@@ -13,12 +13,6 @@
   }
 
   let { split, shares, untaggedGoals, preview }: Props = $props();
-
-  const GROUPS: readonly { id: Group; label: string }[] = [
-    { id: 'need', label: 'Needs' },
-    { id: 'want', label: 'Wants' },
-    { id: 'savings', label: 'Savings' },
-  ];
 
   let hasIncome = $derived(split.income > 0);
 
@@ -33,11 +27,11 @@
   <p class="notice">Enter your income to compare your goals with your target shares.</p>
 {/if}
 <ul class="groups">
-  {#each GROUPS as group (group.id)}
-    {@const summary = split.groups[group.id]}
-    <li aria-labelledby="summary-{group.id}" data-group={group.id}>
+  {#each GROUPS as group (group)}
+    {@const summary = split.groups[group]}
+    <li aria-labelledby="summary-{group}" data-group={group}>
       <div class="line">
-        <span id="summary-{group.id}" class="name">{group.label}</span>
+        <span id="summary-{group}" class="name">{GROUP_LABELS[group]}</span>
         {#if summary.percent !== null}
           <span class="percent">{summary.percent.toFixed(1)}%</span>
         {/if}
@@ -47,7 +41,7 @@
         <!-- Phones show the percent and gap only, so the pinned summary stays short. -->
         <p class="brief">{gapText(summary.gap)}</p>
         <p class="detail">
-          {formatMoney(summary.monthly)}/month · target {shares[group.id]}% ({formatMoney(
+          {formatMoney(summary.monthly)}/month · target {shares[group]}% ({formatMoney(
             summary.target,
           )}) · {gapText(summary.gap)}
         </p>
@@ -55,7 +49,7 @@
         <p>{formatMoney(summary.monthly)}/month</p>
       {/if}
       {#if preview !== undefined}
-        {@const after = preview.groups[group.id]}
+        {@const after = preview.groups[group]}
         {#if after.percent !== null}
           <p class="brief preview">Preview: {after.percent.toFixed(1)}%</p>
           <p class="detail preview">

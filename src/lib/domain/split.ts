@@ -4,7 +4,7 @@
  */
 import { assertNonNegativeInteger, distribute } from '../money';
 import type { PlanningIncome } from './income';
-import type { Group, Milli, TargetShares } from './types';
+import { GROUPS, type Group, type Milli, type TargetShares } from './types';
 
 /** One category's monthly goal amount, by the group it is tagged with. */
 export interface SplitRow {
@@ -42,11 +42,9 @@ export interface Split {
   unplanned: Milli;
 }
 
-const GROUPS: readonly Group[] = ['need', 'want', 'savings'];
-
 function assertShares(shares: TargetShares): void {
   for (const g of GROUPS) assertNonNegativeInteger(`shares.${g}`, shares[g]);
-  const total = shares.need + shares.want + shares.savings;
+  const total = GROUPS.reduce((sum, g) => sum + shares[g], 0);
   if (total !== 100) {
     throw new RangeError(`shares must total 100, got ${String(total)}`);
   }

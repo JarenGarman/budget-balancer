@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import { storeRig, stubViewport } from './components/test-fixtures';
-import { createAppStore } from './lib/state/app.svelte';
+import { createAppStore, PENDING_SHARE_KEY } from './lib/state/app.svelte';
 import { FakeStorage, FakeYnab } from './lib/state/test-fixtures';
 
 beforeEach(() => {
@@ -14,11 +14,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function signedOutStore(beginLogin: (() => void) | null = vi.fn()) {
+function signedOutStore(
+  beginLogin: (() => void) | null = vi.fn(),
+  session: Storage = new FakeStorage(),
+) {
   const ynab = new FakeYnab();
   return createAppStore({
     storage: new FakeStorage(),
-    session: new FakeStorage(),
+    session,
     client: ynab.client,
     now: () => 0,
     beginLogin,
@@ -42,6 +45,19 @@ describe('App', () => {
   it('disables Connect when the build has no client ID', () => {
     render(App, { store: signedOutStore(null) });
     expect(screen.getByRole('button', { name: 'Connect YNAB' })).toHaveProperty('disabled', true);
+  });
+
+  it('says a shared setup is waiting while signed out, until the link is forgotten', async () => {
+    const session = new FakeStorage();
+    session.setItem(PENDING_SHARE_KEY, '#setup=held');
+    const store = signedOutStore(vi.fn(), session);
+    await store.start('');
+    render(App, { store });
+    expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
+
+    store.forgetDevice();
+    await tick();
+    expect(screen.queryByText(/A shared setup is waiting/)).toBeNull();
   });
 
   it('says why a sign-in was rejected', async () => {
@@ -113,6 +129,16 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 
+  it('says a shared setup is waiting on the Reconnect screen too', async () => {
+    const { store, ynab, session } = storeRig();
+    session.setItem(PENDING_SHARE_KEY, '#setup=held');
+    ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
+    await store.start('');
+    render(App, { store });
+    expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
+    expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
+  });
+
   it("deletes this device's data from Setup and returns to Connect with a notice", async () => {
     const rig = storeRig();
     rig.ynab.categories.set('p1', { ok: true, value: [] });
@@ -124,8 +150,8 @@ describe('App', () => {
     await tick();
 
     expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
-    const status = screen.getByRole('status');
-    expect(status.textContent).toContain('has been deleted');
+    const status = screen.getByText(/has been deleted/);
+    expect(status.getAttribute('role')).toBe('status');
     expect(document.activeElement).toBe(status);
     expect(rig.storage.length).toBe(0);
     expect(rig.session.length).toBe(0);
@@ -149,7 +175,7 @@ describe('App', () => {
 
     expect(storage.length).toBe(0);
     expect(screen.queryByRole('group')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+    expect(screen.getByText(/has been deleted/).getAttribute('role')).toBe('status');
   });
 
   it('says a deletion did not finish and offers to try again', async () => {
@@ -180,6 +206,6 @@ describe('App', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await tick();
     expect(storage.length).toBe(0);
-    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+    expect(screen.getByText(/has been deleted/).getAttribute('role')).toBe('status');
   });
 });

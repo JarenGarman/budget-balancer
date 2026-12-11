@@ -174,13 +174,15 @@ export class AppStore {
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
   categoriesLoaded = $state(false);
   #forgotten = $state(false);
+  /** Whether a share link is held in `sessionStorage`, where it survives connecting. */
+  #linkHeld = $state(false);
 
   /** The open plan's summary, if it is in the plan list. */
   plan = $derived(this.plans.find((p) => p.id === this.planId));
 
   readonly #deps: AppDeps;
   #inFlight: AbortController | null = null;
-  /** A held share link that `sessionStorage` refused; kept for this page only. */
+  /** The latest share link held, also kept here in case `sessionStorage` refuses it; this page only. */
   #heldInMemory: string | null = null;
 
   constructor(deps: AppDeps) {
@@ -193,6 +195,15 @@ export class AppStore {
    */
   get forgotten(): boolean {
     return this.#forgotten && this.phase === 'signed-out';
+  }
+
+  /**
+   * Whether a share link is waiting for a plan to open and the user to answer it (spec §5.9), and
+   * will still be there after connecting to YNAB. A link that `sessionStorage` refused is held for
+   * this page only, so it is not counted: connecting leaves the page.
+   */
+  get linkWaiting(): boolean {
+    return this.#linkHeld;
   }
 
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
@@ -231,6 +242,7 @@ export class AppStore {
    */
   async start(hash: string): Promise<void> {
     await this.#guard(async () => {
+      this.#linkHeld = this.#storedLink() !== null;
       if (isShareLink(hash)) this.#holdLink(hash);
       if (isOAuthResponse(hash)) {
         await this.#handleCallback(hash);
@@ -246,13 +258,15 @@ export class AppStore {
 
   /**
    * Takes a share link that arrives after the page has loaded (the fragment changed). It is held
-   * like one opened at load, and offered at once if the open plan's categories have loaded and no
-   * other import is waiting for an answer.
+   * like one opened at load, in place of any earlier link, and offered at once if the open plan's
+   * categories have loaded. It replaces an earlier link's prompt that is still showing, since that
+   * link is no longer held; a file's prompt stays until it is answered.
    */
   async openShareLink(hash: string): Promise<void> {
     await this.#guard(async () => {
       if (!isShareLink(hash)) return;
       this.#holdLink(hash);
+      if (this.pendingImport?.source === 'link') this.pendingImport = null;
       if (this.categoriesLoaded) await this.#offerHeldLink();
     });
   }
@@ -331,6 +345,8 @@ export class AppStore {
       this.phase = 'error';
       return;
     }
+    // Only once the deletion has worked: if it did not finish, the held link may remain.
+    this.#linkHeld = false;
     this.error = null;
     this.phase = 'signed-out';
     this.#forgotten = true;
@@ -490,15 +506,24 @@ export class AppStore {
   /**
    * Holds a share link in `sessionStorage` so it survives signing in. If storage refuses it, the
    * link is kept in memory instead: it still works unless the page is left, and holding a link
-   * never fails the app.
+   * never fails the app. An earlier link left in storage is then dropped, so it does not come back
+   * in place of this one.
    */
   #holdLink(hash: string): void {
     this.#heldInMemory = hash;
     try {
       this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
+      this.#linkHeld = true;
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
       log('warn', 'share.link_not_held', { errorName: errorName(error) });
+      this.#linkHeld = false;
+      try {
+        this.#deps.session.removeItem(PENDING_SHARE_KEY);
+      } catch (removeError) {
+        if (!(removeError instanceof DOMException)) throw removeError;
+        log('warn', 'share.link_not_dropped', { errorName: errorName(removeError) });
+      }
     }
   }
 
@@ -510,14 +535,20 @@ export class AppStore {
     return this.pendingImport !== null;
   }
 
+  /** The share link held in `sessionStorage`, if any. */
+  #storedLink(): string | null {
+    const stored = this.#deps.session.getItem(PENDING_SHARE_KEY);
+    return stored !== null && isShareLink(stored) ? stored : null;
+  }
+
   /** The held share link, if any. */
   #heldLink(): string | null {
-    const stored = this.#deps.session.getItem(PENDING_SHARE_KEY);
-    return stored !== null && isShareLink(stored) ? stored : this.#heldInMemory;
+    return this.#storedLink() ?? this.#heldInMemory;
   }
 
   #forgetLink(): void {
     this.#heldInMemory = null;
+    this.#linkHeld = false;
     this.#deps.session.removeItem(PENDING_SHARE_KEY);
   }
 
@@ -538,8 +569,18 @@ export class AppStore {
       this.#forgetLink();
       throw error;
     }
-    // Another plan opened while the link was read: it is offered once that plan loads.
-    if (this.planId !== planId || !this.categoriesLoaded || this.#importWaiting()) return;
+    // While the link was read: another plan opened (the link is offered once that plan's
+    // categories load), the plan's categories are loading again (likewise), another import
+    // started waiting (the link is offered after it), or a later link replaced this one (the
+    // later one is offered instead).
+    if (
+      this.planId !== planId ||
+      !this.categoriesLoaded ||
+      this.#importWaiting() ||
+      this.#heldLink() !== hash
+    ) {
+      return;
+    }
     this.pendingImport = this.#prepareImport('link', read, planId);
   }
 

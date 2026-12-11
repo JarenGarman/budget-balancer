@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARES, DEFAULT_WEIGHTS } from './types';
+import { DEFAULT_SHARES, DEFAULT_WEIGHTS, GROUP_LABELS, GROUPS } from './types';
 
 describe('domain defaults', () => {
   it('weights double from S to D', () => {
@@ -11,8 +11,15 @@ describe('domain defaults', () => {
     expect(DEFAULT_SHARES.need + DEFAULT_SHARES.want + DEFAULT_SHARES.savings).toBe(100);
   });
 
+  it('lists the groups in the order the app shows them, each with its name', () => {
+    expect(GROUPS).toEqual(['need', 'want', 'savings']);
+    expect(GROUPS.map((g) => GROUP_LABELS[g])).toEqual(['Needs', 'Wants', 'Savings']);
+  });
+
   it('defaults cannot be mutated by accident', () => {
     expect(Object.isFrozen(DEFAULT_WEIGHTS)).toBe(true);
     expect(Object.isFrozen(DEFAULT_SHARES)).toBe(true);
+    expect(Object.isFrozen(GROUPS)).toBe(true);
+    expect(Object.isFrozen(GROUP_LABELS)).toBe(true);
   });
 });

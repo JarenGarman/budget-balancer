@@ -19,7 +19,7 @@ import type { Result } from '../result';
 
 const AUTHORIZE_URL = 'https://app.ynab.com/oauth/authorize';
 const STATE_KEY = 'bb.oauth.state';
-const TOKEN_KEY = 'bb.oauth.token';
+export const TOKEN_KEY = 'bb.oauth.token';
 /** YNAB documents a 2-hour lifetime but does not promise `expires_in` in the fragment. */
 const DEFAULT_LIFETIME_S = 7200;
 

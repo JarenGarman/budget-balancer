@@ -37,6 +37,19 @@ describe('ImportPrompt', () => {
     expect(ondismiss).not.toHaveBeenCalled();
   });
 
+  it('counts one category in the singular, and a setup with no income sources', () => {
+    const setup = fullSetup('p1');
+    const [first] = Object.entries(setup.categories);
+    if (first === undefined) throw new Error('fullSetup has no categories');
+    prompt(
+      ready({ setup: { ...setup, categories: Object.fromEntries([first]), incomeSources: [] } }),
+    );
+    const region = screen.getByRole('region', { name: 'Setup from a link' });
+    expect(region.textContent).toContain('Settings for 1 category');
+    expect(region.textContent).not.toContain('1 categories');
+    expect(region.textContent).toContain('0 income sources: $0.00 a month');
+  });
+
   it('moves focus to itself when it appears', () => {
     prompt(ready());
     expect(document.activeElement?.textContent).toBe('Setup from a link');

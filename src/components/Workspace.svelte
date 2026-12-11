@@ -15,6 +15,8 @@
   import type { Split } from '../lib/domain/split';
   import {
     DEFAULT_ROUNDING_UNIT,
+    GROUP_LABELS,
+    GROUPS,
     type Group,
     type IncomeSource,
     type Milli,
@@ -45,12 +47,6 @@
   }
 
   let { store }: Props = $props();
-
-  const GROUPS: readonly { id: Group; label: string }[] = [
-    { id: 'need', label: 'Needs' },
-    { id: 'want', label: 'Wants' },
-    { id: 'savings', label: 'Savings' },
-  ];
 
   /**
    * Below 768 px the groups show one at a time behind tabs (spec §5.10, iPhone). From 768 px
@@ -219,9 +215,7 @@
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
   const PLACE_LABELS: Record<Place, string> = {
-    need: 'Needs',
-    want: 'Wants',
-    savings: 'Savings',
+    ...GROUP_LABELS,
     excluded: 'Excluded',
     untagged: 'Untagged',
   };
@@ -258,8 +252,8 @@
     const group = next === undefined ? undefined : GROUPS[next];
     if (group === undefined) return;
     event.preventDefault();
-    selected = group.id;
-    tabs[group.id]?.focus();
+    selected = group;
+    tabs[group]?.focus();
   }
 </script>
 
@@ -333,15 +327,19 @@
     {/if}
 
     {#if store.pendingImport !== null}
-      <ImportPrompt
-        pending={store.pendingImport}
-        onconfirm={() => {
-          store.confirmImport();
-        }}
-        ondismiss={() => {
-          store.dismissImport();
-        }}
-      />
+      <!-- Keyed, so a new question (a later link replacing an earlier one) mounts afresh and takes
+           focus, as the first one did. -->
+      {#key store.pendingImport}
+        <ImportPrompt
+          pending={store.pendingImport}
+          onconfirm={() => {
+            store.confirmImport();
+          }}
+          ondismiss={() => {
+            store.dismissImport();
+          }}
+        />
+      {/key}
     {/if}
 
     {#if skipped !== null}
@@ -466,42 +464,42 @@
 
   {#if !wide.current}
     <div class="tabs" role="tablist" aria-label="Groups">
-      {#each GROUPS as group, index (group.id)}
+      {#each GROUPS as group, index (group)}
         <button
           type="button"
           role="tab"
-          id="tab-{group.id}"
-          data-group={group.id}
-          aria-selected={selected === group.id}
-          aria-controls="panel-{group.id}"
-          tabindex={selected === group.id ? 0 : -1}
-          bind:this={tabs[group.id]}
+          id="tab-{group}"
+          data-group={group}
+          aria-selected={selected === group}
+          aria-controls="panel-{group}"
+          tabindex={selected === group ? 0 : -1}
+          bind:this={tabs[group]}
           onclick={() => {
-            selected = group.id;
+            selected = group;
           }}
           onkeydown={(event) => {
             onTabKey(event, index);
           }}
         >
-          {group.label}
+          {GROUP_LABELS[group]}
         </button>
       {/each}
     </div>
   {/if}
 
   <div class="groups">
-    {#each GROUPS as group (group.id)}
+    {#each GROUPS as group (group)}
       {#if wide.current}
         <section
           class="group"
-          id="panel-{group.id}"
-          aria-labelledby="heading-{group.id}"
-          data-group={group.id}
+          id="panel-{group}"
+          aria-labelledby="heading-{group}"
+          data-group={group}
         >
-          <h3 id="heading-{group.id}">{group.label}</h3>
+          <h3 id="heading-{group}">{GROUP_LABELS[group]}</h3>
           <GroupPanel
-            label={group.label}
-            rows={inPlace(group.id)}
+            label={GROUP_LABELS[group]}
+            rows={inPlace(group)}
             onupdate={update}
             preview={groupPreview}
           />
@@ -509,16 +507,16 @@
       {:else}
         <div
           class="group"
-          id="panel-{group.id}"
-          data-group={group.id}
+          id="panel-{group}"
+          data-group={group}
           role="tabpanel"
-          aria-labelledby="tab-{group.id}"
-          hidden={selected !== group.id}
+          aria-labelledby="tab-{group}"
+          hidden={selected !== group}
           tabindex="0"
         >
           <GroupPanel
-            label={group.label}
-            rows={inPlace(group.id)}
+            label={GROUP_LABELS[group]}
+            rows={inPlace(group)}
             onupdate={update}
             preview={groupPreview}
           />

@@ -36,6 +36,7 @@
       error={authError}
       expired={false}
       forgotten={store.forgotten}
+      linkWaiting={store.linkWaiting}
       {forget}
     />
   {:else if store.phase === 'choosing-plan'}
@@ -67,7 +68,14 @@
       {/if}
     </section>
   {:else if store.phase === 'expired'}
-    <ConnectScreen {connect} error={null} expired={true} forgotten={false} {forget} />
+    <ConnectScreen
+      {connect}
+      error={null}
+      expired={true}
+      forgotten={false}
+      linkWaiting={store.linkWaiting}
+      {forget}
+    />
   {:else}
     <p role="status">Connecting to YNAB…</p>
   {/if}

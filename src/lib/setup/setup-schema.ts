@@ -20,6 +20,7 @@ import {
   DEFAULT_ROUNDING_UNIT,
   DEFAULT_SHARES,
   DEFAULT_WEIGHTS,
+  GROUPS,
   ROUNDING_UNITS,
   type IncomeSource,
   type Setup,
@@ -54,7 +55,7 @@ const WeightSchema = boundedInteger(MAX_WEIGHT);
 const TierSchema = v.picklist(['S', 'A', 'B', 'C', 'D']);
 
 const CategorySetupSchema = v.object({
-  tag: v.optional(v.picklist(['need', 'want', 'savings', 'excluded'])),
+  tag: v.optional(v.picklist([...GROUPS, 'excluded'])),
   tier: TierSchema,
   locked: v.boolean(),
   minimumPerPeriod: MilliSchema,

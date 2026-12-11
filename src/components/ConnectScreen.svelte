@@ -12,11 +12,16 @@
     expired: boolean;
     /** This device's data was just deleted. */
     forgotten: boolean;
+    /**
+     * A share link is held in `sessionStorage`, to be offered once a plan's categories load
+     * (spec §5.9).
+     */
+    linkWaiting: boolean;
     /** Deletes this app's data from the browser and signs out. */
     forget: () => void;
   }
 
-  let { connect, error, expired, forgotten, forget }: Props = $props();
+  let { connect, error, expired, forgotten, linkWaiting, forget }: Props = $props();
 
   let deletedNote = $state<HTMLParagraphElement>();
 
@@ -36,6 +41,13 @@
       YNAB.
     </p>
   {/if}
+  <!-- Always on the page and filled when a link is held: screen readers announce what is added to
+       a status, not a status added with its text in place. Empty, it takes no space. -->
+  <div role="status">
+    {#if linkWaiting}
+      <p>A shared setup is waiting. It will be shown after you connect and open a plan.</p>
+    {/if}
+  </div>
   {#if forgotten}
     <p role="status" tabindex="-1" bind:this={deletedNote}>
       Your data on this device has been deleted.

@@ -59,6 +59,12 @@ describe('Settings', () => {
     expect(screen.getByText('Total: 105%')).toBeTruthy();
   });
 
+  it('shows no total while a share is not a whole number from 0 to 100', async () => {
+    settings();
+    await fireEvent.input(share('Wants'), { target: { value: '130' } });
+    expect(screen.getByText('Total: –')).toBeTruthy();
+  });
+
   it('shows shares that change from outside, such as an import', async () => {
     const { rerender } = settings();
     await rerender({ shares: { need: 60, want: 20, savings: 20 } });
