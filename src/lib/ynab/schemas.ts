@@ -7,7 +7,8 @@
  * Objects use `v.object`, so fields YNAB adds or the app does not use are dropped rather than
  * rejected. Optional plan and goal fields accept a value, `null` or no key, and parse to `null`
  * when there is no value, so callers deal with one "no value" case. `category_group_name` is the
- * exception: it stays `undefined` when absent (filter on `internal` and the group, not on it).
+ * exception: it stays `undefined` when absent (filter on the category's own flags and its group,
+ * not on it).
  *
  * Categories are validated one at a time: a category that fails {@link YnabCategorySchema} is left
  * out of its group's `categories` and recorded in its `skipped`, so one malformed category does not
@@ -101,17 +102,21 @@ export interface SkippedCategory {
   readonly field: string | null;
   /**
    * Whether the raw value has `hidden`, `deleted` or `internal` set to `true`: a category the app
-   * would drop even if it were valid, so its loss need not be reported.
+   * would drop even if it were valid, so its loss need not be reported. Keep this in step with the
+   * category filter in `budgetCategories` (`client.ts`).
    */
   readonly ignorable: boolean;
 }
 
-/** A category group as received, before its categories are checked one by one. */
+/**
+ * A category group as received, before its categories are checked one by one. YNAB's `internal`
+ * flag is left out on purpose: YNAB sets it on ordinary groups, so the app must not filter on it
+ * (issue #60), and an odd value must not fail the call.
+ */
 const RawCategoryGroupSchema = v.object({
   id: v.string(),
   name: v.string(),
   hidden: v.boolean(),
-  internal: v.boolean(),
   deleted: v.boolean(),
   categories: v.array(v.unknown()),
 });

@@ -37,6 +37,64 @@
             "goal_overall_left": null,
             "goal_snoozed_at": null,
             "deleted": false
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000102",
+            "category_group_id": "00000000-0000-4000-8000-000000000001",
+            "category_group_name": "Internal Master Category",
+            "name": "Uncategorized",
+            "hidden": false,
+            "internal": true,
+            "original_category_group_id": null,
+            "note": null,
+            "budgeted": 0,
+            "activity": 0,
+            "balance": 0,
+            "goal_type": null,
+            "goal_needs_whole_amount": null,
+            "goal_day": null,
+            "goal_cadence": null,
+            "goal_cadence_frequency": null,
+            "goal_creation_month": null,
+            "goal_target": null,
+            "goal_target_month": null,
+            "goal_target_date": null,
+            "goal_percentage_complete": null,
+            "goal_months_to_budget": null,
+            "goal_under_funded": null,
+            "goal_overall_funded": null,
+            "goal_overall_left": null,
+            "goal_snoozed_at": null,
+            "deleted": false
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000103",
+            "category_group_id": "00000000-0000-4000-8000-000000000001",
+            "category_group_name": "Internal Master Category",
+            "name": "Deferred Income SubCategory",
+            "hidden": false,
+            "internal": true,
+            "original_category_group_id": null,
+            "note": null,
+            "budgeted": 0,
+            "activity": 0,
+            "balance": 0,
+            "goal_type": null,
+            "goal_needs_whole_amount": null,
+            "goal_day": null,
+            "goal_cadence": null,
+            "goal_cadence_frequency": null,
+            "goal_creation_month": null,
+            "goal_target": null,
+            "goal_target_month": null,
+            "goal_target_date": null,
+            "goal_percentage_complete": null,
+            "goal_months_to_budget": null,
+            "goal_under_funded": null,
+            "goal_overall_funded": null,
+            "goal_overall_left": null,
+            "goal_snoozed_at": null,
+            "deleted": false
           }
         ]
       },
@@ -44,7 +102,7 @@
         "id": "00000000-0000-4000-8000-000000000002",
         "name": "Credit Card Payments",
         "hidden": false,
-        "internal": false,
+        "internal": true,
         "deleted": false,
         "categories": [
           {
@@ -75,7 +133,7 @@
         "id": "00000000-0000-4000-8000-000000000003",
         "name": "Bills",
         "hidden": false,
-        "internal": false,
+        "internal": true,
         "deleted": false,
         "categories": [
           {
@@ -483,6 +541,14 @@
             "deleted": false
           }
         ]
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "name": "Hidden Categories",
+        "hidden": false,
+        "internal": true,
+        "deleted": false,
+        "categories": []
       }
     ]
   }

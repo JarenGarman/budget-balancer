@@ -118,7 +118,9 @@ YNAB category notes (more manual, and the income setup would still need a file).
 - Tags, tiers, locks and minimums are stored per plan, keyed by category ID (renames are
   safe).
 - Hidden and deleted categories are ignored. _(Builder's call: the "Credit Card
-  Payments" group and the internal "Inflow: Ready to Assign" category are skipped.)_
+  Payments" group and the internal "Inflow: Ready to Assign" category are skipped.)_ A
+  group is never skipped for its `internal` flag: YNAB sets it on ordinary groups. A
+  category is skipped when the category itself is marked `internal`.
 - A category YNAB sends malformed is left out of the totals, and a notice names it and
   the field that failed, so no goal drops silently. Its settings are kept, including when a
   setup is imported. The rest of the plan still loads. A malformed response outside the categories

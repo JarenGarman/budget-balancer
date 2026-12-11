@@ -19,7 +19,9 @@ drop silently out of the math.
 - `listCategories` returns `{ categories, skipped }`. Each `skipped` entry is
   `{ id, name, field }`; any of them is `null` when YNAB sent nothing readable for it. A skipped category is not listed if the
   app would drop it anyway: it sits in a hidden, deleted or internal group, or in "Credit Card
-  Payments", or its own raw `hidden`, `deleted` or `internal` flag is `true`.
+  Payments", or its own raw `hidden`, `deleted` or `internal` flag is `true`. (Superseded in
+  part by PR #61, issue #60: a group's `internal` flag no longer counts, because YNAB sets it on
+  ordinary groups.)
 - The Workspace names the skipped categories and the field that failed in a notice, which a
   status line reads out. It shows names, never amounts.
 - An import treats skipped IDs as live, so the settings for a skipped category are kept.

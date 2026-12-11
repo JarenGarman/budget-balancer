@@ -137,17 +137,58 @@ describe('createYnabClient', () => {
       expect(result.value.categories.map((c) => c.name)).not.toContain('Vacation (TBD)');
     });
 
-    it('drops internal groups', async () => {
+    it('keeps a visible group that YNAB marks internal', async () => {
+      // YNAB sends `internal: true` on ordinary groups it created, such as Bills (issue #60).
       const body = categoriesBody();
-      const savings = body.data.category_groups.find((g) => g.name === 'Savings');
-      if (savings === undefined) throw new Error('fixture has no Savings group');
-      savings.internal = true;
+      const bills = body.data.category_groups.find((g) => g.name === 'Bills');
+      if (bills === undefined) throw new Error('fixture has no Bills group');
+      expect(bills.internal).toBe(true);
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      const kept = result.value.categories.filter((c) => c.category_group_name === 'Bills');
+      expect(kept.map((c) => c.name)).toEqual([
+        'Rent (monthly, NEED)',
+        'Water (every 2 months, NEED cadence 1 frequency 2)',
+        'Phone (monthly, MF)',
+        'Car loan (monthly, DEBT)',
+        'Insurance (every 3 months, cadence 4)',
+      ]);
+    });
+
+    it('drops the internal categories of the Internal Master Category', async () => {
+      // That group is kept, so only these categories' own flags keep them out of the split.
+      const body = categoriesBody();
+      const master = body.data.category_groups.find((g) => g.name === 'Internal Master Category');
+      expect(master?.categories.map((c) => [c.name, c.internal])).toEqual([
+        ['Inflow: Ready to Assign', true],
+        ['Uncategorized', true],
+        ['Deferred Income SubCategory', true],
+      ]);
 
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
       const names = result.value.categories.map((c) => c.name);
-      expect(names).not.toContain('Vacation (TBD)');
-      expect(names).not.toContain('Emergency fund (TB, no date)');
+      for (const name of [
+        'Inflow: Ready to Assign',
+        'Uncategorized',
+        'Deferred Income SubCategory',
+      ]) {
+        expect(names).not.toContain(name);
+      }
+    });
+
+    it('keeps card payment categories whose group has another name', async () => {
+      // The group's name is the only guard for card payments: YNAB marks it internal, like many
+      // ordinary groups (issue #60). This pins that a renamed group would enter the split.
+      const body = categoriesBody();
+      const cards = body.data.category_groups.find((g) => g.name === 'Credit Card Payments');
+      if (cards === undefined) throw new Error('fixture has no Credit Card Payments group');
+      cards.name = 'Pagos de tarjetas de crédito';
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.categories.map((c) => c.name)).toContain('Example Card');
     });
 
     it('drops internal categories in a visible group', async () => {
@@ -239,7 +280,6 @@ describe('createYnabClient', () => {
     it.each([
       ['a hidden group', (g: RawBody['data']['category_groups'][number]) => (g.hidden = true)],
       ['a deleted group', (g: RawBody['data']['category_groups'][number]) => (g.deleted = true)],
-      ['an internal group', (g: RawBody['data']['category_groups'][number]) => (g.internal = true)],
     ])('does not report a malformed category in %s', async (_, mark) => {
       const body = categoriesBody();
       const savings = body.data.category_groups.find((g) => g.name === 'Savings');
@@ -250,6 +290,33 @@ describe('createYnabClient', () => {
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
       expect(result.value.skipped).toEqual([]);
+    });
+
+    it('reports a malformed category in a visible group that YNAB marks internal', async () => {
+      const body = categoriesBody();
+      categoryNamed(body, 'Rent (monthly, NEED)').budgeted = 1.5;
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped.map((c) => c.name)).toEqual(['Rent (monthly, NEED)']);
+    });
+
+    it('reports Ready to Assign when its own internal flag is malformed', async () => {
+      // Its group is kept, and an internal flag that is not `true` cannot mark it as droppable, so
+      // the notice names it rather than let it go unseen.
+      const body = categoriesBody();
+      categoryNamed(body, 'Inflow: Ready to Assign').internal = 'yes';
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([
+        {
+          id: '00000000-0000-4000-8000-000000000101',
+          name: 'Inflow: Ready to Assign',
+          field: 'internal',
+        },
+      ]);
+      expect(result.value.categories.map((c) => c.name)).not.toContain('Inflow: Ready to Assign');
     });
 
     it('does not report a malformed category in the Credit Card Payments group', async () => {
