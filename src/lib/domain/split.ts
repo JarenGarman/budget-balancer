@@ -44,7 +44,7 @@ export interface Split {
 
 function assertShares(shares: TargetShares): void {
   for (const g of GROUPS) assertNonNegativeInteger(`shares.${g}`, shares[g]);
-  const total = shares.need + shares.want + shares.savings;
+  const total = GROUPS.reduce((sum, g) => sum + shares[g], 0);
   if (total !== 100) {
     throw new RangeError(`shares must total 100, got ${String(total)}`);
   }

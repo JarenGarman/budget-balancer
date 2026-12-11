@@ -61,12 +61,8 @@ export interface IncomeSource {
   retirementPerPaycheck: Milli;
 }
 
-/** Target share per group, in percent. The three values sum to 100. */
-export interface TargetShares {
-  need: number;
-  want: number;
-  savings: number;
-}
+/** Target share per group, in percent. The values sum to 100. */
+export type TargetShares = Record<Group, number>;
 
 /** Everything the user configures for one plan; shared between devices. */
 export interface Setup {
