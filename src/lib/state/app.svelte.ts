@@ -16,6 +16,7 @@ import {
   type AuthError,
 } from '../auth/oauth';
 import type { Setup } from '../domain/types';
+import { errorName, log } from '../log';
 import type { Result } from '../result';
 import { SetupSchema, validOrThrow } from '../setup/setup-schema';
 import {
@@ -325,6 +326,7 @@ export class AppStore {
       forgetAppData([this.#deps.session, this.#deps.storage]);
     } catch (error) {
       if (!(error instanceof DOMException)) this.#fail(error);
+      log('warn', 'storage.forget_failed', { errorName: errorName(error) });
       this.error = { source: 'forget' };
       this.phase = 'error';
       return;
@@ -447,6 +449,7 @@ export class AppStore {
       // Remembering the plan is a convenience, not the user's data: if it fails, the picker
       // shows on the next connect. Anything but a storage failure is a bug.
       if (!(error instanceof DOMException)) throw error;
+      log('warn', 'storage.last_plan_not_saved', { errorName: errorName(error) });
     }
     await this.#reload();
   }
@@ -495,6 +498,7 @@ export class AppStore {
       this.#deps.session.setItem(PENDING_SHARE_KEY, hash);
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
+      log('warn', 'share.link_not_held', { errorName: errorName(error) });
     }
   }
 
@@ -571,7 +575,8 @@ export class AppStore {
   /**
    * Runs an async step so it always settles the app: a storage `DOMException` becomes a
    * `storage` error, and anything else an `unexpected` error that is rethrown (a bug, which the
-   * browser then reports in the console). Nothing is logged here: errors may carry user data.
+   * browser then reports in the console). `#fail` logs a storage error by its class name alone:
+   * an error's message may carry user data.
    */
   async #guard(step: () => Promise<void>): Promise<void> {
     try {
@@ -588,6 +593,8 @@ export class AppStore {
     this.error = { source: storage ? 'storage' : 'unexpected' };
     this.phase = 'error';
     if (!storage) throw error;
+    // The user sees a general storage error; the log keeps which one (blocked, full, …).
+    log('warn', 'storage.failed', { errorName: errorName(error) });
   }
 
   /**
@@ -657,6 +664,7 @@ export class AppStore {
       saved = true;
     } catch (error) {
       if (!(error instanceof DOMException)) throw error;
+      log('warn', 'storage.entry_not_saved', { entry, errorName: errorName(error) });
       saved = false;
     }
     this.unsaved = { ...this.unsaved, [entry]: !saved };

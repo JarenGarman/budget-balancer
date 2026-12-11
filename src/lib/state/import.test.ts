@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Share links are decoded with CompressionStream fed from Blob.stream(), which jsdom's Blob lacks;
 // browsers and Node have it.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { saveToken } from '../auth/oauth';
 import type { Setup } from '../domain/types';
 import { defaultSetup } from '../setup/setup-schema';
@@ -28,6 +28,8 @@ const CALLBACK = '#access_token=t&token_type=bearer&expires_in=7200&state=s';
 let storage: FakeStorage;
 let session: FakeStorage;
 let ynab: FakeYnab;
+/** `console.warn`, where the logger writes, captured without printing. */
+let warn: MockInstance<typeof console.warn>;
 
 function newStore(): AppStore {
   return createAppStore({
@@ -61,6 +63,11 @@ beforeEach(() => {
   ynab = new FakeYnab();
   ynab.plans = { ok: true, value: [plan('p1', 'Household')] };
   ynab.categories.set('p1', { ok: true, value: [category('rent'), category('dining')] });
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  warn.mockRestore();
 });
 
 describe('a share link', () => {
@@ -284,6 +291,14 @@ describe('review fixes', () => {
     expect(store.phase).toBe('ready');
     expect(store.error).toBeNull();
     expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'share.link_not_held',
+        fields: { errorName: 'QuotaExceededError' },
+      }),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('#setup=');
   });
 
   it('starts normally when sessionStorage refuses a link opened at load', async () => {
