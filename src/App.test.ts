@@ -140,8 +140,8 @@ describe('App', () => {
     await tick();
 
     expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
-    const status = screen.getByRole('status');
-    expect(status.textContent).toContain('has been deleted');
+    const status = screen.getByText(/has been deleted/);
+    expect(status.getAttribute('role')).toBe('status');
     expect(document.activeElement).toBe(status);
     expect(rig.storage.length).toBe(0);
     expect(rig.session.length).toBe(0);
@@ -165,7 +165,7 @@ describe('App', () => {
 
     expect(storage.length).toBe(0);
     expect(screen.queryByRole('group')).toBeNull();
-    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+    expect(screen.getByText(/has been deleted/).getAttribute('role')).toBe('status');
   });
 
   it('says a deletion did not finish and offers to try again', async () => {
@@ -196,6 +196,6 @@ describe('App', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await tick();
     expect(storage.length).toBe(0);
-    expect(screen.getByRole('status').textContent).toContain('has been deleted');
+    expect(screen.getByText(/has been deleted/).getAttribute('role')).toBe('status');
   });
 });

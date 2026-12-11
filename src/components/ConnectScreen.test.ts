@@ -34,14 +34,24 @@ describe('ConnectScreen', () => {
       linkWaiting: true,
     });
     const note = screen.getByText(
-      'A shared setup is waiting. After you connect and open a plan, you can choose whether to use it.',
+      'A shared setup is waiting. It will be shown after you connect and open a plan.',
     );
-    expect(note.getAttribute('role')).toBe('status');
+    expect(note.closest('[role="status"]')).not.toBeNull();
   });
 
   it('says nothing about a shared setup when no link is held', () => {
     render(ConnectScreen, { connect: vi.fn(), error: null, expired: false, ...rest });
     expect(screen.queryByText(/shared setup/)).toBeNull();
+  });
+
+  it('fills a status that is already on the page when a link arrives, so it is announced', async () => {
+    const props = { connect: vi.fn(), error: null, expired: false, ...rest };
+    const { rerender } = render(ConnectScreen, props);
+    const status = screen.getByRole('status');
+    expect(status.textContent.trim()).toBe('');
+    await rerender({ ...props, linkWaiting: true });
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toContain('A shared setup is waiting.');
   });
 
   it('disables connecting when the build has no client ID', () => {
@@ -75,8 +85,8 @@ describe('ConnectScreen', () => {
       forgotten: true,
     });
     await tick();
-    const status = screen.getByRole('status');
-    expect(status.textContent).toContain('Your data on this device has been deleted.');
+    const status = screen.getByText('Your data on this device has been deleted.');
+    expect(status.getAttribute('role')).toBe('status');
     expect(document.activeElement).toBe(status);
   });
 

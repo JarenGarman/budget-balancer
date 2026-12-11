@@ -38,13 +38,13 @@
       YNAB.
     </p>
   {/if}
-  {#if linkWaiting}
-    <!-- A status, so a link that arrives while this screen is open is announced. -->
-    <p role="status">
-      A shared setup is waiting. After you connect and open a plan, you can choose whether to use
-      it.
-    </p>
-  {/if}
+  <!-- Always on the page and filled when a link is held: screen readers announce what is added to
+       a status, not a status added with its text in place. Empty, it takes no space. -->
+  <div role="status">
+    {#if linkWaiting}
+      <p>A shared setup is waiting. It will be shown after you connect and open a plan.</p>
+    {/if}
+  </div>
   {#if forgotten}
     <p role="status" tabindex="-1" bind:this={deletedNote}>
       Your data on this device has been deleted.
