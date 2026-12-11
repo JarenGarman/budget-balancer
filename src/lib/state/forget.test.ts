@@ -8,6 +8,26 @@ function storageWith(entries: Record<string, string>): FakeStorage {
   return s;
 }
 
+/** A storage holding one app key whose removal throws `error`; `tried` says whether it was asked. */
+function refusing(error: unknown): { storage: FakeStorage; tried: () => boolean } {
+  const storage = storageWith({ 'bb:last-plan': 'p1' });
+  let tried = false;
+  storage.removeItem = () => {
+    tried = true;
+    throw error;
+  };
+  return { storage, tried: () => tried };
+}
+
+function thrownBy(run: () => void): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('expected a throw');
+}
+
 describe('forgetAppData', () => {
   it("removes every key of this app from each storage and leaves other sites' keys", () => {
     const local = storageWith({
@@ -58,5 +78,60 @@ describe('forgetAppData', () => {
     expect(() => {
       forgetAppData([failing]);
     }).toThrow(DOMException);
+  });
+
+  it('rethrows a bug that fails after a storage refusal, once every storage is tried', () => {
+    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
+    const bug = new TypeError('a bug');
+    const broken = refusing(bug);
+    const after = storageWith({ 'bb.oauth.token': 't' });
+
+    const thrown = thrownBy(() => {
+      forgetAppData([blocked.storage, broken.storage, after]);
+    });
+
+    expect(thrown).toBe(bug);
+    expect(blocked.tried()).toBe(true);
+    expect(broken.tried()).toBe(true);
+    expect(after.length).toBe(0);
+  });
+
+  it('rethrows a bug that fails before a storage refusal, once every storage is tried', () => {
+    const bug = new TypeError('a bug');
+    const broken = refusing(bug);
+    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
+    const after = storageWith({ 'bb.oauth.token': 't' });
+
+    const thrown = thrownBy(() => {
+      forgetAppData([broken.storage, blocked.storage, after]);
+    });
+
+    expect(thrown).toBe(bug);
+    expect(broken.tried()).toBe(true);
+    expect(blocked.tried()).toBe(true);
+    expect(after.length).toBe(0);
+  });
+
+  it('throws the first refusal when every failure is a storage refusal', () => {
+    const first = new DOMException('blocked', 'SecurityError');
+    const second = new DOMException('full', 'QuotaExceededError');
+
+    const thrown = thrownBy(() => {
+      forgetAppData([refusing(first).storage, refusing(second).storage]);
+    });
+
+    expect(thrown).toBe(first);
+  });
+
+  it('rethrows a thrown undefined after a storage refusal, as a bug', () => {
+    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
+    const broken = refusing(undefined);
+
+    const thrown = thrownBy(() => {
+      forgetAppData([blocked.storage, broken.storage]);
+    });
+
+    expect(thrown).toBeUndefined();
+    expect(broken.tried()).toBe(true);
   });
 });
