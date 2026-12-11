@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import type { Setup } from '../lib/domain/types';
+  import { errorName, log } from '../lib/log';
   import { encodeShareFragment, setupToFile } from '../lib/setup/share';
 
   interface Props {
@@ -52,11 +53,12 @@
           };
         }
       },
-      () => {
+      (error: unknown) => {
         // A browser without CompressionStream, or (a bug) a setup the schema refuses: the user is
-        // told and pointed to the file, which needs neither. Not logged: a setup error names
-        // fields of the user's data.
+        // told and pointed to the file, which needs neither. Only the error's class name is
+        // logged: a setup error's message names fields of the user's data.
         if (stale) return;
+        log('warn', 'share.link_not_made', { errorName: errorName(error) });
         built = { setup: current, url: null, failed: true };
         status = NO_LINK;
       },
@@ -76,8 +78,9 @@
       () => {
         status = 'Link copied. Paste it into a message to the other phone.';
       },
-      () => {
+      (error: unknown) => {
         // The clipboard can be refused (permissions, no recent tap); offer the link itself.
+        log('warn', 'share.copy_failed', { errorName: errorName(error) });
         manualLink = link;
         status = 'Could not copy the link. Copy it from the field below.';
       },
@@ -100,6 +103,7 @@
     navigator.share({ title: 'Budget Balancer setup', url: link }).catch((error: unknown) => {
       // The user closed the share sheet: nothing to say. Any other refusal falls back to copying.
       if (error instanceof DOMException && error.name === 'AbortError') return;
+      log('warn', 'share.sheet_failed', { errorName: errorName(error) });
       copy(link);
     });
   }
@@ -132,6 +136,7 @@
     } catch (error) {
       // A file that vanished or cannot be read; anything else is a bug.
       if (!(error instanceof DOMException)) throw error;
+      log('warn', 'share.file_unreadable', { errorName: errorName(error) });
       status = 'Could not read that file.';
       return;
     }

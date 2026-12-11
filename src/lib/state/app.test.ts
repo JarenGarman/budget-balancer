@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { loadToken, saveToken } from '../auth/oauth';
 import type { Setup } from '../domain/types';
 import { defaultSetup } from '../setup/setup-schema';
@@ -39,6 +39,21 @@ let beginLogin: (() => void) | null;
 
 let announceForget: (() => void) | undefined;
 
+/** `console.warn`, where the logger writes, captured without printing. */
+let warn: MockInstance<typeof console.warn>;
+
+/** Expects `warn` to have received the log entry `event` with exactly `fields`. */
+function expectLogged(event: string, fields: Record<string, unknown>): void {
+  expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event, fields }));
+}
+
+/** How many entries for `event` were written. */
+function loggedCount(event: string): number {
+  return warn.mock.calls.filter(
+    ([entry]: unknown[]) => (entry as { event?: unknown }).event === event,
+  ).length;
+}
+
 function newStore(): AppStore {
   return createAppStore({
     storage,
@@ -76,6 +91,11 @@ beforeEach(() => {
   now = NOW;
   beginLogin = () => undefined;
   announceForget = undefined;
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  warn.mockRestore();
 });
 
 describe('signing in', () => {
@@ -509,6 +529,11 @@ describe('saving setup and preview', () => {
     store.updatePreview((p) => withAmount(p, 'c1', 1));
     expect(store.unsaved).toEqual({ setup: false, preview: true });
     expect(store.preview.proposed).toEqual({ c1: monthly(1) });
+    expectLogged('storage.entry_not_saved', {
+      entry: 'preview',
+      errorName: 'QuotaExceededError',
+    });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
   });
 
   it('keeps reporting an unsaved setup until the setup itself is saved', async () => {
@@ -518,10 +543,13 @@ describe('saving setup and preview', () => {
     store.updateSetup((s) => ({ ...s, shares: { need: 60, want: 20, savings: 20 } }));
     store.updatePreview((p) => withAmount(p, 'c1', 1));
     expect(store.unsaved).toEqual({ setup: true, preview: false });
+    expectLogged('storage.entry_not_saved', { entry: 'setup', errorName: 'QuotaExceededError' });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
 
     setupFails = false;
     store.updateSetup((s) => ({ ...s, shares: { need: 55, want: 25, savings: 20 } }));
     expect(store.unsaved).toEqual({ setup: false, preview: false });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
   });
 
   it('does not count a failure to remember the last plan as an unsaved change', async () => {
@@ -529,6 +557,8 @@ describe('saving setup and preview', () => {
     const store = await readyStore();
     expect(store.phase).toBe('ready');
     expect(store.unsaved).toEqual({ setup: false, preview: false });
+    expect(warn).toHaveBeenCalledOnce();
+    expectLogged('storage.last_plan_not_saved', { errorName: 'QuotaExceededError' });
   });
 
   it('lets an error from storage that is not a DOMException propagate', async () => {
@@ -541,6 +571,8 @@ describe('saving setup and preview', () => {
       store.updatePreview((p) => withAmount(p, 'c1', 1));
     }).toThrow(TypeError);
     expect(store.unsaved).toEqual({ setup: false, preview: false });
+    // A bug reaches the console as the thrown error, not as a log entry.
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('throws on an invalid setup and changes nothing', async () => {
@@ -632,6 +664,8 @@ describe('storage failures', () => {
     await store.start(CALLBACK);
     expect(store.phase).toBe('error');
     expect(store.error).toEqual({ source: 'storage' });
+    expect(warn).toHaveBeenCalledOnce();
+    expectLogged('storage.failed', { errorName: 'SecurityError' });
   });
 
   it('shows a storage error when the token cannot be saved', async () => {
@@ -656,6 +690,7 @@ describe('storage failures', () => {
     await expect(store.start(CALLBACK)).rejects.toThrow(TypeError);
     expect(store.phase).toBe('error');
     expect(store.error).toEqual({ source: 'unexpected' });
+    expect(warn).not.toHaveBeenCalled();
   });
 });
 
@@ -685,6 +720,7 @@ describe('connecting', () => {
     store.connect();
     expect(store.phase).toBe('error');
     expect(store.error).toEqual({ source: 'storage' });
+    expectLogged('storage.failed', { errorName: 'SecurityError' });
   });
 });
 
@@ -780,6 +816,8 @@ describe("deleting this device's data", () => {
     expect(store.error).toEqual({ source: 'forget' });
     expect(store.forgotten).toBe(false);
     expect(store.planId).toBeNull();
+    expect(warn).toHaveBeenCalledOnce();
+    expectLogged('storage.forget_failed', { errorName: 'SecurityError' });
   });
 
   it('rethrows an error that is not a storage refusal', async () => {
@@ -791,6 +829,7 @@ describe("deleting this device's data", () => {
       store.forgetDevice();
     }).toThrow(TypeError);
     expect(store.error).toEqual({ source: 'unexpected' });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('clears the deleted notice when the user connects again', async () => {
