@@ -10,6 +10,14 @@
  * boolean, or an error's class name (see {@link errorName}), never a message.
  */
 
+declare const errorNameBrand: unique symbol;
+
+/**
+ * A thrown value's class name, made only by {@link errorName}. The brand stops a plain string,
+ * such as a category or payee name, from passing as one.
+ */
+export type ErrorName = string & { readonly [errorNameBrand]: true };
+
 /** The fields a log entry may carry, and the values each may hold. */
 export interface LogFieldValues {
   /** Why a stored token was discarded. */
@@ -24,7 +32,7 @@ export interface LogFieldValues {
    * The thrown value's class name, such as `TypeError` or `QuotaExceededError`; `unknown` when
    * it has none or the name is not a plain identifier.
    */
-  readonly errorName: string;
+  readonly errorName: ErrorName;
 }
 
 /** A field name a log entry may carry. */
@@ -80,7 +88,7 @@ const VALID: { readonly [F in LogField]: (value: unknown) => value is LogFieldVa
   stage: (value) => value === 'request' || value === 'body',
   timedOut: (value) => typeof value === 'boolean',
   entry: (value) => value === 'setup' || value === 'preview',
-  errorName: (value): value is string => typeof value === 'string',
+  errorName: (value): value is ErrorName => typeof value === 'string',
 };
 
 /**
@@ -111,11 +119,13 @@ export function log<E extends LogEvent>(level: LogLevel, event: E, fields: LogFi
  * `errorName` field. Never its message, which may echo a request, a token or user text. A value
  * with no string `name`, or a name that is not a plain identifier, gives `unknown`.
  */
-export function errorName(thrown: unknown): string {
-  if (typeof thrown !== 'object' || thrown === null || !('name' in thrown)) return 'unknown';
+export function errorName(thrown: unknown): ErrorName {
+  if (typeof thrown !== 'object' || thrown === null || !('name' in thrown)) return UNKNOWN;
   return identifierOrUnknown(thrown.name);
 }
 
-function identifierOrUnknown(name: unknown): string {
-  return typeof name === 'string' && IDENTIFIER.test(name) ? name : 'unknown';
+const UNKNOWN = 'unknown' as ErrorName;
+
+function identifierOrUnknown(name: unknown): ErrorName {
+  return typeof name === 'string' && IDENTIFIER.test(name) ? (name as ErrorName) : UNKNOWN;
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { errorName, log } from './log';
+import { type ErrorName, errorName, log } from './log';
 
 /** Spies on `console[level]` without printing, restored after each test. */
 function spyOn(level: 'info' | 'warn' | 'error') {
@@ -9,6 +9,9 @@ function spyOn(level: 'info' | 'warn' | 'error') {
 afterEach(() => {
   vi.restoreAllMocks();
 });
+
+const SECURITY_ERROR = errorName(new DOMException('blocked', 'SecurityError'));
+const TYPE_ERROR = errorName(new TypeError('Failed to fetch'));
 
 describe('log', () => {
   it('writes one structured entry to the console method for its level', () => {
@@ -28,7 +31,7 @@ describe('log', () => {
   it.each(['info', 'error'] as const)('writes a %s entry with console.%s', (level) => {
     const write = spyOn(level);
 
-    log(level, 'storage.unavailable', { errorName: 'SecurityError' });
+    log(level, 'storage.unavailable', { errorName: SECURITY_ERROR });
 
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ level }));
   });
@@ -37,9 +40,9 @@ describe('log', () => {
     const warn = spyOn('warn');
 
     log('warn', 'storage.unavailable', {
-      errorName: 'SecurityError',
+      errorName: SECURITY_ERROR,
       token: 'secret',
-    } as unknown as { errorName: string });
+    } as unknown as { errorName: ErrorName });
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ fields: { errorName: 'SecurityError' } }),
@@ -50,9 +53,9 @@ describe('log', () => {
     const warn = spyOn('warn');
 
     log('warn', 'storage.unavailable', {
-      errorName: 'SecurityError',
+      errorName: SECURITY_ERROR,
       reason: 'not_json',
-    } as unknown as { errorName: string });
+    } as unknown as { errorName: ErrorName });
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ fields: { errorName: 'SecurityError' } }),
@@ -74,9 +77,9 @@ describe('log', () => {
 
     log('warn', 'ynab.request_failed', {
       stage: 'request',
-      errorName: 'TypeError',
+      errorName: TYPE_ERROR,
       timedOut: 'yes',
-    } as unknown as { stage: 'request'; errorName: string; timedOut: boolean });
+    } as unknown as { stage: 'request'; errorName: ErrorName; timedOut: boolean });
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ fields: { stage: 'request', errorName: 'TypeError' } }),
@@ -86,7 +89,9 @@ describe('log', () => {
   it('replaces an error name that could carry text with "unknown"', () => {
     const warn = spyOn('warn');
 
-    log('warn', 'storage.unavailable', { errorName: 'Bearer abc123 for Groceries $40' });
+    log('warn', 'storage.unavailable', {
+      errorName: 'Bearer abc123 for Groceries $40' as ErrorName,
+    });
 
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({ fields: { errorName: 'unknown' } }),
@@ -96,7 +101,7 @@ describe('log', () => {
   it('refuses an unknown event name instead of writing it', () => {
     const warn = spyOn('warn');
 
-    log('warn', 'Groceries' as 'storage.unavailable', { errorName: 'TypeError' });
+    log('warn', 'Groceries' as 'storage.unavailable', { errorName: TYPE_ERROR });
 
     expect(warn).not.toHaveBeenCalled();
   });
@@ -107,7 +112,7 @@ describe('log', () => {
     });
 
     expect(() => {
-      log('warn', 'storage.unavailable', { errorName: 'SecurityError' });
+      log('warn', 'storage.unavailable', { errorName: SECURITY_ERROR });
     }).not.toThrow();
   });
 
@@ -124,11 +129,18 @@ describe('log', () => {
     it('refuses, at compile time, an unknown event or a value outside a closed set', () => {
       spyOn('warn');
       // @ts-expect-error -- events are a closed list, so a name cannot carry user text.
-      log('warn', 'category.Groceries', { errorName: 'TypeError' });
+      log('warn', 'category.Groceries', { errorName: TYPE_ERROR });
       // @ts-expect-error -- `reason` takes only the listed values.
       log('warn', 'auth.stored_token_discarded', { reason: 'Groceries' });
       // @ts-expect-error -- every field the event lists is required.
       log('warn', 'ynab.request_failed', { stage: 'request' });
+      expect(true).toBe(true);
+    });
+
+    it('refuses, at compile time, an error name that errorName() did not make', () => {
+      spyOn('warn');
+      // @ts-expect-error -- a plain string could be a category or payee name.
+      log('warn', 'share.copy_failed', { errorName: 'Groceries' });
       expect(true).toBe(true);
     });
   });
