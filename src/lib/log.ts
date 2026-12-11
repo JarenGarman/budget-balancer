@@ -36,8 +36,12 @@ const EVENTS = {
   'auth.stored_token_discarded': ['reason'],
   /** A YNAB request failed in the network or timed out; the user sees a network error. */
   'ynab.request_failed': ['stage', 'errorName', 'timedOut'],
+  /** A share link could not be made; the user is pointed to Export file. */
+  'share.link_not_made': ['errorName'],
   /** The share sheet refused the link, so the app copies it instead. */
   'share.sheet_failed': ['errorName'],
+  /** The clipboard refused the link, so the app shows it to copy by hand. */
+  'share.copy_failed': ['errorName'],
   /** A chosen setup file could not be read; the user sees "Could not read that file." */
   'share.file_unreadable': ['errorName'],
   /** A share link could not be held in `sessionStorage`, so it is held in memory only. */

@@ -1,15 +1,36 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { Blob as NodeBlob } from 'node:buffer';
-import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import {
+  afterEach,
+  assert,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { decodeShareFragment } from '../lib/setup/share';
 import { fullSetup } from '../lib/setup/test-fixtures';
 import ShareSetup from './ShareSetup.svelte';
 
+/** `console.warn`, where the logger writes, captured without printing. */
+let warn: MockInstance<typeof console.warn>;
+
 // share.ts feeds CompressionStream from Blob.stream(), which jsdom's Blob lacks; Node's has it.
 beforeEach(() => {
   vi.stubGlobal('Blob', NodeBlob);
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
+
+/** Expects exactly one log entry, `event` with `errorName`, and no setup data in it. */
+function expectOneLog(event: string, errorName: string): void {
+  expect(warn).toHaveBeenCalledOnce();
+  expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event, fields: { errorName } }));
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('setup=');
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -93,6 +114,7 @@ describe('ShareSetup', () => {
     await Promise.resolve();
     expect(writeText).not.toHaveBeenCalled();
     expect(status()).toBe('');
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('copies the link when the browser cannot share', async () => {
@@ -116,15 +138,19 @@ describe('ShareSetup', () => {
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledOnce();
     });
+    expectOneLog('share.sheet_failed', 'NotAllowedError');
   });
 
   it('shows the link to copy by hand when copying fails', async () => {
-    stubNavigator('clipboard', { writeText: () => Promise.reject(new Error('denied')) });
+    stubNavigator('clipboard', {
+      writeText: () => Promise.reject(new DOMException('denied', 'NotAllowedError')),
+    });
     shareSetup();
     await send();
     const field = await screen.findByRole('textbox', { name: 'Setup link' });
     expect(status()).toBe('Could not copy the link. Copy it from the field below.');
     expect(await setupIn((field as HTMLInputElement).value)).toEqual(fullSetup('p1'));
+    expectOneLog('share.copy_failed', 'NotAllowedError');
   });
 
   it('downloads the setup as a file', async () => {
@@ -165,6 +191,7 @@ describe('ShareSetup', () => {
       expect(status()).toBe('Could not read that file.');
     });
     expect(onimport).not.toHaveBeenCalled();
+    expectOneLog('share.file_unreadable', 'NotReadableError');
   });
 
   it('calls the share sheet within the click, so Safari still counts it as a tap', async () => {
@@ -200,6 +227,7 @@ describe('ShareSetup', () => {
     sendButton().click();
     expect(share).not.toHaveBeenCalled();
     expect(status()).toBe('Could not make a link in this browser. Use Export file instead.');
+    expectOneLog('share.link_not_made', 'TypeError');
   });
 
   it('keeps the download link alive until the download has had time to start', async () => {
