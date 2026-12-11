@@ -67,7 +67,7 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 
 - The PR description includes `Closes #<N>`, plus the list of lint bypasses required by my
   global rules.
-- Pushing to a feature branch needs no go-ahead. Pushing to `main`, opening a PR and merging
+- Pushing to a feature branch and opening a PR need no go-ahead. Pushing to `main` and merging
   still do.
 - When addressing PR review comments, reply in each comment's thread, then mark the thread
   resolved.
@@ -169,3 +169,4 @@ uizze.sh skills (ios-design, ui-taste); refresh them with
 
 - `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
 - Pushing to any branch other than `main` needs no go-ahead (global rule: ask before pushing).
+- Opening a PR needs no go-ahead.
