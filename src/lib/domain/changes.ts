@@ -3,7 +3,7 @@
  * the user to make by hand in YNAB and tick off. See ADR 0006.
  */
 import type { Preview } from '../setup/storage';
-import type { CategoryRow, Place } from './categorize';
+import { isGroup, type CategoryRow } from './categorize';
 import {
   describeGoal,
   isChangeable,
@@ -30,8 +30,6 @@ export interface Change {
   to: string;
   status: ChangeStatus;
 }
-
-const GROUP_PLACES: readonly Place[] = ['need', 'want', 'savings'];
 
 /** The proposal's goal for describing it; describing ignores funding progress. */
 function describeProposal(p: GoalProposal): string {
@@ -125,7 +123,7 @@ export function buildChangeList(rows: readonly CategoryRow[], preview: Preview):
       }
       continue;
     }
-    if (!GROUP_PLACES.includes(row.place)) continue;
+    if (!isGroup(row.place)) continue;
     const ticked =
       preview.done.includes(row.id) && from !== undefined && sameProposal(from, current);
     changes.push({ ...item, from: describeProposal(current), status: ticked ? 'ticked' : 'todo' });

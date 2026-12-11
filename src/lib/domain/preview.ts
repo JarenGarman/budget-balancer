@@ -6,7 +6,7 @@
  * Every function here returns new values and leaves its arguments alone.
  */
 import type { Preview } from '../setup/storage';
-import { currentSplit, type CategoryRow, type Place } from './categorize';
+import { currentSplit, isGroup, type CategoryRow } from './categorize';
 import { setProposal } from './changes';
 import {
   applyProposal,
@@ -29,10 +29,6 @@ import {
   type Milli,
   type Setup,
 } from './types';
-
-function inGroup(place: Place): boolean {
-  return (GROUPS as readonly Place[]).includes(place);
-}
 
 function own<T>(record: Readonly<Record<string, T>>, id: string): T | undefined {
   return Object.hasOwn(record, id) ? record[id] : undefined;
@@ -118,7 +114,7 @@ export function handEdit(
  */
 function proposedMonthly(row: CategoryRow, preview: Preview): Milli {
   const proposal = own(preview.proposed, row.id);
-  if (proposal === undefined || !isChangeable(row.goal) || !inGroup(row.place)) return row.monthly;
+  if (proposal === undefined || !isChangeable(row.goal) || !isGroup(row.place)) return row.monthly;
   const goal = applyProposal(row.goal, proposal);
   return goal === null ? row.monthly : monthlyEquivalent(goal);
 }
@@ -192,7 +188,7 @@ export function suggest(
 
   for (const row of rows) {
     const { goal } = row;
-    if (!inGroup(row.place) && isChangeable(goal)) drop({ ...row, goal });
+    if (!isGroup(row.place) && isChangeable(goal)) drop({ ...row, goal });
   }
 
   const shortfalls: GroupShortfall[] = [];

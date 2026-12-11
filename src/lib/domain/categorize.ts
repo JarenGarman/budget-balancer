@@ -7,7 +7,15 @@ import type { YnabCategory } from '../ynab/schemas';
 import { monthlyEquivalent, toGoal, type Goal } from './goals';
 import { planningIncome } from './income';
 import { computeSplit, type Split, type SplitRow } from './split';
-import type { CategorySetup, Milli, Setup, Tag, Tier } from './types';
+import {
+  GROUPS,
+  type CategorySetup,
+  type Group,
+  type Milli,
+  type Setup,
+  type Tag,
+  type Tier,
+} from './types';
 
 /** Settings of a category the user has not changed: untagged, tier B, unlocked, no minimum. */
 export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
@@ -18,6 +26,11 @@ export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
 
 /** Where a category shows: its group, or the Untagged or Excluded list. */
 export type Place = Tag | 'untagged';
+
+/** Whether a category shows in one of the groups. */
+export function isGroup(place: Place): place is Group {
+  return (GROUPS as readonly Place[]).includes(place);
+}
 
 /** One category as the UI shows it. */
 export interface CategoryRow {
