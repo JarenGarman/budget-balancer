@@ -9,7 +9,7 @@ function storageWith(entries: Record<string, string>): FakeStorage {
 }
 
 /** A storage holding one app key whose removal throws `error`; `tried` says whether it was asked. */
-function refusing(error: unknown): { storage: FakeStorage; tried: () => boolean } {
+function throwingOnRemove(error: unknown): { storage: FakeStorage; tried: () => boolean } {
   const storage = storageWith({ 'bb:last-plan': 'p1' });
   let tried = false;
   storage.removeItem = () => {
@@ -81,9 +81,9 @@ describe('forgetAppData', () => {
   });
 
   it('rethrows a bug that fails after a storage refusal, once every storage is tried', () => {
-    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
+    const blocked = throwingOnRemove(new DOMException('blocked', 'SecurityError'));
     const bug = new TypeError('a bug');
-    const broken = refusing(bug);
+    const broken = throwingOnRemove(bug);
     const after = storageWith({ 'bb.oauth.token': 't' });
 
     const thrown = thrownBy(() => {
@@ -98,8 +98,8 @@ describe('forgetAppData', () => {
 
   it('rethrows a bug that fails before a storage refusal, once every storage is tried', () => {
     const bug = new TypeError('a bug');
-    const broken = refusing(bug);
-    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
+    const broken = throwingOnRemove(bug);
+    const blocked = throwingOnRemove(new DOMException('blocked', 'SecurityError'));
     const after = storageWith({ 'bb.oauth.token': 't' });
 
     const thrown = thrownBy(() => {
@@ -117,15 +117,15 @@ describe('forgetAppData', () => {
     const second = new DOMException('full', 'QuotaExceededError');
 
     const thrown = thrownBy(() => {
-      forgetAppData([refusing(first).storage, refusing(second).storage]);
+      forgetAppData([throwingOnRemove(first).storage, throwingOnRemove(second).storage]);
     });
 
     expect(thrown).toBe(first);
   });
 
   it('rethrows a thrown undefined after a storage refusal, as a bug', () => {
-    const blocked = refusing(new DOMException('blocked', 'SecurityError'));
-    const broken = refusing(undefined);
+    const blocked = throwingOnRemove(new DOMException('blocked', 'SecurityError'));
+    const broken = throwingOnRemove(undefined);
 
     const thrown = thrownBy(() => {
       forgetAppData([blocked.storage, broken.storage]);
@@ -133,5 +133,16 @@ describe('forgetAppData', () => {
 
     expect(thrown).toBeUndefined();
     expect(broken.tried()).toBe(true);
+  });
+
+  it('rethrows the first bug when more than one storage throws one', () => {
+    const first = new TypeError('first bug');
+    const second = new TypeError('second bug');
+
+    const thrown = thrownBy(() => {
+      forgetAppData([throwingOnRemove(first).storage, throwingOnRemove(second).storage]);
+    });
+
+    expect(thrown).toBe(first);
   });
 });
