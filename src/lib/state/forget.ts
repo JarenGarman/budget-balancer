@@ -8,8 +8,9 @@ const APP_KEY = /^bb[.:]/;
  * origin is left alone. Every storage is tried even when one fails, so pass the one that matters
  * most (the token's) first.
  *
- * @throws the first error a storage threw (a `DOMException` when site storage is blocked), once
- * all have been tried; keys removed before a failure stay removed.
+ * @throws once all have been tried, the first error a storage threw that is not a `DOMException`
+ * (a bug), so a storage refusal cannot hide it; otherwise the first `DOMException` (the browser
+ * refused: storage blocked or full). Keys removed before a failure stay removed.
  */
 export function forgetAppData(storages: readonly Storage[]): void {
   const failures: unknown[] = [];
@@ -20,7 +21,10 @@ export function forgetAppData(storages: readonly Storage[]): void {
       failures.push(error);
     }
   }
-  if (failures.length > 0) throw failures[0];
+  if (failures.length === 0) return;
+  // An index, not `find`: a storage can throw `undefined`, and that is a bug too.
+  const bug = failures.findIndex((failure) => !(failure instanceof DOMException));
+  throw failures[bug === -1 ? 0 : bug];
 }
 
 function forgetFrom(storage: Storage): void {

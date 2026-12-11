@@ -833,6 +833,21 @@ describe("deleting this device's data", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('rethrows a bug from one storage even when the other refuses', async () => {
+    const store = await openPlan();
+    session.removeItem = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    storage.removeItem = () => {
+      throw new TypeError('bug');
+    };
+    expect(() => {
+      store.forgetDevice();
+    }).toThrow(TypeError);
+    expect(store.error).toEqual({ source: 'unexpected' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('clears the deleted notice when the user connects again', async () => {
     const store = await openPlan();
     store.forgetDevice();

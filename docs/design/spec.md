@@ -289,6 +289,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   both even if one fails), cancels any YNAB request and signs out. The app's other open tabs
   are told over a `BroadcastChannel` and do the same. The Connect screen then says the data was
   deleted; if the browser refuses, the app says the deletion did not finish and offers it again.
+  If a storage fails for another reason (a bug), the app shows its general error instead, even
+  when the other storage refused.
 
 ## 6. Left to the builder
 

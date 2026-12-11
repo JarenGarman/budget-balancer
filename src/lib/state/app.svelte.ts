@@ -326,9 +326,10 @@ export class AppStore {
    * Deletes this app's data from the browser (token, login state, setup, preview, last plan, held
    * share link) and signs out, as the privacy policy promises. The view is cleared and any request
    * in flight cancelled (its result dropped) before the deletion is tried. The token's storage is
-   * cleared first, and every storage is tried. If the browser refuses, the app shows a `forget`
-   * error, which says the deletion did not finish; any other error becomes `unexpected` and is
-   * rethrown. After a deletion made here, the other tabs are told (`announceForget`).
+   * cleared first, and every storage is tried. If every failed deletion is a browser refusal, the
+   * app shows a `forget` error, which says the deletion did not finish; if any storage throws
+   * another error, that error becomes `unexpected` and is rethrown, even when another storage
+   * refused. After a deletion made here, the other tabs are told (`announceForget`).
    */
   forgetDevice(origin: ForgetOrigin = 'here'): void {
     this.#cancel();
