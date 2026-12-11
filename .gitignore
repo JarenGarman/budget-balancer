@@ -7,11 +7,13 @@ test-results/
 playwright-report/
 .wrangler/
 
-# Local AI tool setup (per-machine, not part of the project)
-.agents/
-.claude/
+# Local AI tool setup. Agent skills are committed so cloud sessions get them;
+# everything else under .agents/ and .claude/ stays per-machine.
+.agents/*
+!.agents/skills/
+.claude/*
+!.claude/skills/
 .hermes/
-skills-lock.json
 
 # Local brainstorming mockups and plan-execution ledgers (superpowers skills)
 .superpowers/

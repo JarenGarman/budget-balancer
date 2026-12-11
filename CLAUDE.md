@@ -152,6 +152,12 @@ pnpm licenses list
 
 First e2e run on a machine: `pnpm exec playwright install webkit chromium`.
 
+Agent skills are committed in `.agents/skills/`, with symlinks in `.claude/skills/`, so cloud
+sessions get them too. Add or update them with `npx skills` at project scope (not `-g`), then
+commit the changes. `skills-lock.json` does not list the five skills copied from the global
+install (asd-ste100, find-skills, grill-me, ios-design, ui-taste), so `npx skills` does not
+update them.
+
 ## Approved differences from global rules
 
 - `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
