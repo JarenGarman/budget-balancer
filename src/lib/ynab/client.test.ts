@@ -156,13 +156,25 @@ describe('createYnabClient', () => {
     });
 
     it('drops the internal categories of the Internal Master Category', async () => {
-      const result = await createYnabClient('t', fakeFetch(200, categoriesBody())).listCategories(
-        'p1',
-      );
+      // That group is kept, so only these categories' own flags keep them out of the split.
+      const body = categoriesBody();
+      const master = body.data.category_groups.find((g) => g.name === 'Internal Master Category');
+      expect(master?.categories.map((c) => [c.name, c.internal])).toEqual([
+        ['Inflow: Ready to Assign', true],
+        ['Uncategorized', true],
+        ['Deferred Income SubCategory', true],
+      ]);
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
-      expect(
-        result.value.categories.filter((c) => c.category_group_name === 'Internal Master Category'),
-      ).toEqual([]);
+      const names = result.value.categories.map((c) => c.name);
+      for (const name of [
+        'Inflow: Ready to Assign',
+        'Uncategorized',
+        'Deferred Income SubCategory',
+      ]) {
+        expect(names).not.toContain(name);
+      }
     });
 
     it('keeps card payment categories whose group has another name', async () => {
