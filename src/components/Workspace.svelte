@@ -327,15 +327,19 @@
     {/if}
 
     {#if store.pendingImport !== null}
-      <ImportPrompt
-        pending={store.pendingImport}
-        onconfirm={() => {
-          store.confirmImport();
-        }}
-        ondismiss={() => {
-          store.dismissImport();
-        }}
-      />
+      <!-- Keyed, so a new question (a later link replacing an earlier one) mounts afresh and takes
+           focus, as the first one did. -->
+      {#key store.pendingImport}
+        <ImportPrompt
+          pending={store.pendingImport}
+          onconfirm={() => {
+            store.confirmImport();
+          }}
+          ondismiss={() => {
+            store.dismissImport();
+          }}
+        />
+      {/key}
     {/if}
 
     {#if skipped !== null}

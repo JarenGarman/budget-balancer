@@ -589,6 +589,19 @@ describe('Workspace', () => {
       expect(screen.queryByRole('region', { name: 'Setup from a file' })).toBeNull();
     });
 
+    it('moves focus to the new question when one import replaces another', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      store.pendingImport = { source: 'link', ok: false, error: 'corrupt' };
+      await tick();
+      const prompt = panel('Setup from a link');
+      within(prompt).getByRole('button', { name: 'Dismiss' }).focus();
+      store.pendingImport = { source: 'link', ok: false, error: 'unsupported_version' };
+      await tick();
+      expect(document.activeElement).toBe(within(panel('Setup from a link')).getByRole('heading'));
+    });
+
     it('leaves the setup alone when an import is cancelled', async () => {
       stubViewport(true);
       const { store } = await ready();
