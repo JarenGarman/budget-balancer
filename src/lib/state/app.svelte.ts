@@ -558,8 +558,16 @@ export class AppStore {
       this.#forgetLink();
       throw error;
     }
-    // Another plan opened while the link was read: it is offered once that plan loads.
-    if (this.planId !== planId || !this.categoriesLoaded || this.#importWaiting()) return;
+    // Another plan opened while the link was read: it is offered once that plan loads. A later
+    // link replaced it while it was read: the later one is offered instead.
+    if (
+      this.planId !== planId ||
+      !this.categoriesLoaded ||
+      this.#importWaiting() ||
+      this.#heldLink() !== hash
+    ) {
+      return;
+    }
     this.pendingImport = this.#prepareImport('link', read, planId);
   }
 

@@ -175,6 +175,14 @@ describe('a share link', () => {
     expect(store.pendingImport?.ok === true && store.pendingImport.setup.planId).toBe('p2');
   });
 
+  it('offers the later of two links that arrive together, and keeps it held', async () => {
+    const store = await openStore();
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await Promise.all([store.openShareLink(await link(shared())), store.openShareLink(later)]);
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
+  });
+
   it('reports a damaged link', async () => {
     const store = await openStore();
     await store.openShareLink('#setup=%%%');
