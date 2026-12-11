@@ -317,6 +317,12 @@ describe('createYnabClient', () => {
       expect(warn).not.toHaveBeenCalled();
     });
 
+    it('logs nothing for a token it refuses to send', async () => {
+      const warn = captureWarn();
+      await createYnabClient('bad token', fakeFetch(200, plansBody)).listPlans();
+      expect(warn).not.toHaveBeenCalled();
+    });
+
     it('maps a body that is not JSON to invalid_response', async () => {
       const fetchFn = vi.fn(() => Promise.resolve(new Response('<html>', { status: 200 })));
       const result = await createYnabClient('t', fetchFn).listPlans();
@@ -544,6 +550,7 @@ describe('createYnabClient', () => {
       ['a 500', 500, '{}'],
       ['a body that is not JSON', 200, '<html>'],
     ])('returns aborted when the caller cancels after %s arrived', async (_, status, body) => {
+      const warn = captureWarn();
       const controller = new AbortController();
       const fetchFn = vi.fn<typeof fetch>(() => {
         controller.abort();
@@ -554,6 +561,7 @@ describe('createYnabClient', () => {
         signal: controller.signal,
       });
       expect(result).toEqual({ ok: false, error: { kind: 'aborted' } });
+      expect(warn).not.toHaveBeenCalled();
     });
 
     it('returns aborted without sending a request when the signal is already aborted', async () => {

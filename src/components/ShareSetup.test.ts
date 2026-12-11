@@ -14,6 +14,7 @@ import {
 } from 'vitest';
 import { decodeShareFragment } from '../lib/setup/share';
 import { fullSetup } from '../lib/setup/test-fixtures';
+import type { Setup } from '../lib/domain/types';
 import ShareSetup from './ShareSetup.svelte';
 
 /** `console.warn`, where the logger writes, captured without printing. */
@@ -228,6 +229,23 @@ describe('ShareSetup', () => {
     expect(share).not.toHaveBeenCalled();
     expect(status()).toBe('Could not make a link in this browser. Use Export file instead.');
     expectOneLog('share.link_not_made', 'TypeError');
+  });
+
+  it('logs only the class name when the schema refuses the setup, not the category it names', async () => {
+    const setup = fullSetup('p1');
+    const refused: Setup = {
+      ...setup,
+      categories: {
+        ...setup.categories,
+        'cat-7f3a-private': { tier: 'B', locked: false, minimumPerPeriod: -1 },
+      },
+    };
+    render(ShareSetup, { props: { setup: refused, canImport: true, onimport: vi.fn() } });
+    await waitFor(() => {
+      expect(status()).toBe('Could not make a link in this browser. Use Export file instead.');
+    });
+    expectOneLog('share.link_not_made', 'RangeError');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('cat-7f3a-private');
   });
 
   it('keeps the download link alive until the download has had time to start', async () => {

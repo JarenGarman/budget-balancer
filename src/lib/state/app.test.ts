@@ -47,6 +47,13 @@ function expectLogged(event: string, fields: Record<string, unknown>): void {
   expect(warn).toHaveBeenCalledWith(expect.objectContaining({ event, fields }));
 }
 
+/** How many entries for `event` were written. */
+function loggedCount(event: string): number {
+  return warn.mock.calls.filter(
+    ([entry]: unknown[]) => (entry as { event?: unknown }).event === event,
+  ).length;
+}
+
 function newStore(): AppStore {
   return createAppStore({
     storage,
@@ -526,6 +533,7 @@ describe('saving setup and preview', () => {
       entry: 'preview',
       errorName: 'QuotaExceededError',
     });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
   });
 
   it('keeps reporting an unsaved setup until the setup itself is saved', async () => {
@@ -536,10 +544,12 @@ describe('saving setup and preview', () => {
     store.updatePreview((p) => withAmount(p, 'c1', 1));
     expect(store.unsaved).toEqual({ setup: true, preview: false });
     expectLogged('storage.entry_not_saved', { entry: 'setup', errorName: 'QuotaExceededError' });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
 
     setupFails = false;
     store.updateSetup((s) => ({ ...s, shares: { need: 55, want: 25, savings: 20 } }));
     expect(store.unsaved).toEqual({ setup: false, preview: false });
+    expect(loggedCount('storage.entry_not_saved')).toBe(1);
   });
 
   it('does not count a failure to remember the last plan as an unsaved change', async () => {

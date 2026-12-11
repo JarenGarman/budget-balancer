@@ -308,6 +308,14 @@ describe('review fixes', () => {
     await store.start(await link(shared()));
     expect(store.phase).toBe('ready');
     expect(store.pendingImport).toMatchObject({ source: 'link', ok: true });
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'share.link_not_held',
+        fields: { errorName: 'QuotaExceededError' },
+      }),
+    );
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('#setup=');
   });
 
   it('does not let a file import replace a link the user has not answered', async () => {
