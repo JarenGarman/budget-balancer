@@ -78,6 +78,7 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 
 Every PR gets two reviews, each in its **own fresh session**. Neither runs in the session
 that wrote the code, and neither sees the other's results. Start both at the same time.
+Starting them needs no go-ahead.
 
 - **Review A (correctness and rule breaks):** run `/code-review high <PR#> --comment`.
   Findings are posted as inline PR comments.
@@ -96,7 +97,7 @@ that wrote the code, and neither sees the other's results. Start both at the sam
 - The author session works through both reviews with `superpowers:receiving-code-review`.
   It verifies each finding before changing code, fixes the real ones test-first, and replies
   on the PR to any finding it rejects, with the reason.
-- Re-run `pnpm check` and `pnpm e2e`, then push the fixes (with my go-ahead).
+- Re-run `pnpm check` and `pnpm e2e`, then push the fixes. Pushing them needs no go-ahead.
 - After the PR merges (or, for Task 1, after its commits are pushed to `main`), close the
   issue if it is still open and set Status to Done:
 
@@ -170,3 +171,4 @@ uizze.sh skills (ios-design, ui-taste); refresh them with
 - `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
 - Pushing to any branch other than `main` needs no go-ahead (global rule: ask before pushing).
 - Opening a PR needs no go-ahead.
+- Starting the two reviews and pushing review fixes need no go-ahead.
