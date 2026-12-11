@@ -25,6 +25,8 @@ import { milli } from '../money';
  * An amount in milliunits. Must be a safe integer so integer arithmetic stays exact; then typed
  * as `Milli` (ADR 0015).
  */
+// `v.transform(milli)` stays after the integer check, so a bad amount fails the parse rather than
+// throwing out of it.
 const MilliSchema = v.pipe(v.number(), v.safeInteger(), v.transform(milli));
 
 /** A date such as `2027-06-30` (OpenAPI `format: date`). */

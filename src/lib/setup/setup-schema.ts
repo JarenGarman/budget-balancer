@@ -51,8 +51,11 @@ export const MAX_WEIGHT = 1_000_000;
 
 const boundedInteger = (max: number) =>
   v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(max));
-/** An amount in milliunits, typed as `Milli` once its bounds pass (ADR 0015). */
-const MilliSchema = v.pipe(boundedInteger(MAX_MILLI), v.transform(milli));
+/**
+ * An amount in milliunits, typed as `Milli` once its bounds pass (ADR 0015). `v.transform(milli)`
+ * stays after the integer check, so a bad amount fails the parse rather than throwing out of it.
+ */
+export const MilliSchema = v.pipe(boundedInteger(MAX_MILLI), v.transform(milli));
 const WeightSchema = boundedInteger(MAX_WEIGHT);
 const TierSchema = v.picklist(['S', 'A', 'B', 'C', 'D']);
 
