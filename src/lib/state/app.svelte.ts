@@ -258,13 +258,15 @@ export class AppStore {
 
   /**
    * Takes a share link that arrives after the page has loaded (the fragment changed). It is held
-   * like one opened at load, and offered at once if the open plan's categories have loaded and no
-   * other import is waiting for an answer.
+   * like one opened at load, in place of any earlier link, and offered at once if the open plan's
+   * categories have loaded. It replaces an earlier link's prompt that is still showing, since that
+   * link is no longer held; a file's prompt stays until it is answered.
    */
   async openShareLink(hash: string): Promise<void> {
     await this.#guard(async () => {
       if (!isShareLink(hash)) return;
       this.#holdLink(hash);
+      if (this.pendingImport?.source === 'link') this.pendingImport = null;
       if (this.categoriesLoaded) await this.#offerHeldLink();
     });
   }

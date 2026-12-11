@@ -183,6 +183,28 @@ describe('a share link', () => {
     expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
   });
 
+  it('replaces a link prompt that is showing with a link opened after it', async () => {
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).not.toBe(60);
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await store.openShareLink(later);
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    store.dismissImport();
+    expect(store.pendingImport).toBeNull();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+  });
+
+  it('leaves a file prompt that is showing, and keeps a link opened after it held', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    await store.openShareLink(later);
+    expect(store.pendingImport?.source).toBe('file');
+    store.dismissImport();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
+  });
+
   it('reports a damaged link', async () => {
     const store = await openStore();
     await store.openShareLink('#setup=%%%');
