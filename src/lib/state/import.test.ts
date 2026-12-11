@@ -161,6 +161,20 @@ describe('a share link', () => {
     expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: true, dropped: 4 });
   });
 
+  it('is offered again for the new plan when another plan opens before it is answered', async () => {
+    ynab.plans = { ok: true, value: [plan('p1'), plan('p2')] };
+    ynab.categories.set('p2', { ok: true, value: [category('rent')] });
+    storage.setItem('bb:last-plan', 'p1');
+    const store = await openStore();
+    await store.openShareLink(await link(shared()));
+    expect(store.pendingImport).toMatchObject({ ok: true, otherPlan: false });
+
+    await store.choosePlan('p2');
+    expect(store.planId).toBe('p2');
+    expect(store.pendingImport).toMatchObject({ source: 'link', ok: true, otherPlan: true });
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.planId).toBe('p2');
+  });
+
   it('reports a damaged link', async () => {
     const store = await openStore();
     await store.openShareLink('#setup=%%%');
@@ -276,10 +290,28 @@ describe('deciding on an import', () => {
     savePreview(storage, 'p1', emptyPreview());
     saveSetup(storage, defaultSetup('p1'));
     const before = store.setup;
+    const setItem = vi.spyOn(storage, 'setItem');
     store.confirmImport();
     store.importFileText('nope');
     store.confirmImport();
     expect(store.setup).toBe(before);
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('does nothing to confirm while no plan is open', () => {
+    const store = newStore();
+    store.pendingImport = {
+      source: 'file',
+      ok: true,
+      setup: shared(),
+      dropped: 0,
+      otherPlan: false,
+    };
+    const setItem = vi.spyOn(storage, 'setItem');
+    store.confirmImport();
+    expect(store.setup).toBeNull();
+    expect(setItem).not.toHaveBeenCalled();
+    expect(store.pendingImport).not.toBeNull();
   });
 });
 
