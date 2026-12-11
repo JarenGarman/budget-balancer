@@ -18,6 +18,7 @@ import {
   parseSetup,
 } from './setup-schema';
 import { fullIncomeSource, fullSetup } from './test-fixtures';
+import { milli } from '../money';
 
 /** `s` with its one income source changed by `patch`. */
 function withSource(s: Setup, patch: Record<string, unknown>): unknown {
@@ -209,9 +210,9 @@ describe('parseSetup', () => {
       monthly: MAX_MILLI,
       tier: 'D' as const,
       locked: false,
-      minimumMonthly: 0,
+      minimumMonthly: milli(0),
     }));
-    expect(() => suggestForGroup(items, 0, result.value.weights)).not.toThrow();
+    expect(() => suggestForGroup(items, milli(0), result.value.weights)).not.toThrow();
   });
 
   it.each(['__proto__', 'constructor', 'prototype'])(

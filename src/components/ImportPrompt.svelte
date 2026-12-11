@@ -7,7 +7,7 @@
 <script lang="ts">
   import { formatGoalAmount } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
-  import { formatMoney } from '../lib/money';
+  import { formatMoney, milli } from '../lib/money';
   import type { PendingImport } from '../lib/state/app.svelte';
   import { shareErrorMessage } from '../lib/state/messages';
 
@@ -34,7 +34,7 @@
       `Settings for ${plural(Object.keys(setup.categories).length, 'category', 'categories')}`,
       `${plural(sources, 'income source', 'income sources')}: ${formatMoney(planningIncome(setup.incomeSources).monthly)} a month`,
       `Target shares: ${String(setup.shares.need)}/${String(setup.shares.want)}/${String(setup.shares.savings)}`,
-      `Goals rounded to ${formatGoalAmount(setup.roundingUnit)}`,
+      `Goals rounded to ${formatGoalAmount(milli(setup.roundingUnit))}`,
     ];
   });
 

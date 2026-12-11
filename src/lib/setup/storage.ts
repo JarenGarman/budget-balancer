@@ -17,7 +17,7 @@ import * as v from 'valibot';
 import type { GoalProposal, Setup } from '../domain/types';
 import {
   defaultSetup,
-  MAX_MILLI,
+  MilliSchema,
   parseSetup,
   setupToJson,
   validOrThrow,
@@ -51,8 +51,6 @@ export interface Loaded<T> {
   value: T;
   problem: LoadProblem | null;
 }
-
-const MilliSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(MAX_MILLI));
 
 const ProposalSchema: v.GenericSchema<unknown, GoalProposal> = v.variant('kind', [
   v.object({

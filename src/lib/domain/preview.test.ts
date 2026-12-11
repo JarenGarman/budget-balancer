@@ -16,33 +16,40 @@ import {
   suggest,
 } from './preview';
 import { DEFAULT_ROUNDING_UNIT, type CategorySetup, type GoalProposal, type Setup } from './types';
+import { milli } from '../money';
 
-const UNIT = DEFAULT_ROUNDING_UNIT;
+const UNIT = milli(DEFAULT_ROUNDING_UNIT);
 
 const weekly60: ChangeableGoal = {
   kind: 'repeating',
-  amount: 60_000,
+  amount: milli(60_000),
   unit: 'week',
   every: 1,
   snoozed: false,
 };
 const laptop: ChangeableGoal = {
   kind: 'dated',
-  target: 1_200_000,
+  target: milli(1_200_000),
   targetDate: '2027-06-30',
   monthsLeft: 7,
-  fundedBefore: 500_000,
+  fundedBefore: milli(500_000),
   snoozed: false,
 };
 const perMonth = (amount: number): GoalProposal => ({
   kind: 'repeating',
-  amount,
+  amount: milli(amount),
   unit: 'month',
   every: 1,
 });
 
 function monthlyGoal(id: string, amount: number): YnabCategory {
-  return { ...category(id), name: id, goal_type: 'MF', goal_target: amount, goal_cadence: 1 };
+  return {
+    ...category(id),
+    name: id,
+    goal_type: 'MF',
+    goal_target: milli(amount),
+    goal_cadence: 1,
+  };
 }
 
 /** A setup with `income` a month of pay (and optional retirement), and these categories. */
@@ -53,7 +60,7 @@ function setupWith(
 ): Setup {
   const full: Setup['categories'] = {};
   for (const [id, s] of Object.entries(categories)) {
-    full[id] = { tier: 'B', locked: false, minimumPerPeriod: 0, ...s };
+    full[id] = { tier: 'B', locked: false, minimumPerPeriod: milli(0), ...s };
   }
   return {
     ...defaultSetup('p1'),
@@ -62,10 +69,10 @@ function setupWith(
       {
         id: 's1',
         name: 'Pay',
-        netPerPaycheck: income - retirement,
+        netPerPaycheck: milli(income - retirement),
         paychecksPerYear: 12,
-        smoothingSetAsidePerPaycheck: 0,
-        retirementPerPaycheck: retirement,
+        smoothingSetAsidePerPaycheck: milli(0),
+        retirementPerPaycheck: milli(retirement),
       },
     ],
   };
@@ -96,18 +103,21 @@ function changeable(goal: Goal | undefined): ChangeableGoal {
 
 describe('minimumMonthly', () => {
   it('converts a minimum in the goal’s own period to a month', () => {
-    expect(minimumMonthly(weekly60, 40_000)).toBe(173_333);
-    expect(minimumMonthly({ ...weekly60, unit: 'year', every: 2 }, 240_000)).toBe(10_000);
+    expect(minimumMonthly(weekly60, milli(40_000))).toBe(173_333);
+    expect(minimumMonthly({ ...weekly60, unit: 'year', every: 2 }, milli(240_000))).toBe(10_000);
   });
 
   it('takes a dated goal’s minimum as monthly already', () => {
-    expect(minimumMonthly(laptop, 50_000)).toBe(50_000);
+    expect(minimumMonthly(laptop, milli(50_000))).toBe(50_000);
   });
 
   it('is 0 for goals suggestions never change', () => {
-    expect(minimumMonthly({ kind: 'none' }, 50_000)).toBe(0);
+    expect(minimumMonthly({ kind: 'none' }, milli(50_000))).toBe(0);
     expect(
-      minimumMonthly({ kind: 'balance', target: 1, snoozed: false, reason: 'target-balance' }, 5),
+      minimumMonthly(
+        { kind: 'balance', target: milli(1), snoozed: false, reason: 'target-balance' },
+        milli(5),
+      ),
     ).toBe(0);
   });
 });
@@ -119,12 +129,12 @@ describe('perPeriod', () => {
   });
 
   it('is the proposal’s amount or target', () => {
-    expect(perPeriod(weekly60, { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 })).toBe(
-      50_000,
-    );
-    expect(perPeriod(laptop, { kind: 'dated', target: 850_000, targetDate: '2027-06-30' })).toBe(
-      850_000,
-    );
+    expect(
+      perPeriod(weekly60, { kind: 'repeating', amount: milli(50_000), unit: 'week', every: 1 }),
+    ).toBe(50_000);
+    expect(
+      perPeriod(laptop, { kind: 'dated', target: milli(850_000), targetDate: '2027-06-30' }),
+    ).toBe(850_000);
   });
 
   it('is the goal’s own figure when the proposal is in other terms', () => {
@@ -132,10 +142,10 @@ describe('perPeriod', () => {
     expect(
       perPeriod(
         { ...weekly60, unit: 'month' },
-        { kind: 'repeating', amount: 1, unit: 'week', every: 1 },
+        { kind: 'repeating', amount: milli(1), unit: 'week', every: 1 },
       ),
     ).toBe(60_000);
-    expect(perPeriod(laptop, { kind: 'dated', target: 1, targetDate: '2027-07-31' })).toBe(
+    expect(perPeriod(laptop, { kind: 'dated', target: milli(1), targetDate: '2027-07-31' })).toBe(
       1_200_000,
     );
     expect(perPeriod(laptop, perMonth(1))).toBe(1_200_000);
@@ -144,23 +154,23 @@ describe('perPeriod', () => {
 
 describe('checkHandEdit', () => {
   it('accepts an amount in whole rounding units', () => {
-    expect(checkHandEdit(50_000, UNIT)).toBeNull();
-    expect(checkHandEdit(0, UNIT)).toBeNull();
+    expect(checkHandEdit(milli(50_000), UNIT)).toBeNull();
+    expect(checkHandEdit(milli(0), UNIT)).toBeNull();
   });
 
   it('asks for whole dollars when the unit is a dollar', () => {
-    expect(checkHandEdit(50_500, UNIT)).toBe('Enter whole dollars.');
+    expect(checkHandEdit(milli(50_500), UNIT)).toBe('Enter whole dollars.');
   });
 
   it('names any other unit', () => {
-    expect(checkHandEdit(50_500, 5000)).toBe('Enter a multiple of $5.');
-    expect(checkHandEdit(50_505, 10)).toBe('Enter a multiple of $0.01.');
+    expect(checkHandEdit(milli(50_500), milli(5000))).toBe('Enter a multiple of $5.');
+    expect(checkHandEdit(milli(50_505), milli(10))).toBe('Enter a multiple of $0.01.');
   });
 });
 
 describe('handEdit', () => {
   it('proposes the typed figure in the goal’s own terms and marks the row edited by hand', () => {
-    const next = handEdit(emptyPreview(), 'g', weekly60, 50_000, UNIT);
+    const next = handEdit(emptyPreview(), 'g', weekly60, milli(50_000), UNIT);
     expect(next.proposed).toEqual({
       g: { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 },
     });
@@ -169,31 +179,33 @@ describe('handEdit', () => {
 
   it('proposes a dated goal’s new target total, even one below what is already funded', () => {
     // $1,500 is funded, past both the old target and the new one.
-    const funded = { ...laptop, target: 1_000_000, fundedBefore: 1_500_000 };
-    expect(handEdit(emptyPreview(), 'l', funded, 1_500_000, UNIT).proposed).toEqual({
+    const funded = { ...laptop, target: milli(1_000_000), fundedBefore: milli(1_500_000) };
+    expect(handEdit(emptyPreview(), 'l', funded, milli(1_500_000), UNIT).proposed).toEqual({
       l: { kind: 'dated', target: 1_500_000, targetDate: '2027-06-30' },
     });
   });
 
   it('keeps cents exactly when the unit allows them', () => {
     const yearly = { ...weekly60, unit: 'year' as const, every: 2 };
-    expect(handEdit(emptyPreview(), 'g', yearly, 1_200_030, 10).proposed.g).toMatchObject({
+    expect(
+      handEdit(emptyPreview(), 'g', yearly, milli(1_200_030), milli(10)).proposed.g,
+    ).toMatchObject({
       amount: 1_200_030,
     });
   });
 
   it('lists a row edited twice once', () => {
-    const once = handEdit(emptyPreview(), 'g', weekly60, 50_000, UNIT);
-    expect(handEdit(once, 'g', weekly60, 40_000, UNIT).handEdited).toEqual(['g']);
+    const once = handEdit(emptyPreview(), 'g', weekly60, milli(50_000), UNIT);
+    expect(handEdit(once, 'g', weekly60, milli(40_000), UNIT).handEdited).toEqual(['g']);
   });
 
   it('throws for a figure that is not whole rounding units', () => {
-    expect(() => handEdit(emptyPreview(), 'g', weekly60, 50_500, UNIT)).toThrow(RangeError);
+    expect(() => handEdit(emptyPreview(), 'g', weekly60, milli(50_500), UNIT)).toThrow(RangeError);
   });
 
   it('does not change the preview it is given', () => {
     const p = emptyPreview();
-    handEdit(p, 'g', weekly60, 50_000, UNIT);
+    handEdit(p, 'g', weekly60, milli(50_000), UNIT);
     expect(p).toEqual(emptyPreview());
   });
 });
@@ -209,15 +221,15 @@ describe('previewRows', () => {
     const cat: YnabCategory = {
       ...category('l'),
       goal_type: 'TBD',
-      goal_target: 1_200_000,
+      goal_target: milli(1_200_000),
       goal_target_date: '2027-06-30',
       goal_months_to_budget: 7,
-      goal_overall_funded: 500_000,
+      goal_overall_funded: milli(500_000),
     };
     const rows = categoryRows([cat], setupWith({ l: { tag: 'need' } }, 1_000_000));
     const preview = setProposal(emptyPreview(), 'l', changeable(rows[0]?.goal), {
       kind: 'dated',
-      target: 850_000,
+      target: milli(850_000),
       targetDate: '2027-06-30',
     });
     expect(previewRows(rows, preview)[0]?.monthly).toBe(50_000);
@@ -227,7 +239,7 @@ describe('previewRows', () => {
     const { rows } = threeNeeds();
     const preview: Preview = {
       ...emptyPreview(),
-      proposed: { A: { kind: 'dated', target: 1, targetDate: '2027-06-30' } },
+      proposed: { A: { kind: 'dated', target: milli(1), targetDate: '2027-06-30' } },
     };
     expect(previewRows(rows, preview)[0]?.monthly).toBe(400_000);
   });
@@ -239,10 +251,10 @@ describe('previewRows', () => {
   });
 
   it('leaves balance goals at their planning amount', () => {
-    const cats = [{ ...category('e'), goal_type: 'TB' as const, goal_target: 9_000_000 }];
+    const cats = [{ ...category('e'), goal_type: 'TB' as const, goal_target: milli(9_000_000) }];
     const rows = categoryRows(
       cats,
-      setupWith({ e: { tag: 'need', planningMonthly: 100_000 } }, 1_000_000),
+      setupWith({ e: { tag: 'need', planningMonthly: milli(100_000) } }, 1_000_000),
     );
     const preview: Preview = { ...emptyPreview(), proposed: { e: perMonth(1) } };
     expect(previewRows(rows, preview)[0]?.monthly).toBe(100_000);
@@ -271,7 +283,7 @@ describe('suggest', () => {
   it('keeps hand-edited rows and moves the others around them by weight', () => {
     // A is held at $300 by hand: the $100 cut goes to B (weight 16) and C (weight 4).
     const { rows, setup } = threeNeeds();
-    const edited = handEdit(emptyPreview(), 'A', changeable(rows[0]?.goal), 300_000, UNIT);
+    const edited = handEdit(emptyPreview(), 'A', changeable(rows[0]?.goal), milli(300_000), UNIT);
     const { preview } = suggest(rows, setup, edited, UNIT);
     expect(preview.proposed).toEqual({
       A: perMonth(300_000),
@@ -290,7 +302,7 @@ describe('suggest', () => {
 
   it('drops earlier proposals, hand edits too, for categories no longer in a group', () => {
     const { rows, setup } = threeNeeds({ C: { tag: 'excluded' } });
-    const earlier = handEdit(emptyPreview(), 'C', changeable(rows[2]?.goal), 1000, UNIT);
+    const earlier = handEdit(emptyPreview(), 'C', changeable(rows[2]?.goal), milli(1000), UNIT);
     const { preview } = suggest(rows, setup, earlier, UNIT);
     expect(Object.hasOwn(preview.proposed, 'C')).toBe(false);
     expect(preview.handEdited).toEqual([]);
@@ -334,7 +346,7 @@ describe('suggest', () => {
 
   it('never rounds a goal below its minimum, rounding up one unit instead', () => {
     // B's minimum is $300.40/month; the engine holds B there, and $300 would be below it.
-    const { rows, setup } = threeNeeds({ B: { minimumPerPeriod: 300_400 } });
+    const { rows, setup } = threeNeeds({ B: { minimumPerPeriod: milli(300_400) } });
     const { preview } = suggest(rows, setup, emptyPreview(), UNIT);
     expect(preview.proposed.B).toEqual(perMonth(301_000));
   });
@@ -346,7 +358,7 @@ describe('suggest', () => {
       { ...monthlyGoal('B', 100_000), goal_type: 'NEED' as const, goal_cadence: 2 },
       monthlyGoal('C', 400_000),
     ];
-    const { rows, setup } = threeNeeds({ B: { minimumPerPeriod: 69_400 } }, cats);
+    const { rows, setup } = threeNeeds({ B: { minimumPerPeriod: milli(69_400) } }, cats);
     const { preview } = suggest(rows, setup, emptyPreview(), UNIT);
     expect(preview.proposed.B).toEqual({
       kind: 'repeating',
@@ -358,9 +370,9 @@ describe('suggest', () => {
 
   it('reports a cut the minimums block as a shortfall', () => {
     const { rows, setup } = threeNeeds({
-      A: { minimumPerPeriod: 400_000 },
-      B: { minimumPerPeriod: 400_000 },
-      C: { minimumPerPeriod: 350_000 },
+      A: { minimumPerPeriod: milli(400_000) },
+      B: { minimumPerPeriod: milli(400_000) },
+      C: { minimumPerPeriod: milli(350_000) },
     });
     expect(suggest(rows, setup, emptyPreview(), UNIT).shortfalls).toContainEqual({
       group: 'need',
@@ -384,10 +396,10 @@ describe('suggest', () => {
     // one savings goal, which is $300 now.
     const cats = [
       monthlyGoal('fund', 300_000),
-      { ...category('e'), goal_type: 'TB' as const, goal_target: 9_000_000 },
+      { ...category('e'), goal_type: 'TB' as const, goal_target: milli(9_000_000) },
     ];
     const setup = setupWith(
-      { fund: { tag: 'savings' }, e: { tag: 'savings', planningMonthly: 50_000 } },
+      { fund: { tag: 'savings' }, e: { tag: 'savings', planningMonthly: milli(50_000) } },
       2_000_000,
       150_000,
     );
@@ -421,20 +433,20 @@ describe('suggest', () => {
 
 describe('shortfallMessage', () => {
   it('says a cut needs unlocking or lower minimums, as spec §5.7 words it', () => {
-    expect(shortfallMessage({ group: 'need', amount: 150_000, direction: 'cut' }, 50)).toBe(
+    expect(shortfallMessage({ group: 'need', amount: milli(150_000), direction: 'cut' }, 50)).toBe(
       'Needs can’t reach 50% without unlocking or lowering minimums ($150 over).',
     );
   });
 
   it('says a boost needs more goals, as spec §5.7 words it', () => {
-    expect(shortfallMessage({ group: 'savings', amount: 180_000, direction: 'boost' }, 20)).toBe(
-      'Savings is $180 short — add goals in YNAB to more savings categories.',
-    );
+    expect(
+      shortfallMessage({ group: 'savings', amount: milli(180_000), direction: 'boost' }, 20),
+    ).toBe('Savings is $180 short — add goals in YNAB to more savings categories.');
   });
 
   it('names the group in plain words and shows cents only when there are some', () => {
-    expect(shortfallMessage({ group: 'want', amount: 180_500, direction: 'boost' }, 30)).toBe(
-      'Wants is $180.50 short — add goals in YNAB to more wants categories.',
-    );
+    expect(
+      shortfallMessage({ group: 'want', amount: milli(180_500), direction: 'boost' }, 30),
+    ).toBe('Wants is $180.50 short — add goals in YNAB to more wants categories.');
   });
 });

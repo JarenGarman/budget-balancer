@@ -14,6 +14,27 @@ function assertMilli(name: string, value: number): void {
 }
 
 /**
+ * Checks that `value` is a whole number and types it as milliunits. The only place app code
+ * turns a plain number into a {@link Milli} (ADR 0015; tests may also use `uncheckedMilli`): use
+ * it for amounts written in code and for arithmetic results kept or returned as an amount, which
+ * TypeScript leaves as a plain `number`.
+ *
+ * It does not check the safe integer range. The schemas already refuse amounts past it, and a
+ * total of YNAB amounts can still pass it; the guards that turn that into a notice (such as the
+ * income, split and suggestion total checks, and GoalRow's "too large") stay where they are.
+ *
+ * @param value - An amount in milliunits.
+ * @returns `value`, unchanged.
+ * @throws RangeError if `value` is NaN, infinite or has a fraction.
+ */
+export function milli(value: number): Milli {
+  if (!Number.isInteger(value)) {
+    throw new RangeError(`milli must be a whole number, got ${String(value)}`);
+  }
+  return value as Milli;
+}
+
+/**
  * Throws unless `value` is a non-negative safe integer: an amount in milliunits or a count.
  * One shared check, so every domain module rejects bad input the same way.
  *
@@ -31,34 +52,34 @@ export function assertNonNegativeInteger(name: string, value: number): void {
  * Formats milliunits as a currency string in US English, for example `$123.93`.
  * Amounts that round to zero show without a minus sign.
  *
- * @param milli - Amount in milliunits; a safe integer.
+ * @param amount - Amount in milliunits; a safe integer.
  * @param currency - ISO 4217 currency code. Defaults to `USD`.
- * @throws RangeError if `milli` is not a safe integer or `currency` is not a valid ISO 4217 code.
+ * @throws RangeError if `amount` is not a safe integer or `currency` is not a valid ISO 4217 code.
  */
-export function formatMoney(milli: Milli, currency = 'USD'): string {
-  assertMilli('milli', milli);
+export function formatMoney(amount: Milli, currency = 'USD'): string {
+  assertMilli('amount', amount);
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
     signDisplay: 'negative',
-  }).format(milli / MILLI_PER_UNIT);
+  }).format(amount / MILLI_PER_UNIT);
 }
 
 /**
  * Rounds milliunits to the nearest multiple of `unit`, halves away from zero.
  *
- * @param milli - Amount in milliunits; a safe integer.
+ * @param amount - Amount in milliunits; a safe integer.
  * @param unit - Rounding step in milliunits; a positive integer. Defaults to one whole unit.
- * @throws RangeError if `milli` is not a safe integer or `unit` is not a positive integer.
+ * @throws RangeError if `amount` is not a safe integer or `unit` is not a positive integer.
  */
-export function roundToUnit(milli: Milli, unit: Milli = MILLI_PER_UNIT): Milli {
-  assertMilli('milli', milli);
+export function roundToUnit(amount: Milli, unit: Milli = milli(MILLI_PER_UNIT)): Milli {
+  assertMilli('amount', amount);
   if (!Number.isSafeInteger(unit) || unit <= 0) {
     throw new RangeError(`unit must be a positive integer, got ${String(unit)}`);
   }
-  const rounded = Math.round(Math.abs(milli) / unit) * unit;
+  const rounded = Math.round(Math.abs(amount) / unit) * unit;
   // `+ 0` turns a possible -0 into 0.
-  return milli < 0 ? -rounded + 0 : rounded;
+  return milli(amount < 0 ? -rounded + 0 : rounded);
 }
 
 /**
@@ -86,7 +107,7 @@ export function distribute(total: Milli, weights: readonly number[]): Milli[] {
     throw new RangeError('the sum of weights must be a safe integer');
   }
   if (totalWeight === 0) {
-    return weights.map(() => 0);
+    return weights.map(() => milli(0));
   }
 
   const magnitude = BigInt(Math.abs(total));
@@ -109,7 +130,7 @@ export function distribute(total: Milli, weights: readonly number[]): Milli[] {
   }
 
   // Shares never exceed `total`, so converting back to number is exact.
-  return parts.map((p) => (total < 0 ? -Number(p.share) + 0 : Number(p.share)));
+  return parts.map((p) => milli(total < 0 ? -Number(p.share) + 0 : Number(p.share)));
 }
 
 /**
@@ -126,15 +147,18 @@ const MONEY_INPUT = /^\$?(?:\d{1,3}(?:,\d{3})+|\d+)?(?:\.(\d{0,2}))?$/;
  * @returns The amount, or `null` if the text is not a non-negative amount with at most two
  * decimals, or is above `max`.
  */
-export function parseMoneyInput(text: string, max = Number.MAX_SAFE_INTEGER): Milli | null {
+export function parseMoneyInput(
+  text: string,
+  max: Milli = milli(Number.MAX_SAFE_INTEGER),
+): Milli | null {
   const trimmed = text.trim();
   const match = MONEY_INPUT.exec(trimmed);
   // The pattern also matches text with no digits at all: "", "$", "." and "$.".
   if (match === null || !/\d/.test(trimmed)) return null;
   const [whole = '', cents = ''] = trimmed.replace(/[$,]/g, '').split('.');
-  const milli =
+  const amount =
     Number(whole === '' ? '0' : whole) * MILLI_PER_UNIT + Number(cents.padEnd(2, '0')) * 10;
-  return Number.isSafeInteger(milli) && milli <= max ? milli : null;
+  return Number.isSafeInteger(amount) && amount <= max ? milli(amount) : null;
 }
 
 /**
@@ -144,11 +168,11 @@ export function parseMoneyInput(text: string, max = Number.MAX_SAFE_INTEGER): Mi
  * not depend on float error; only whole-cent amounts read back exactly with
  * {@link parseMoneyInput}.
  *
- * @throws RangeError if `milli` is not a non-negative safe integer.
+ * @throws RangeError if `amount` is not a non-negative safe integer.
  */
-export function formatMoneyInput(milli: Milli): string {
-  assertNonNegativeInteger('milli', milli);
-  const cents = Math.floor((milli + 5) / 10);
+export function formatMoneyInput(amount: Milli): string {
+  assertNonNegativeInteger('amount', amount);
+  const cents = Math.floor((amount + 5) / 10);
   const whole = Math.floor(cents / 100);
   const rest = cents % 100;
   return rest === 0 ? String(whole) : `${String(whole)}.${String(rest).padStart(2, '0')}`;

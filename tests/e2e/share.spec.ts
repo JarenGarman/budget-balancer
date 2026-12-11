@@ -4,13 +4,14 @@ import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
 import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
+import { milli } from '../../src/lib/money';
 
 const RENT = '00000000-0000-4000-8000-000000000301';
 const GROCERIES = '00000000-0000-4000-8000-000000000401';
 /** Hidden in YNAB, so the app does not list it. */
 const OLD_HOBBY = '00000000-0000-4000-8000-000000000405';
 
-const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
+const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: milli(0) } as const;
 
 /** A setup for the Household plan with 60/20/20 shares, tagging Rent and Groceries as needs. */
 function sharedSetup(categories: Setup['categories'] = {}): Setup {
@@ -22,10 +23,10 @@ function sharedSetup(categories: Setup['categories'] = {}): Setup {
       {
         id: 's1',
         name: 'Pay',
-        netPerPaycheck: 5_000_000,
+        netPerPaycheck: milli(5_000_000),
         paychecksPerYear: 12,
-        smoothingSetAsidePerPaycheck: 0,
-        retirementPerPaycheck: 0,
+        smoothingSetAsidePerPaycheck: milli(0),
+        retirementPerPaycheck: milli(0),
       },
     ],
     weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { commitText, goalRow } from './test-fixtures';
 import GroupPanel from './GroupPanel.svelte';
+import { milli } from '../lib/money';
 
 describe('GroupPanel', () => {
   it('lists its categories and passes their changes up with the category ID', async () => {
@@ -29,8 +30,8 @@ describe('GroupPanel', () => {
       rows: [goalRow({ id: 'a', name: 'Rent' }), goalRow({ id: 'b', name: 'Water' })],
       onupdate: vi.fn(),
       preview: {
-        proposed: { a: { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 } },
-        unit: 1000,
+        proposed: { a: { kind: 'repeating', amount: milli(50_000), unit: 'week', every: 1 } },
+        unit: milli(1000),
         onchange,
       },
     });

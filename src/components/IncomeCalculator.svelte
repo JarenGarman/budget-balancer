@@ -6,7 +6,7 @@
 <script lang="ts">
   import { planningIncome } from '../lib/domain/income';
   import type { IncomeSource, Milli } from '../lib/domain/types';
-  import { formatMoney } from '../lib/money';
+  import { formatMoney, milli } from '../lib/money';
   import { MAX_PAYCHECKS_PER_YEAR } from '../lib/setup/setup-schema';
   import MoneyField from './MoneyField.svelte';
   import WholeNumberField from './WholeNumberField.svelte';
@@ -100,10 +100,10 @@
       {
         id,
         name: '',
-        netPerPaycheck: 0,
+        netPerPaycheck: milli(0),
         paychecksPerYear: DEFAULT_PAYCHECKS_PER_YEAR,
-        smoothingSetAsidePerPaycheck: 0,
-        retirementPerPaycheck: 0,
+        smoothingSetAsidePerPaycheck: milli(0),
+        retirementPerPaycheck: milli(0),
       },
     ]);
   }

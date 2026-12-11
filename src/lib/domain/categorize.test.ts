@@ -12,17 +12,18 @@ import {
   type Place,
 } from './categorize';
 import type { Setup } from './types';
+import { milli } from '../money';
 
 function weekly(id: string, amount: number): YnabCategory {
-  return { ...category(id), goal_type: 'NEED', goal_target: amount, goal_cadence: 2 };
+  return { ...category(id), goal_type: 'NEED', goal_target: milli(amount), goal_cadence: 2 };
 }
 
 function monthly(id: string, amount: number): YnabCategory {
-  return { ...category(id), goal_type: 'MF', goal_target: amount, goal_cadence: 1 };
+  return { ...category(id), goal_type: 'MF', goal_target: milli(amount), goal_cadence: 1 };
 }
 
 function balance(id: string, target: number): YnabCategory {
-  return { ...category(id), goal_type: 'TB', goal_target: target };
+  return { ...category(id), goal_type: 'TB', goal_target: milli(target) };
 }
 
 function setupWith(categories: Setup['categories'], income = 0): Setup {
@@ -36,10 +37,10 @@ function setupWith(categories: Setup['categories'], income = 0): Setup {
             {
               id: 's1',
               name: 'Pay',
-              netPerPaycheck: income,
+              netPerPaycheck: milli(income),
               paychecksPerYear: 12,
-              smoothingSetAsidePerPaycheck: 0,
-              retirementPerPaycheck: 0,
+              smoothingSetAsidePerPaycheck: milli(0),
+              retirementPerPaycheck: milli(0),
             },
           ],
   };
@@ -75,8 +76,8 @@ describe('categoryRows', () => {
     const rows = categoryRows(
       [balance('b', 5_000_000), monthly('m', 100_000)],
       setupWith({
-        b: { ...DEFAULT_CATEGORY_SETUP, planningMonthly: 50_000 },
-        m: { ...DEFAULT_CATEGORY_SETUP, planningMonthly: 50_000 },
+        b: { ...DEFAULT_CATEGORY_SETUP, planningMonthly: milli(50_000) },
+        m: { ...DEFAULT_CATEGORY_SETUP, planningMonthly: milli(50_000) },
       }),
     );
     expect(rows.map((r) => r.monthly)).toEqual([50_000, 100_000]);
@@ -133,7 +134,7 @@ describe('withCategory', () => {
 
   it('sets a planning amount and leaves other categories alone', () => {
     const before = setupWith({ other: { ...DEFAULT_CATEGORY_SETUP, tag: 'want' } });
-    const next = withCategory(before, 'c1', { planningMonthly: 50_000 });
+    const next = withCategory(before, 'c1', { planningMonthly: milli(50_000) });
     expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, planningMonthly: 50_000 });
     expect(next.categories.other).toBe(before.categories.other);
   });
@@ -157,7 +158,7 @@ describe('withCategory', () => {
 
   it('removes the tag or planning amount when given null', () => {
     const before = setupWith({
-      c1: { ...DEFAULT_CATEGORY_SETUP, tag: 'need', planningMonthly: 5 },
+      c1: { ...DEFAULT_CATEGORY_SETUP, tag: 'need', planningMonthly: milli(5) },
     });
     const next = withCategory(before, 'c1', { tag: null, planningMonthly: null });
     expect(next.categories.c1).toEqual(DEFAULT_CATEGORY_SETUP);
@@ -168,18 +169,18 @@ describe('withCategory', () => {
 describe('goalPeriod', () => {
   it('names the period a minimum is entered in', () => {
     expect(
-      goalPeriod({ kind: 'repeating', amount: 1, unit: 'week', every: 1, snoozed: false }),
+      goalPeriod({ kind: 'repeating', amount: milli(1), unit: 'week', every: 1, snoozed: false }),
     ).toBe('per week');
     expect(
-      goalPeriod({ kind: 'repeating', amount: 1, unit: 'month', every: 3, snoozed: false }),
+      goalPeriod({ kind: 'repeating', amount: milli(1), unit: 'month', every: 3, snoozed: false }),
     ).toBe('every 3 months');
     expect(
       goalPeriod({
         kind: 'dated',
-        target: 1,
+        target: milli(1),
         targetDate: '2027-06-30',
         monthsLeft: 2,
-        fundedBefore: 0,
+        fundedBefore: milli(0),
         snoozed: false,
       }),
     ).toBe('per month');
@@ -188,7 +189,7 @@ describe('goalPeriod', () => {
   it('is null for goals that suggestions never change', () => {
     expect(goalPeriod({ kind: 'none' })).toBeNull();
     expect(
-      goalPeriod({ kind: 'balance', target: 1, snoozed: false, reason: 'target-balance' }),
+      goalPeriod({ kind: 'balance', target: milli(1), snoozed: false, reason: 'target-balance' }),
     ).toBeNull();
   });
 });

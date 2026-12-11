@@ -21,6 +21,7 @@
     type TierWeights,
   } from '../lib/domain/types';
   import { formatGoalAmount } from '../lib/domain/goals';
+  import { milli } from '../lib/money';
   import { MAX_WEIGHT } from '../lib/setup/setup-schema';
   import WholeNumberField from './WholeNumberField.svelte';
 
@@ -139,7 +140,7 @@
       }}
     >
       {#each ROUNDING_UNITS as unit (unit)}
-        <option value={String(unit)}>{formatGoalAmount(unit)}</option>
+        <option value={String(unit)}>{formatGoalAmount(milli(unit))}</option>
       {/each}
     </select>
     <p id="rounding-help" class="help">

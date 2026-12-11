@@ -5,6 +5,7 @@
  *
  * Every function here returns new values and leaves its arguments alone.
  */
+import { milli } from '../money';
 import type { Preview } from '../setup/storage';
 import { currentSplit, isGroup, type CategoryRow } from './categorize';
 import { setProposal } from './changes';
@@ -63,7 +64,7 @@ export function minimumMonthly(goal: Goal, minimumPerPeriod: Milli): Milli {
       return minimumPerPeriod;
     case 'balance':
     case 'none':
-      return 0;
+      return milli(0);
   }
 }
 
@@ -142,7 +143,7 @@ export interface GroupShortfall {
 function rounded(goal: ChangeableGoal, monthly: Milli, minimum: Milli, unit: Milli): GoalProposal {
   const goalAt = withMonthly(goal, monthly, unit);
   if (monthlyEquivalent(goalAt) >= minimum || monthly < minimum) return toProposal(goalAt);
-  return toProposal(withPerPeriod(goalAt, perPeriodOf(goalAt) + unit));
+  return toProposal(withPerPeriod(goalAt, milli(perPeriodOf(goalAt) + unit)));
 }
 
 /** Whether the category's YNAB goal already matches its proposal: a change made in YNAB. */
@@ -214,8 +215,8 @@ export function suggest(
 
     const target = split.groups[group].target;
     const total = fixed + items.reduce((sum, i) => sum + i.monthly, 0);
-    const result = suggestForGroup(items, Math.max(0, target - fixed), setup.weights);
-    const shortfall = result.shortfall + Math.max(0, fixed - target);
+    const result = suggestForGroup(items, milli(Math.max(0, target - fixed)), setup.weights);
+    const shortfall = milli(result.shortfall + Math.max(0, fixed - target));
     if (shortfall > 0) {
       shortfalls.push({ group, amount: shortfall, direction: total > target ? 'cut' : 'boost' });
     }

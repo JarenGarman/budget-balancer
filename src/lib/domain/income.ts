@@ -1,7 +1,7 @@
 /**
  * Monthly planning income: the 100% that the 50/30/20 split is measured against (spec §5.4).
  */
-import { assertNonNegativeInteger } from '../money';
+import { assertNonNegativeInteger, milli } from '../money';
 import type { IncomeSource, Milli } from './types';
 
 /** Planning income per month, in milliunits. */
@@ -55,7 +55,7 @@ export function planningIncome(sources: readonly IncomeSource[]): PlanningIncome
     assertSafeTotal(retirementYearly);
   }
   return {
-    monthly: Math.round(yearly / MONTHS_PER_YEAR),
-    retirementMonthly: Math.round(retirementYearly / MONTHS_PER_YEAR),
+    monthly: milli(Math.round(yearly / MONTHS_PER_YEAR)),
+    retirementMonthly: milli(Math.round(retirementYearly / MONTHS_PER_YEAR)),
   };
 }

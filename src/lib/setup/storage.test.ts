@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultSetup, MAX_MILLI } from './setup-schema';
 import { emptyPreview, loadPreview, loadSetup, savePreview, saveSetup } from './storage';
 import { fullSetup } from './test-fixtures';
+import { milli } from '../money';
+import { uncheckedMilli } from '../test-money';
 
 /** An in-memory `Storage`, so tests never touch the real `localStorage`. */
 class FakeStorage implements Storage {
@@ -89,12 +91,12 @@ describe('setup storage', () => {
 });
 
 describe('preview storage', () => {
-  const weekly50 = { kind: 'repeating', amount: 50_000, unit: 'week', every: 1 } as const;
-  const weekly60 = { ...weekly50, amount: 60_000 };
-  const laptop = { kind: 'dated', target: 1_000_000, targetDate: '2027-06-30' } as const;
+  const weekly50 = { kind: 'repeating', amount: milli(50_000), unit: 'week', every: 1 } as const;
+  const weekly60 = { ...weekly50, amount: milli(60_000) };
+  const laptop = { kind: 'dated', target: milli(1_000_000), targetDate: '2027-06-30' } as const;
   const preview = {
     proposed: { groceries: weekly50, laptop },
-    from: { groceries: weekly60, laptop: { ...laptop, target: 1_200_000 } },
+    from: { groceries: weekly60, laptop: { ...laptop, target: milli(1_200_000) } },
     handEdited: ['laptop'],
     done: ['groceries'],
   };
@@ -145,7 +147,7 @@ describe('preview storage', () => {
     expect(() => {
       savePreview(storage, 'p', {
         ...preview,
-        proposed: { groceries: { ...weekly50, amount: 0.5 } },
+        proposed: { groceries: { ...weekly50, amount: uncheckedMilli(0.5) } },
       });
     }).toThrow(RangeError);
     expect(storage.length).toBe(0);

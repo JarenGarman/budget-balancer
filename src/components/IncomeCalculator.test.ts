@@ -4,15 +4,16 @@ import type { IncomeSource } from '../lib/domain/types';
 import { MAX_MILLI, MAX_PAYCHECKS_PER_YEAR } from '../lib/setup/setup-schema';
 import IncomeCalculator from './IncomeCalculator.svelte';
 import { commitText } from './test-fixtures';
+import { milli } from '../lib/money';
 
 function source(overrides: Partial<IncomeSource> = {}): IncomeSource {
   return {
     id: 's1',
     name: 'Job A',
-    netPerPaycheck: 2_400_000,
+    netPerPaycheck: milli(2_400_000),
     paychecksPerYear: 26,
-    smoothingSetAsidePerPaycheck: 0,
-    retirementPerPaycheck: 0,
+    smoothingSetAsidePerPaycheck: milli(0),
+    retirementPerPaycheck: milli(0),
     ...overrides,
   };
 }
@@ -133,10 +134,10 @@ describe('IncomeCalculator', () => {
       source({
         id: 's2',
         name: 'Job B',
-        netPerPaycheck: 2_000_000,
+        netPerPaycheck: milli(2_000_000),
         paychecksPerYear: 20,
-        smoothingSetAsidePerPaycheck: 300_000,
-        retirementPerPaycheck: 150_000,
+        smoothingSetAsidePerPaycheck: milli(300_000),
+        retirementPerPaycheck: milli(150_000),
       }),
     ]);
   });
@@ -174,7 +175,7 @@ describe('IncomeCalculator', () => {
     await type(/^Net pay for C/, '100');
     expect(latest()).toEqual([
       source({ id: 's2', name: 'B' }),
-      source({ id: 's3', name: 'C', netPerPaycheck: 100_000 }),
+      source({ id: 's3', name: 'C', netPerPaycheck: milli(100_000) }),
     ]);
     await type(/^Net pay for C/, 'x');
     expect(errorFor(/^Net pay for C/)).toContain('Enter an amount');
@@ -207,7 +208,7 @@ describe('IncomeCalculator', () => {
   );
 
   it('keeps the set-aside no larger than net pay, from either field', async () => {
-    const { onchange } = calculator([source({ netPerPaycheck: 1_000_000 })]);
+    const { onchange } = calculator([source({ netPerPaycheck: milli(1_000_000) })]);
     await type(/^Summer set-aside/, '1000.01');
     expect(errorFor(/^Summer set-aside/)).toBe('The set-aside can’t be more than net pay.');
 
@@ -219,7 +220,7 @@ describe('IncomeCalculator', () => {
   });
 
   it('saves a rejected set-aside once raising net pay allows it', async () => {
-    const { latest } = calculator([source({ netPerPaycheck: 1_000_000 })]);
+    const { latest } = calculator([source({ netPerPaycheck: milli(1_000_000) })]);
     await type(/^Summer set-aside/, '1000.01');
     expect(errorFor(/^Summer set-aside/)).toBe('The set-aside can’t be more than net pay.');
 
@@ -228,12 +229,12 @@ describe('IncomeCalculator', () => {
     expect(setAside.getAttribute('aria-invalid')).toBe('false');
     expect(setAside).toHaveProperty('value', '1000.01');
     expect(latest()).toEqual([
-      source({ netPerPaycheck: 2_000_000, smoothingSetAsidePerPaycheck: 1_000_010 }),
+      source({ netPerPaycheck: milli(2_000_000), smoothingSetAsidePerPaycheck: milli(1_000_010) }),
     ]);
   });
 
   it('keeps rejected text when a sibling field is saved, and rechecks it', async () => {
-    const { latest } = calculator([source({ smoothingSetAsidePerPaycheck: 500_000 })]);
+    const { latest } = calculator([source({ smoothingSetAsidePerPaycheck: milli(500_000) })]);
     await type(/^Net pay/, '400');
     expect(errorFor(/^Net pay/)).toBe('Net pay can’t be less than the set-aside ($500.00).');
 
@@ -248,7 +249,7 @@ describe('IncomeCalculator', () => {
     expect(net).toHaveProperty('value', '400');
     expect(net.getAttribute('aria-invalid')).toBe('false');
     expect(latest()).toEqual([
-      source({ netPerPaycheck: 400_000, smoothingSetAsidePerPaycheck: 100_000 }),
+      source({ netPerPaycheck: milli(400_000), smoothingSetAsidePerPaycheck: milli(100_000) }),
     ]);
   });
 
@@ -271,7 +272,9 @@ describe('IncomeCalculator', () => {
         paychecksPerYear: MAX_PAYCHECKS_PER_YEAR,
       }),
     );
-    many.push(source({ id: 'last', name: 'Last', netPerPaycheck: 0, paychecksPerYear: 366 }));
+    many.push(
+      source({ id: 'last', name: 'Last', netPerPaycheck: milli(0), paychecksPerYear: 366 }),
+    );
     const { onchange } = calculator(many);
     await type(/^Net pay for Last/, '100000000');
     expect(errorFor(/^Net pay for Last/)).toBe('That makes the total income too large to add up.');

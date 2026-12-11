@@ -3,7 +3,7 @@
   import { describeGoal, formatMonth, isChangeable, type BalanceReason } from '../lib/domain/goals';
   import { checkHandEdit, perPeriod } from '../lib/domain/preview';
   import type { GoalProposal, Milli, Tag, Tier } from '../lib/domain/types';
-  import { formatMoney } from '../lib/money';
+  import { formatMoney, milli } from '../lib/money';
   import MoneyField from './MoneyField.svelte';
 
   interface Props {
@@ -189,7 +189,7 @@
         label="Planning amount"
         context="for {row.name}"
         suffix="per month"
-        value={row.setup.planningMonthly ?? 0}
+        value={row.setup.planningMonthly ?? milli(0)}
         onchange={(planningMonthly: Milli) => {
           onupdate({ planningMonthly });
         }}

@@ -25,6 +25,7 @@ import {
   type IncomeSource,
   type Setup,
 } from '../domain/types';
+import { milli } from '../money';
 import type { Result } from '../result';
 
 /** The only schema version this build reads and writes. */
@@ -42,7 +43,7 @@ export const SETUP_VERSION = 1;
 export type SetupError = 'corrupt' | 'unsupported_version' | 'invalid';
 
 /** Largest amount in milliunits: 100 million currency units. */
-export const MAX_MILLI = 100_000_000_000;
+export const MAX_MILLI = milli(100_000_000_000);
 /** Largest paycheck count per year: one a day. */
 export const MAX_PAYCHECKS_PER_YEAR = 366;
 /** Largest tier weight. */
@@ -50,7 +51,11 @@ export const MAX_WEIGHT = 1_000_000;
 
 const boundedInteger = (max: number) =>
   v.pipe(v.number(), v.safeInteger(), v.minValue(0), v.maxValue(max));
-const MilliSchema = boundedInteger(MAX_MILLI);
+/**
+ * An amount in milliunits, typed as `Milli` once its bounds pass (ADR 0015). `v.transform(milli)`
+ * stays after the integer check, so a bad amount fails the parse rather than throwing out of it.
+ */
+export const MilliSchema = v.pipe(boundedInteger(MAX_MILLI), v.transform(milli));
 const WeightSchema = boundedInteger(MAX_WEIGHT);
 const TierSchema = v.picklist(['S', 'A', 'B', 'C', 'D']);
 

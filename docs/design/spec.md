@@ -60,7 +60,8 @@ It deliberately ignores what is assigned this month.
 - **Rate limit:** 200 requests/hour/token. One fetch of all categories per plan load;
   no polling.
 - **Money:** integer milliunits (1000 = 1 currency unit). All math in integer
-  milliunits; convert only for display.
+  milliunits; convert only for display. In code, amounts have the branded type `Milli`
+  (ADR 0015).
 - **Endpoints used (GET only):** list plans, and list categories of a plan (gives goal
   fields and this month's `budgeted`). The API now names budgets "plans".
 - **Stack (approved):** TypeScript strict, Svelte 5, Vite, Vitest, Playwright (WebKit at

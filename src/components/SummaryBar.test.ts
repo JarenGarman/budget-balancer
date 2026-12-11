@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { computeSplit, type Split } from '../lib/domain/split';
 import { DEFAULT_SHARES } from '../lib/domain/types';
 import SummaryBar from './SummaryBar.svelte';
+import { milli } from '../lib/money';
 
 function split(
   rows: { group: 'need' | 'want' | 'savings' | 'untagged'; monthly: number }[],
@@ -10,9 +11,9 @@ function split(
   excluded = 0,
 ): Split {
   return computeSplit(
-    rows.map((r, i) => ({ categoryId: String(i), ...r })),
-    excluded,
-    { monthly: income, retirementMonthly: 0 },
+    rows.map((r, i) => ({ categoryId: String(i), group: r.group, monthly: milli(r.monthly) })),
+    milli(excluded),
+    { monthly: milli(income), retirementMonthly: milli(0) },
     DEFAULT_SHARES,
   );
 }

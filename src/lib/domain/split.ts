@@ -2,7 +2,7 @@
  * The 50/30/20 split: each group's monthly goal total against its share of planning income
  * (spec §5.5).
  */
-import { assertNonNegativeInteger, distribute } from '../money';
+import { assertNonNegativeInteger, distribute, milli } from '../money';
 import type { PlanningIncome } from './income';
 import { GROUPS, type Group, type Milli, type TargetShares } from './types';
 
@@ -93,12 +93,12 @@ export function computeSplit(
   assertShares(shares);
 
   const totals: Record<Group | 'untagged', Milli> = {
-    need: 0,
-    want: 0,
+    need: milli(0),
+    want: milli(0),
     savings: income.retirementMonthly,
-    untagged: 0,
+    untagged: milli(0),
   };
-  let committed = income.retirementMonthly;
+  let committed: number = income.retirementMonthly;
   for (const r of rows) {
     assertNonNegativeInteger(`monthly of ${r.categoryId}`, r.monthly);
     // The type rules this out, but rows may come from stored data; an unknown group would
@@ -106,9 +106,10 @@ export function computeSplit(
     if (!Object.hasOwn(totals, r.group)) {
       throw new RangeError(`row ${r.categoryId} has unknown group ${r.group}`);
     }
-    totals[r.group] += r.monthly;
     committed += r.monthly;
     assertSafeTotal(committed);
+    // Both terms are integers, so `milli` cannot throw; the range is checked through `committed`.
+    totals[r.group] = milli(totals[r.group] + r.monthly);
   }
 
   const targets = distribute(
@@ -126,7 +127,7 @@ export function computeSplit(
       monthly: totals[g],
       percent: percentOf(totals[g], income.monthly),
       target,
-      gap: target - totals[g],
+      gap: milli(target - totals[g]),
     };
   };
 
@@ -136,6 +137,6 @@ export function computeSplit(
     untagged: totals.untagged,
     excluded: excludedMonthly,
     // Both terms are safe and non-negative, so the difference is safe too.
-    unplanned: income.monthly - committed,
+    unplanned: milli(income.monthly - committed),
   };
 }

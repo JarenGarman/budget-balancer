@@ -15,6 +15,7 @@ import { commitText, storeRig, stubViewport, type StoreRig } from './test-fixtur
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
 import { loadPreview } from '../lib/setup/storage';
+import { milli } from '../lib/money';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -254,7 +255,12 @@ describe('Workspace', () => {
       rig.ynab.categories.set('p1', {
         ok: true,
         value: [
-          { ...category('rent', 'Rent'), goal_type: 'MF', goal_target: 500_000, goal_cadence: 1 },
+          {
+            ...category('rent', 'Rent'),
+            goal_type: 'MF',
+            goal_target: milli(500_000),
+            goal_cadence: 1,
+          },
           category('coffee', 'Coffee'),
         ],
       });
@@ -265,10 +271,10 @@ describe('Workspace', () => {
           {
             id: 's1',
             name: 'Pay',
-            netPerPaycheck: 1_000_000,
+            netPerPaycheck: milli(1_000_000),
             paychecksPerYear: 12,
-            smoothingSetAsidePerPaycheck: 0,
-            retirementPerPaycheck: 0,
+            smoothingSetAsidePerPaycheck: milli(0),
+            retirementPerPaycheck: milli(0),
           },
         ],
       }));
@@ -377,7 +383,7 @@ describe('Workspace', () => {
       const rig = storeRig();
       rig.ynab.categories.set('p1', {
         ok: true,
-        value: [{ ...category('fund', 'Fund'), goal_type: 'TB', goal_target: 9_000_000 }],
+        value: [{ ...category('fund', 'Fund'), goal_type: 'TB', goal_target: milli(9_000_000) }],
       });
       await rig.store.start('');
       render(Workspace, { store: rig.store });
@@ -399,7 +405,7 @@ describe('Workspace', () => {
           {
             ...category('huge', 'Huge'),
             goal_type: 'NEED',
-            goal_target: Number.MAX_SAFE_INTEGER - 1,
+            goal_target: milli(Number.MAX_SAFE_INTEGER - 1),
             goal_cadence: 2,
           },
         ],
@@ -407,7 +413,8 @@ describe('Workspace', () => {
       await rig.store.start('');
       render(Workspace, { store: rig.store });
       expect(panel('Summary').textContent).toContain('too large to add up');
-      expect(screen.getByText('Huge', { selector: 'strong' })).toBeTruthy();
+      const name = screen.getByText('Huge', { selector: 'strong' });
+      expect(name.closest('li')?.textContent).toContain('too large per month');
     });
 
     it('asks for income while there is none (Review Focus 2)', async () => {
@@ -452,10 +459,10 @@ describe('Workspace', () => {
     const PAY = {
       id: 's1',
       name: 'Pay',
-      netPerPaycheck: 3_000_000,
+      netPerPaycheck: milli(3_000_000),
       paychecksPerYear: 12,
-      smoothingSetAsidePerPaycheck: 0,
-      retirementPerPaycheck: 0,
+      smoothingSetAsidePerPaycheck: milli(0),
+      retirementPerPaycheck: milli(0),
     };
 
     async function type(name: RegExp, text: string): Promise<void> {
@@ -620,13 +627,13 @@ describe('Workspace', () => {
     const groceries = (weekly: number): YnabCategory => ({
       ...category('g', 'Groceries'),
       goal_type: 'NEED',
-      goal_target: weekly,
+      goal_target: milli(weekly),
       goal_cadence: 2,
     });
     const rent: YnabCategory = {
       ...category('r', 'Rent'),
       goal_type: 'MF',
-      goal_target: 1_500_000,
+      goal_target: milli(1_500_000),
       goal_cadence: 1,
     };
 
@@ -643,8 +650,8 @@ describe('Workspace', () => {
       rig.store.updateSetup((s) => ({
         ...s,
         categories: {
-          g: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
-          r: { tag: 'need', tier: 'B', locked: true, minimumPerPeriod: 0 },
+          g: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: milli(0) },
+          r: { tag: 'need', tier: 'B', locked: true, minimumPerPeriod: milli(0) },
         },
         incomeSources:
           income === 0
@@ -653,10 +660,10 @@ describe('Workspace', () => {
                 {
                   id: 's1',
                   name: 'Pay',
-                  netPerPaycheck: income,
+                  netPerPaycheck: milli(income),
                   paychecksPerYear: 12,
-                  smoothingSetAsidePerPaycheck: 0,
-                  retirementPerPaycheck: 0,
+                  smoothingSetAsidePerPaycheck: milli(0),
+                  retirementPerPaycheck: milli(0),
                 },
               ],
       }));
@@ -749,14 +756,14 @@ describe('Workspace', () => {
     it('says suggestions are off because the goals are too large to add up', async () => {
       stubViewport(true);
       const rig = storeRig();
-      const huge = { ...rent, goal_target: Number.MAX_SAFE_INTEGER };
+      const huge = { ...rent, goal_target: milli(Number.MAX_SAFE_INTEGER) };
       rig.ynab.categories.set('p1', { ok: true, value: [huge, { ...huge, id: 'r2' }] });
       await rig.store.start('');
       rig.store.updateSetup((s) => ({
         ...s,
         categories: {
-          r: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
-          r2: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 },
+          r: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: milli(0) },
+          r2: { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: milli(0) },
         },
       }));
       render(Workspace, { store: rig.store });

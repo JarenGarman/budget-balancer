@@ -3,6 +3,7 @@
  * settings and where it shows (a group, Untagged or Excluded), and the current split
  * (spec §5.2, §5.5).
  */
+import { milli } from '../money';
 import type { YnabCategory } from '../ynab/schemas';
 import { monthlyEquivalent, toGoal, type Goal } from './goals';
 import { planningIncome } from './income';
@@ -21,7 +22,7 @@ import {
 export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
   tier: 'B',
   locked: false,
-  minimumPerPeriod: 0,
+  minimumPerPeriod: milli(0),
 });
 
 /** Where a category shows: its group, or the Untagged or Excluded list. */
@@ -73,9 +74,9 @@ export function categoryRows(categories: readonly YnabCategory[], setup: Setup):
  */
 export function currentSplit(rows: readonly CategoryRow[], setup: Setup): Split {
   const splitRows: SplitRow[] = [];
-  let excluded = 0;
+  let excluded = milli(0);
   for (const r of rows) {
-    if (r.place === 'excluded') excluded += r.monthly;
+    if (r.place === 'excluded') excluded = milli(excluded + r.monthly);
     else splitRows.push({ categoryId: r.id, group: r.place, monthly: r.monthly });
   }
   return computeSplit(splitRows, excluded, planningIncome(setup.incomeSources), setup.shares);

@@ -38,6 +38,7 @@ export default defineConfig({
         'src/**/*.test.ts',
         'build/**/*.test.ts',
         'src/**/test-fixtures.ts',
+        'src/lib/test-money.ts',
         'src/test-setup.ts',
       ],
       thresholds: { lines: 80 },

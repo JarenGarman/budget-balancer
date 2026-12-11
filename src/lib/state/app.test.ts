@@ -26,6 +26,7 @@ import {
 } from './test-fixtures';
 import type { Result } from '../result';
 import type { YnabError } from '../ynab/client';
+import { milli } from '../money';
 
 const NOW = 1_000_000;
 const CALLBACK = '#access_token=t&token_type=bearer&expires_in=7200&state=s';
@@ -76,11 +77,11 @@ function callsTo(method: Call['method']): Call[] {
 
 /** A proposed goal of `amount` a month. */
 const monthly = (amount: number) =>
-  ({ kind: 'repeating', amount, unit: 'month', every: 1 }) as const;
+  ({ kind: 'repeating', amount: milli(amount), unit: 'month', every: 1 }) as const;
 
 /** The preview with a proposed $`amount`/month goal for category `id`. */
 function withAmount(preview: Preview, id: string, amount: number): Preview {
-  const proposal = { kind: 'repeating', amount, unit: 'month', every: 1 } as const;
+  const proposal = { kind: 'repeating', amount: milli(amount), unit: 'month', every: 1 } as const;
   return { ...preview, proposed: { ...preview.proposed, [id]: proposal } };
 }
 

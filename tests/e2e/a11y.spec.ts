@@ -8,6 +8,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
+import { milli } from '../../src/lib/money';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
@@ -25,7 +26,7 @@ async function expectAccessible(page: Page): Promise<void> {
   expect(results.violations).toEqual([]);
 }
 
-const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
+const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: milli(0) } as const;
 
 test('every response carries the security headers, including the app fallback', async ({
   page,

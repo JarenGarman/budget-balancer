@@ -22,7 +22,7 @@
     type Milli,
   } from '../lib/domain/types';
   import { emptyPreview } from '../lib/setup/storage';
-  import { formatMoney } from '../lib/money';
+  import { formatMoney, milli } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
   import ChangeList from './ChangeList.svelte';
   import GroupPanel from './GroupPanel.svelte';
@@ -142,7 +142,7 @@
       throw error;
     }
   });
-  let unit = $derived<Milli>(store.setup?.roundingUnit ?? DEFAULT_ROUNDING_UNIT);
+  let unit = $derived<Milli>(milli(store.setup?.roundingUnit ?? DEFAULT_ROUNDING_UNIT));
 
   let hasPreview = $derived(
     Object.keys(store.preview.proposed).length > 0 || store.preview.handEdited.length > 0,
