@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import { storeRig, stubViewport } from './components/test-fixtures';
-import { createAppStore } from './lib/state/app.svelte';
+import { createAppStore, PENDING_SHARE_KEY } from './lib/state/app.svelte';
 import { FakeStorage, FakeYnab } from './lib/state/test-fixtures';
 
 beforeEach(() => {
@@ -14,11 +14,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function signedOutStore(beginLogin: (() => void) | null = vi.fn()) {
+function signedOutStore(
+  beginLogin: (() => void) | null = vi.fn(),
+  session: Storage = new FakeStorage(),
+) {
   const ynab = new FakeYnab();
   return createAppStore({
     storage: new FakeStorage(),
-    session: new FakeStorage(),
+    session,
     client: ynab.client,
     now: () => 0,
     beginLogin,
@@ -42,6 +45,19 @@ describe('App', () => {
   it('disables Connect when the build has no client ID', () => {
     render(App, { store: signedOutStore(null) });
     expect(screen.getByRole('button', { name: 'Connect YNAB' })).toHaveProperty('disabled', true);
+  });
+
+  it('says a shared setup is waiting while signed out, until the link is forgotten', async () => {
+    const session = new FakeStorage();
+    session.setItem(PENDING_SHARE_KEY, '#setup=held');
+    const store = signedOutStore(vi.fn(), session);
+    await store.start('');
+    render(App, { store });
+    expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
+
+    store.forgetDevice();
+    await tick();
+    expect(screen.queryByText(/A shared setup is waiting/)).toBeNull();
   });
 
   it('says why a sign-in was rejected', async () => {

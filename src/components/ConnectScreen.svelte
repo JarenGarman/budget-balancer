@@ -12,11 +12,13 @@
     expired: boolean;
     /** This device's data was just deleted. */
     forgotten: boolean;
+    /** A share link is held, to be offered once a plan opens (spec §5.9). */
+    linkWaiting: boolean;
     /** Deletes this app's data from the browser and signs out. */
     forget: () => void;
   }
 
-  let { connect, error, expired, forgotten, forget }: Props = $props();
+  let { connect, error, expired, forgotten, linkWaiting, forget }: Props = $props();
 
   let deletedNote = $state<HTMLParagraphElement>();
 
@@ -34,6 +36,13 @@
     <p>
       Budget Balancer reads your plan's goals with a read-only token. It never changes anything in
       YNAB.
+    </p>
+  {/if}
+  {#if linkWaiting}
+    <!-- A status, so a link that arrives while this screen is open is announced. -->
+    <p role="status">
+      A shared setup is waiting. After you connect and open a plan, you can choose whether to use
+      it.
     </p>
   {/if}
   {#if forgotten}

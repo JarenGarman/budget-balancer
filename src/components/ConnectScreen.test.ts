@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ConnectScreen from './ConnectScreen.svelte';
 
-const rest = { forgotten: false, forget: () => undefined };
+const rest = { forgotten: false, linkWaiting: false, forget: () => undefined };
 
 describe('ConnectScreen', () => {
   it('starts the YNAB login from the Connect button', async () => {
@@ -25,6 +25,25 @@ describe('ConnectScreen', () => {
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 
+  it('says a shared setup is waiting when a link is held', () => {
+    render(ConnectScreen, {
+      connect: vi.fn(),
+      error: null,
+      expired: false,
+      ...rest,
+      linkWaiting: true,
+    });
+    const note = screen.getByText(
+      'A shared setup is waiting. After you connect and open a plan, you can choose whether to use it.',
+    );
+    expect(note.getAttribute('role')).toBe('status');
+  });
+
+  it('says nothing about a shared setup when no link is held', () => {
+    render(ConnectScreen, { connect: vi.fn(), error: null, expired: false, ...rest });
+    expect(screen.queryByText(/shared setup/)).toBeNull();
+  });
+
   it('disables connecting when the build has no client ID', () => {
     render(ConnectScreen, { connect: null, error: null, expired: false, ...rest });
     const button = screen.getByRole('button', { name: 'Connect YNAB' });
@@ -39,6 +58,7 @@ describe('ConnectScreen', () => {
       error: null,
       expired: false,
       forgotten: false,
+      linkWaiting: false,
       forget,
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
