@@ -9,8 +9,8 @@ const APP_KEY = /^bb[.:]/;
  * most (the token's) first.
  *
  * @throws once all have been tried, the first error a storage threw that is not a `DOMException`
- * (a bug), so a storage refusal cannot hide it; otherwise the first `DOMException` (site storage
- * blocked). Keys removed before a failure stay removed.
+ * (a bug), so a storage refusal cannot hide it; otherwise the first `DOMException` (the browser
+ * refused: storage blocked or full). Keys removed before a failure stay removed.
  */
 export function forgetAppData(storages: readonly Storage[]): void {
   const failures: unknown[] = [];
