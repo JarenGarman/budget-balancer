@@ -4,7 +4,12 @@
   they save with a button, and only when they total 100.
 -->
 <script lang="ts">
-  import { checkShares, type SettingsPatch, type ShareTexts } from '../lib/domain/settings';
+  import {
+    checkShares,
+    shareTotal,
+    type SettingsPatch,
+    type ShareTexts,
+  } from '../lib/domain/settings';
   import {
     GROUP_LABELS,
     GROUPS,
@@ -50,13 +55,7 @@
     failed !== null && sameShares(failed.over, shares) ? failed.message : null,
   );
 
-  /** The total of the shares typed so far, while each is a whole number. */
-  let total = $derived.by(() => {
-    const values = GROUPS.map((g) => texts[g].trim());
-    return values.every((t) => /^\d+$/.test(t))
-      ? values.reduce((sum, t) => sum + Number(t), 0)
-      : null;
-  });
+  let total = $derived(shareTotal(texts));
 
   function typeShare(group: Group, text: string): void {
     draft = { over: shares, texts: { ...texts, [group]: text } };
