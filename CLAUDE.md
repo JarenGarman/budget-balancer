@@ -152,6 +152,19 @@ pnpm licenses list
 
 First e2e run on a machine: `pnpm exec playwright install webkit chromium`.
 
+Agent skills are committed in `.agents/skills/`, with symlinks in `.claude/skills/`, so cloud
+sessions get them too. Manage them at project scope (no `-g`) and commit the result:
+
+```bash
+npx skills add <owner/repo> -s <skill> -a codex claude-code -y
+npx skills update -p -y
+```
+
+`-a codex claude-code` keeps the files in `.agents/skills/` with Claude Code symlinks;
+`-a claude-code` alone copies them into `.claude/skills/` instead. `update` skips the two
+uizze.sh skills (ios-design, ui-taste); refresh them with
+`npx skills add https://uizze.sh/ -s ios-design ui-taste -a codex claude-code -y`.
+
 ## Approved differences from global rules
 
 - `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
