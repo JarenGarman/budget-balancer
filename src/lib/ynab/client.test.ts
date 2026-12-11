@@ -138,7 +138,7 @@ describe('createYnabClient', () => {
     });
 
     it('keeps a visible group that YNAB marks internal', async () => {
-      // YNAB sends `internal: true` on ordinary groups, such as its starter groups (issue #60).
+      // YNAB sends `internal: true` on ordinary groups it created, such as Bills (issue #60).
       const body = categoriesBody();
       const bills = body.data.category_groups.find((g) => g.name === 'Bills');
       if (bills === undefined) throw new Error('fixture has no Bills group');
@@ -147,12 +147,13 @@ describe('createYnabClient', () => {
       const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
       if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
       const kept = result.value.categories.filter((c) => c.category_group_name === 'Bills');
-      expect(kept.map((c) => c.name)).toEqual(
-        bills.categories
-          .filter((c) => c.hidden !== true && c.deleted !== true && c.internal !== true)
-          .map((c) => c.name),
-      );
-      expect(kept.length).toBeGreaterThan(0);
+      expect(kept.map((c) => c.name)).toEqual([
+        'Rent (monthly, NEED)',
+        'Water (every 2 months, NEED cadence 1 frequency 2)',
+        'Phone (monthly, MF)',
+        'Car loan (monthly, DEBT)',
+        'Insurance (every 3 months, cadence 4)',
+      ]);
     });
 
     it('drops the internal categories of the Internal Master Category', async () => {
