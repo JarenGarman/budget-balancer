@@ -106,12 +106,15 @@ export interface SkippedCategory {
   readonly ignorable: boolean;
 }
 
-/** A category group as received, before its categories are checked one by one. */
+/**
+ * A category group as received, before its categories are checked one by one. YNAB's `internal`
+ * flag is left out on purpose: YNAB sets it on ordinary groups, so the app must not filter on it
+ * (issue #60), and an odd value must not fail the call.
+ */
 const RawCategoryGroupSchema = v.object({
   id: v.string(),
   name: v.string(),
   hidden: v.boolean(),
-  internal: v.boolean(),
   deleted: v.boolean(),
   categories: v.array(v.unknown()),
 });

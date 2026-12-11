@@ -98,6 +98,25 @@ describe('CategoriesResponseSchema', () => {
     };
   }
 
+  it.each([
+    ['missing', undefined],
+    ['not a boolean', 'yes'],
+  ])('parses a group whose own internal flag is %s, and drops the flag', (_label, internal) => {
+    // The app ignores a group's `internal` flag (issue #60), so it must not fail the call.
+    const group = {
+      id: 'g1',
+      name: 'Bills',
+      hidden: false,
+      internal,
+      deleted: false,
+      categories: [],
+    };
+    const result = v.safeParse(CategoriesResponseSchema, { data: { category_groups: [group] } });
+    expect(result.issues).toBeUndefined();
+    if (!result.success) throw new Error('expected the group to parse');
+    expect(result.output.data.category_groups[0]).not.toHaveProperty('internal');
+  });
+
   it('skips a bad category and keeps the good ones in its group', () => {
     const bad = { ...validCategory(), id: 'c2', name: 'Groceries', goal_type: 'XYZ' };
     const parsed = v.parse(CategoriesResponseSchema, oneGroup([validCategory(), bad]));
