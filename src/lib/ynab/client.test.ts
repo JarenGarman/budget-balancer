@@ -301,6 +301,24 @@ describe('createYnabClient', () => {
       expect(result.value.skipped.map((c) => c.name)).toEqual(['Rent (monthly, NEED)']);
     });
 
+    it('reports Ready to Assign when its own internal flag is malformed', async () => {
+      // Its group is kept, and an internal flag that is not `true` cannot mark it as droppable, so
+      // the notice names it rather than let it go unseen.
+      const body = categoriesBody();
+      categoryNamed(body, 'Inflow: Ready to Assign').internal = 'yes';
+
+      const result = await createYnabClient('t', fakeFetch(200, body)).listCategories('p1');
+      if (!result.ok) throw new Error(`expected ok, got ${result.error.kind}`);
+      expect(result.value.skipped).toEqual([
+        {
+          id: '00000000-0000-4000-8000-000000000101',
+          name: 'Inflow: Ready to Assign',
+          field: 'internal',
+        },
+      ]);
+      expect(result.value.categories.map((c) => c.name)).not.toContain('Inflow: Ready to Assign');
+    });
+
     it('does not report a malformed category in the Credit Card Payments group', async () => {
       const body = categoriesBody();
       categoryNamed(body, 'Example Card').budgeted = 1.5;
