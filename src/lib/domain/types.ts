@@ -5,7 +5,11 @@
 /** Money as integer milliunits (1000 = one currency unit), as YNAB returns it. */
 export type Milli = number;
 
-/** The three 50/30/20 groups, in the order the app shows them. */
+/**
+ * The three 50/30/20 groups, in the order the app shows them. The order also breaks ties when
+ * `split.ts` divides income (a milliunit left in a tie goes to the earlier group), so a reorder
+ * can move one.
+ */
 export const GROUPS = Object.freeze(['need', 'want', 'savings'] as const);
 
 /** A 50/30/20 group. */

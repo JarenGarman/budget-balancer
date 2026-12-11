@@ -182,7 +182,7 @@ export class AppStore {
 
   readonly #deps: AppDeps;
   #inFlight: AbortController | null = null;
-  /** A held share link that `sessionStorage` refused; kept for this page only. */
+  /** The latest share link held, also kept here in case `sessionStorage` refuses it; this page only. */
   #heldInMemory: string | null = null;
 
   constructor(deps: AppDeps) {
@@ -569,8 +569,10 @@ export class AppStore {
       this.#forgetLink();
       throw error;
     }
-    // Another plan opened while the link was read: it is offered once that plan loads. A later
-    // link replaced it while it was read: the later one is offered instead.
+    // While the link was read: another plan opened (the link is offered once that plan's
+    // categories load), the plan's categories are loading again (likewise), another import
+    // started waiting (the link is offered after it), or a later link replaced this one (the
+    // later one is offered instead).
     if (
       this.planId !== planId ||
       !this.categoriesLoaded ||

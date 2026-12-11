@@ -12,7 +12,10 @@
     expired: boolean;
     /** This device's data was just deleted. */
     forgotten: boolean;
-    /** A share link is held, to be offered once a plan opens (spec §5.9). */
+    /**
+     * A share link is held in `sessionStorage`, to be offered once a plan's categories load
+     * (spec §5.9).
+     */
     linkWaiting: boolean;
     /** Deletes this app's data from the browser and signs out. */
     forget: () => void;
