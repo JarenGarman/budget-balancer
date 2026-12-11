@@ -335,7 +335,6 @@ export class AppStore {
     this.#closePlan();
     this.plans = [];
     this.#heldInMemory = null;
-    this.#linkHeld = false;
     this.#forgotten = false;
     try {
       forgetAppData([this.#deps.session, this.#deps.storage]);
@@ -346,6 +345,8 @@ export class AppStore {
       this.phase = 'error';
       return;
     }
+    // Only once the deletion has worked: if it did not finish, the held link may remain.
+    this.#linkHeld = false;
     this.error = null;
     this.phase = 'signed-out';
     this.#forgotten = true;
@@ -517,7 +518,12 @@ export class AppStore {
       if (!(error instanceof DOMException)) throw error;
       log('warn', 'share.link_not_held', { errorName: errorName(error) });
       this.#linkHeld = false;
-      this.#deps.session.removeItem(PENDING_SHARE_KEY);
+      try {
+        this.#deps.session.removeItem(PENDING_SHARE_KEY);
+      } catch (removeError) {
+        if (!(removeError instanceof DOMException)) throw removeError;
+        log('warn', 'share.link_not_dropped', { errorName: errorName(removeError) });
+      }
     }
   }
 

@@ -293,6 +293,7 @@ describe('deciding on an import', () => {
     store.dismissImport();
     expect(store.pendingImport).toBeNull();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    expect(store.linkWaiting).toBe(false);
   });
 
   it('saves over a saved setup that could not be read, since the user chose to replace it', async () => {
@@ -380,6 +381,29 @@ describe('review fixes', () => {
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
   });
 
+  it('does not fail the app when sessionStorage refuses a link and then refuses to drop an earlier one', async () => {
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    session = new FailingStorage(
+      (key, op, value) => key === PENDING_SHARE_KEY && op === 'set' && value === later,
+    );
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = newStore();
+    await store.start('');
+    session.removeItem = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    await store.openShareLink(later);
+    expect(store.phase).toBe('signed-out');
+    expect(store.error).toBeNull();
+    expect(store.linkWaiting).toBe(false);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'share.link_not_dropped',
+        fields: { errorName: 'SecurityError' },
+      }),
+    );
+  });
+
   it('starts normally when sessionStorage refuses a link opened at load', async () => {
     session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
     saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
@@ -424,6 +448,7 @@ describe('review fixes', () => {
     await expect(store.reload()).rejects.toThrow();
     vi.unstubAllGlobals();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
+    expect(store.linkWaiting).toBe(false);
     await store.retry();
     expect(store.phase).toBe('ready');
   });
@@ -500,6 +525,17 @@ describe('a link waiting while signed out', () => {
     expect(store.linkWaiting).toBe(true);
     answer(store);
     expect(store.linkWaiting).toBe(false);
+  });
+
+  it('keeps waiting when deleting this device’s data does not finish, since the link may remain', async () => {
+    const store = newStore();
+    await store.start(await link(shared()));
+    session.removeItem = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    store.forgetDevice();
+    expect(store.error).toEqual({ source: 'forget' });
+    expect(store.linkWaiting).toBe(true);
   });
 
   it('stops waiting when this device’s data is deleted', async () => {

@@ -64,6 +64,11 @@ const EVENTS = {
   'share.file_unreadable': ['errorName'],
   /** A share link could not be held in `sessionStorage`, so it is held in memory only. */
   'share.link_not_held': ['errorName'],
+  /**
+   * After a link was not held, an earlier link could not be removed from `sessionStorage`, so it
+   * may come back after the page is left.
+   */
+  'share.link_not_dropped': ['errorName'],
   /** The browser refused site storage, so the app shows a message instead of starting. */
   'storage.unavailable': ['errorName'],
   /** The last used plan could not be saved, so the plan picker shows on the next connect. */
