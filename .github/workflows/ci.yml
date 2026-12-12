@@ -23,14 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       # Reads the pnpm version from package.json "packageManager".
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -52,7 +52,7 @@ jobs:
       - name: End-to-end tests
         run: pnpm e2e
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:
           name: playwright-report
@@ -65,11 +65,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -79,7 +79,17 @@ jobs:
       - name: Dependency licenses
         run: pnpm licenses list
 
-  # Deploys main once every check passes. Setup: README → Deploy; decision: ADR 0011.
+  # Fails if actions.lock does not match the workflows, or if a locked tag has moved. ADR 0016.
+  actions-lock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/gh-actions-lock@verify/v0.5.1
+
+  # Deploys main once `check` and `audit` pass. Setup: README → Deploy; decision: ADR 0011.
   deploy:
     needs: [check, audit]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -93,11 +103,11 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@v6.1.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm

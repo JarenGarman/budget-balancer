@@ -70,6 +70,15 @@ Skip both reviews only for these PRs, and say so in the description:
   action versions. Read the release notes of each update for breaking changes. List each old and new
   version. If an update needs another change to work, leave it out and open an issue for it.
 
+### Dependabot PRs
+
+A Dependabot PR needs no issue, no `Closes #<N>` and no "Lint bypasses" section. If it changes only
+versions, it also needs no reviews. Before you ask me to merge it:
+
+- Read the release notes of each update for breaking changes.
+- Make sure that all checks pass, including `actions-lock`, which is not a required check yet.
+- If an update needs another change to work, open an issue for it and tell me.
+
 ## 5. Answer the reviews
 
 - Use `superpowers:receiving-code-review` if it is available. Check each finding before you change

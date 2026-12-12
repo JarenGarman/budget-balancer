@@ -1,0 +1,34 @@
+# Weekly version updates (ADR 0016). Dependabot adds the colon after each prefix, so the titles pass
+# the pr-title check. Updates are grouped because each merge deploys, and because `main` requires an
+# up-to-date branch: separate pull requests would each need a rebase after every merge.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+
+  # npm includes pnpm.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      # A major version gets its own pull request, because it can need other changes.
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # typescript-eslint does not support TypeScript 6.1 or later yet.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+      # The major version must match the Node version in .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']

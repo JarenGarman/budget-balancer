@@ -14,6 +14,7 @@ merge. It holds the steps and the `gh` commands, with the REST calls for cloud s
 These rules always apply:
 
 - All work is tracked in GitHub issues. One issue = one session = one branch = one PR.
+  Dependabot PRs are the exception: see the skill.
 - The PR title is a Conventional Commits subject. The `pr-title` check requires it.
 - The PR description includes `Closes #<N>` and a "Lint bypasses" section. That section lists each
   bypass that the PR adds, with its reason, or says "none".
@@ -42,6 +43,7 @@ them, so the essential rules are here:
 - Do not use `any`, unchecked casts or `@ts-ignore` without a comment that gives the reason.
 - Use the narrowest lint bypass: `// eslint-disable-next-line <rule> -- <reason>`.
 - Use structured logs and typed errors. Never hide a failure.
+- Commit lockfiles: `pnpm-lock.yaml` and `.github/workflows/actions.lock`. Do not edit them by hand.
 - Never commit a secret. Never log a token, an amount or other user data.
 - Meet WCAG 2.2 AA.
 
@@ -94,10 +96,15 @@ pnpm e2e                                   # all e2e tests, on 3 browser project
 pnpm check                                 # types, svelte-check, lint, format, coverage, build
 pnpm audit --audit-level=high              # when dependencies change
 pnpm licenses list                         # when dependencies change
+gh actions-lock                            # when a workflow's `uses:` line changes
 ```
 
 - Before the first e2e run on a machine: `pnpm exec playwright install webkit chromium`.
 - `pnpm check` does not run the e2e tests. CI runs both.
+- `gh actions-lock` needs an extension: `gh extension install github/gh-actions-lock`. If it is
+  missing, ask me before you install it.
+- Dependabot opens weekly update PRs (ADR 0016). Update `.nvmrc`, `packageManager` and the agent
+  skills by hand.
 - If `gh` fails with `x509: OSStatus -26276`, the local sandbox caused it. Run `gh` outside the
   sandbox.
 

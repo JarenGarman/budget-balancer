@@ -73,7 +73,7 @@ Production: <https://budget.garman.one/>, with the privacy policy at
 <https://budget.garman.one/privacy> (Cloudflare redirects `/privacy.html` there). First
 deployed 2026-12-08.
 
-Every push to `main` deploys once CI's checks pass: the `deploy` job in
+Every push to `main` deploys once the `check` and `audit` jobs pass: the `deploy` job in
 [`ci.yml`](.github/workflows/ci.yml) builds with the production client ID and runs
 `wrangler deploy` ([ADR 0011](docs/adr/0011-deploy-from-ci-on-main.md)).
 
@@ -88,7 +88,8 @@ One-time setup for automatic deploys:
    `CLOUDFLARE_ACCOUNT_ID` (from the Cloudflare account overview), and the variable
    `VITE_YNAB_CLIENT_ID` (the production client ID). The deploy fails if the variable is missing.
 4. In **Settings → Rules**, require a pull request and the `check`, `audit` and `pr-title` checks
-   on `main`: a merge is a deploy, and the PR title becomes the commit subject.
+   on `main`: a merge is a deploy, and the PR title becomes the commit subject. The `actions-lock`
+   check is not required yet ([ADR 0016](docs/adr/0016-lock-actions-and-dependabot.md)).
 
 Before the first deploy:
 
@@ -123,6 +124,18 @@ curl -sI https://budget.example.com/any/path | grep -i content-security-policy
 | `CLOUDFLARE_ACCOUNT_ID` | `production` environment secret      | Cloudflare account CI deploys to         |
 
 `.env` is gitignored. `.env.example` lists every `.env` variable.
+
+## Dependencies
+
+`pnpm-lock.yaml` locks the packages, and `.github/workflows/actions.lock` locks the GitHub Actions.
+Dependabot opens weekly update PRs
+([ADR 0016](docs/adr/0016-lock-actions-and-dependabot.md)). After you change a `uses:` line in a
+workflow, update the lockfile:
+
+```bash
+gh extension install github/gh-actions-lock   # once
+gh actions-lock
+```
 
 ## Design decisions
 
