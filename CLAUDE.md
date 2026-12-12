@@ -88,6 +88,8 @@ Starting them needs no go-ahead.
 - **Optional, billed:** `/code-review ultra <PR#>` for high-risk PRs, such as OAuth (#5)
   and the suggestion engine (#8). It runs only when I trigger it.
 - Reviewers do not push fixes. They only comment.
+- Reviewers post every finding they verify, including pre-existing ones (marked as such), so
+  the author session can open an issue for it. Do not keep a finding only in the session's report.
 - **Exception:** skip both reviews when a PR changes only documentation (Markdown files
   such as this one, the README and ADRs). Say so in the PR description. A PR that also touches config, CI or
   source code is not docs-only.
@@ -110,8 +112,13 @@ gh project item-edit --project-id PVT_kwHOCy3yoc4BuxeF --id "$ITEM" \
 - If a task is abandoned or handed back unfinished, set Status back to Todo
   (`--single-select-option-id f75ad846`), remove the assignee, and comment on the issue with
   what is done and what is left.
-- If the work reveals a new task, ask me before creating an issue for it. Once approved, add
-  it to the board with a Priority and "blocked by" links.
+- If the work reveals a problem or task outside the current issue, open an issue for it
+  right away; it needs no go-ahead. This includes a review finding the author leaves out as
+  out of scope or pre-existing, and a known gap written into an as-built note or ADR. Do not
+  leave it only in a review thread, a PR comment or a note. Write the issue like the existing
+  ones (what was found and where, Priority, Branch, As-built note, Scope, Tests, Done when),
+  link the comment it came from, and reply in that thread with the issue number. Add it to the
+  board with a Priority and "blocked by" links.
 
 ### Board reference
 
@@ -172,3 +179,4 @@ uizze.sh skills (ios-design, ui-taste); refresh them with
 - Pushing to any branch other than `main` needs no go-ahead (global rule: ask before pushing).
 - Opening a PR needs no go-ahead.
 - Starting the two reviews and pushing review fixes need no go-ahead.
+- Opening an issue for an out-of-scope discovery needs no go-ahead (section 5).
