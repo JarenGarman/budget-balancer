@@ -93,6 +93,14 @@ Starting them needs no go-ahead.
 - **Exception:** skip both reviews when a PR changes only documentation (Markdown files
   such as this one, the README and ADRs). Say so in the PR description. A PR that also touches config, CI or
   source code is not docs-only.
+- **Exception:** skip both reviews when a PR only updates dependency or CI/CD pipeline
+  versions and changes no source or test code. That covers version numbers in `package.json`
+  (dependencies and `packageManager`), `pnpm-lock.yaml`, `.nvmrc`, and the versions of actions
+  used in `.github/workflows/`. Before taking an update, read its changelog or release notes
+  for breaking changes. If an update needs any other change to keep working (source, tests or
+  config), leave it out of the PR and open an issue for it (section 5). The PR description
+  lists each update with its old and new version and says the reviews are skipped. A weekly
+  routine opens these PRs; merging them still needs my go-ahead.
 
 ### 5. Address feedback, merge, mark Done
 
