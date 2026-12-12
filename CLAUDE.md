@@ -147,11 +147,6 @@ gh api -X POST repos/JarenGarman/budget-balancer/issues/<N>/dependencies/blocked
   -F issue_id="$BLOCKER_ID"
 ```
 
-### Environment note
-
-Inside the local Claude Code sandbox, `gh` fails TLS verification (`x509: OSStatus -26276`)
-because of the sandbox's network proxy. Run `gh` commands outside the sandbox.
-
 ### Cloud sessions (Claude Code on the web)
 
 The cloud GitHub proxy refuses GraphQL. It also refuses REST paths outside
