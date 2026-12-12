@@ -68,8 +68,8 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 - The PR title is a Conventional Commits subject: `type: subject`, `type(scope): subject`, or
   `type!: subject` for a breaking change. Examples: `feat: add income calculator`,
   `fix: keep category groups that YNAB marks internal`. Types: `feat`, `fix`, `docs`, `style`,
-  `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. The `pr-title` workflow checks
-  the title.
+  `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. The required `pr-title`
+  check fails if the title does not match.
 - The squash merge (section 5) uses the PR title as the commit subject and the PR description
   as the commit body. Write both for the history of `main`: the title says what changes, and
   the description says why.
