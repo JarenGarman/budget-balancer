@@ -72,7 +72,7 @@ It deliberately ignores what is assigned this month.
 - **Hosting:** static site on Cloudflare Workers static assets (chosen over Pages after
   checking current docs; see ADR 0008) at a subdomain of the owner's Cloudflare-managed
   domain. Deploys need the owner's go-ahead.
-- **Engineering standards:** the owner's global CLAUDE.md applies (TDD, 80% line
+- **Engineering standards:** the owner's global rules apply, with the essentials in `CLAUDE.md` (TDD, 80% line
   coverage, CI in GitHub Actions with weekly dependency scans, ADRs, Conventional
   Commits).
 
