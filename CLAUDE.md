@@ -1,7 +1,7 @@
 # Budget Balancer 50/30/20
 
-Project rules. My global `~/.claude/CLAUDE.md` still applies; this file records only project
-commands and approved differences.
+Project rules. My global `~/.claude/CLAUDE.md` still applies. This file records the project
+workflow, commands and the actions that need no go-ahead.
 
 ## Design documents
 
@@ -65,8 +65,9 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 
 ### 3. Open the PR, then stop for review
 
-- The PR description includes `Closes #<N>`, plus the list of lint bypasses required by my
-  global rules.
+- The PR description includes `Closes #<N>` and a "Lint bypasses" section. That section lists
+  each bypass the PR adds (`eslint-disable`, `@ts-expect-error`, `svelte-ignore`, `prettier-ignore`
+  and similar) with its reason, or says "none".
 - Pushing to a feature branch and opening a PR need no go-ahead. Pushing to `main` and merging
   still do.
 - When addressing PR review comments, reply in each comment's thread, then mark the thread
@@ -181,10 +182,15 @@ npx skills update -p -y
 uizze.sh skills (ios-design, ui-taste); refresh them with
 `npx skills add https://uizze.sh/ -s ios-design ui-taste -a codex claude-code -y`.
 
-## Approved differences from global rules
+## Actions that need no go-ahead
 
-- `check` also runs `svelte-check`; e2e runs separately (`pnpm e2e`) and in CI.
-- Pushing to any branch other than `main` needs no go-ahead (global rule: ask before pushing).
-- Opening a PR needs no go-ahead.
-- Starting the two reviews and pushing review fixes need no go-ahead.
-- Opening an issue for an out-of-scope discovery needs no go-ahead (section 5).
+These override the Claude Code default of asking before a commit or push.
+
+- Pushing to any branch other than `main`.
+- Opening a PR.
+- Starting the two reviews and pushing review fixes.
+- Opening an issue for an out-of-scope discovery (section 5).
+
+Pushing to `main` and merging still need my go-ahead.
+
+`pnpm check` also runs `svelte-check`. e2e runs separately (`pnpm e2e`) and in CI.
