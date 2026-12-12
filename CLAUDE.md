@@ -149,8 +149,40 @@ gh api -X POST repos/JarenGarman/budget-balancer/issues/<N>/dependencies/blocked
 
 ### Environment note
 
-Inside the Claude Code sandbox, `gh` fails TLS verification (`x509: OSStatus -26276`)
+Inside the local Claude Code sandbox, `gh` fails TLS verification (`x509: OSStatus -26276`)
 because of the sandbox's network proxy. Run `gh` commands outside the sandbox.
+
+### Cloud sessions (Claude Code on the web)
+
+The cloud GitHub proxy refuses GraphQL. It also refuses REST paths outside
+`repos/JarenGarman/budget-balancer/...`. So `gh issue`, `gh pr` and `gh project` fail, and
+a cloud session cannot read or change the project board. Use these REST calls instead:
+
+| Step                         | Cloud command                                                                                                             |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Assign an issue (§2)         | `gh api -X POST repos/JarenGarman/budget-balancer/issues/<N>/assignees -f 'assignees[]=JarenGarman'`                      |
+| Open a draft PR (§3)         | `gh api repos/JarenGarman/budget-balancer/pulls -f title=<t> -f head=<branch> -f base=main -F draft=true -F body=@<file>` |
+| Post a PR comment (§4)       | `gh api repos/JarenGarman/budget-balancer/issues/<PR#>/comments -F body=@<file>`                                          |
+| Resolve a review thread (§3) | `gh api -X POST repos/JarenGarman/budget-balancer/pulls/<PR#>/ccr/comments/<comment_id>/resolve`                          |
+| Close an issue (§5)          | `gh api -X PATCH repos/JarenGarman/budget-balancer/issues/<N> -f state=closed -f state_reason=completed`                  |
+| Open an issue (§5)           | `gh api repos/JarenGarman/budget-balancer/issues -f title=<t> -F body=@<file>`                                            |
+
+The "blocked by" calls in §1 and the board reference already use REST and work unchanged.
+
+Board steps in a cloud session:
+
+- **Pick a task (§1):** the session cannot read Status or Priority. Use the issue I name. If I
+  name none, ask me for one.
+- **In Progress (§2):** the session cannot set it. Assign the issue, then tell me to set Status
+  to In Progress.
+- **Done (§5):** the board's built-in workflows "Item closed" and "Pull request merged" set
+  Status to Done.
+- **New issue (§5):** the board's built-in workflow "Auto-add to project" adds it. Add the
+  "blocked by" links with the REST call above. Tell me the Priority to set.
+- **Abandoned task (§5):** remove the assignee with
+  `gh api -X DELETE repos/JarenGarman/budget-balancer/issues/<N>/assignees -f 'assignees[]=JarenGarman'`,
+  comment on the issue, and tell me to set Status back to Todo.
+- **Branch:** use the branch the cloud session names, not `feat/<slug>`.
 
 ## Commands
 
