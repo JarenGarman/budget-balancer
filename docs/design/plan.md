@@ -1,5 +1,10 @@
 # Budget Balancer 50/30/20 Implementation Plan
 
+> **Archived 2026-12-12.** All 15 tasks are done. Do not add to this file. Its workflow rules and
+> its instructions for agentic workers no longer apply: see `CLAUDE.md`. The "As built" notes are
+> still the record of edge cases and limits. Later decisions are in the spec, the ADRs and the PR
+> descriptions.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A static, read-only YNAB companion site that shows how goal targets split across Needs/Wants/Savings against 50/30/20, suggests tier-weighted goal changes, and produces a hand-applied change list.

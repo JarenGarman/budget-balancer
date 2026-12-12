@@ -2,14 +2,15 @@
 
 - Status: accepted
 - Date: 2026-12-11
+- Corrected 2026-12-12: the rule cited in Context is now in the repository (issue #78).
 
 ## Context
 
 Several handled failures left no trace. The app discarded a corrupt stored token as "not
 connected" (PR #23 Review B). The YNAB client dropped the error behind a `network` result (PR #30
 Review B). Other `catch` blocks dropped a storage error or a share-sheet refusal the same way.
-Reviews deferred reporting these "until a logger exists" (issue #43). The global rules ask for
-structured logs and no silently swallowed failures. Spec §5.11 forbids financial data or tokens
+Reviews deferred reporting these "until a logger exists" (issue #43). The standards in
+[`CLAUDE.md`](../../CLAUDE.md) ask for structured logs and no hidden failures. Spec §5.11 forbids financial data or tokens
 in logs, and third-party requests. Its Content-Security-Policy limits `connect-src` to
 `api.ynab.com`.
 
