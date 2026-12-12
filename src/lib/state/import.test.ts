@@ -453,6 +453,47 @@ describe('review fixes', () => {
     expect(store.phase).toBe('ready');
   });
 
+  it('keeps a later link held when an earlier link’s decoding throws', async () => {
+    const store = await openStore();
+    const earlier = await link(shared());
+    const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+    // Only the first decode throws, so the later link decodes as usual.
+    const Real = globalThis.DecompressionStream;
+    let thrown = false;
+    vi.stubGlobal(
+      'DecompressionStream',
+      class extends Real {
+        constructor(format: CompressionFormat) {
+          if (!thrown) {
+            thrown = true;
+            throw new TypeError('no DecompressionStream');
+          }
+          super(format);
+        }
+      },
+    );
+    try {
+      // The later link is held before the earlier decode's failure is handled.
+      const first = store.openShareLink(earlier);
+      const second = store.openShareLink(later);
+      await expect(first).rejects.toThrow('no DecompressionStream');
+      await second;
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(thrown).toBe(true);
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
+    expect(store.linkWaiting).toBe(true);
+    // The throw still moves the store to the unexpected error, and the later link is offered.
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'unexpected' });
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    // Retrying clears the error and keeps the later link's question.
+    await store.retry();
+    expect(store.phase).toBe('ready');
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+  });
+
   it('refuses to confirm an import prepared for another plan', async () => {
     const store = await openStore();
     const before = store.setup;

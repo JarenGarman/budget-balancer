@@ -566,8 +566,9 @@ export class AppStore {
       read = await decodeShareFragment(hash);
     } catch (error) {
       // Decoding returns a Result for any bad link, so a throw is a bug (or a browser without
-      // DecompressionStream). Forget the link so every later plan load is not stuck on it.
-      this.#forgetLink();
+      // DecompressionStream). Forget the link so every later plan load is not stuck on it, but
+      // only if it is still the held link: a later link opened meanwhile is the one to offer.
+      if (this.#heldLink() === hash) this.#forgetLink();
       throw error;
     }
     // While the link was read: another plan opened (the link is offered once that plan's
