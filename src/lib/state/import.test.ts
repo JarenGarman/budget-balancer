@@ -473,7 +473,7 @@ describe('review fixes', () => {
       },
     );
     try {
-      // The later link arrives while the earlier one is still being decoded.
+      // The later link is held before the earlier decode's failure is handled.
       const first = store.openShareLink(earlier);
       const second = store.openShareLink(later);
       await expect(first).rejects.toThrow('no DecompressionStream');
@@ -484,6 +484,14 @@ describe('review fixes', () => {
     expect(thrown).toBe(true);
     expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
     expect(store.linkWaiting).toBe(true);
+    // The throw still moves the store to the unexpected error, and the later link is offered.
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'unexpected' });
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
+    // Retrying clears the error and keeps the later link's question.
+    await store.retry();
+    expect(store.phase).toBe('ready');
+    expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
   });
 
   it('refuses to confirm an import prepared for another plan', async () => {
