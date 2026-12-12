@@ -1,0 +1,25 @@
+name: PR title
+
+# The squash commit on main takes its subject from the PR title, so the title must be a valid
+# Conventional Commits subject.
+on:
+  pull_request:
+    # "edited" re-checks a changed title. "synchronize" reports on each new head commit, which
+    # a required check needs.
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  pull-requests: read
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

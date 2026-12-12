@@ -65,6 +65,14 @@ Then create the branch named in the issue (`feat/<slug>`; Task 1 alone commits o
 
 ### 3. Open the PR, then stop for review
 
+- The PR title is a Conventional Commits subject: `type: subject`, `type(scope): subject`, or
+  `type!: subject` for a breaking change. Examples: `feat: add income calculator`,
+  `fix: keep category groups that YNAB marks internal`. Types: `feat`, `fix`, `docs`, `style`,
+  `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`. The `pr-title` workflow checks
+  the title.
+- The squash merge (section 5) uses the PR title as the commit subject and the PR description
+  as the commit body. Write both for the history of `main`: the title says what changes, and
+  the description says why.
 - The PR description includes `Closes #<N>` and a "Lint bypasses" section. That section lists
   each bypass the PR adds (`eslint-disable`, `@ts-expect-error`, `svelte-ignore`, `prettier-ignore`
   and similar) with its reason, or says "none".
@@ -109,6 +117,14 @@ Starting them needs no go-ahead.
   It verifies each finding before changing code, fixes the real ones test-first, and replies
   on the PR to any finding it rejects, with the reason.
 - Re-run `pnpm check` and `pnpm e2e`, then push the fixes. Pushing them needs no go-ahead.
+- Merge with a squash merge only, after I give the go-ahead. Each PR becomes one commit on
+  `main`, so a PR holds one logical change. Before the merge, make sure that the title and
+  description still match the code. Do not override the default commit message.
+
+```bash
+gh pr merge <PR#> --repo JarenGarman/budget-balancer --squash
+```
+
 - After the PR merges (or, for Task 1, after its commits are pushed to `main`), close the
   issue if it is still open and set Status to Done:
 
@@ -157,8 +173,10 @@ a cloud session cannot read or change the project board. Use these REST calls in
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Assign an issue (§2)         | `gh api -X POST repos/JarenGarman/budget-balancer/issues/<N>/assignees -f 'assignees[]=JarenGarman'`                      |
 | Open a draft PR (§3)         | `gh api repos/JarenGarman/budget-balancer/pulls -f title=<t> -f head=<branch> -f base=main -F draft=true -F body=@<file>` |
+| Change a PR title (§3)       | `gh api -X PATCH repos/JarenGarman/budget-balancer/pulls/<PR#> -f title=<t>`                                              |
 | Post a PR comment (§4)       | `gh api repos/JarenGarman/budget-balancer/issues/<PR#>/comments -F body=@<file>`                                          |
 | Resolve a review thread (§3) | `gh api -X POST repos/JarenGarman/budget-balancer/pulls/<PR#>/ccr/comments/<comment_id>/resolve`                          |
+| Squash-merge a PR (§5)       | `gh api -X PUT repos/JarenGarman/budget-balancer/pulls/<PR#>/merge -f merge_method=squash`                                |
 | Close an issue (§5)          | `gh api -X PATCH repos/JarenGarman/budget-balancer/issues/<N> -f state=closed -f state_reason=completed`                  |
 | Open an issue (§5)           | `gh api repos/JarenGarman/budget-balancer/issues -f title=<t> -F body=@<file>`                                            |
 
