@@ -45,8 +45,8 @@ Sources, read on 2026-12-12:
   this in its own pull requests.
 - The lockfile does not cover reusable workflows from other repositories. Pin those to a full commit
   SHA.
-- `gh-actions-lock` is at version 0.5. At first, `actions-lock` is not a required check, and `deploy`
-  does not wait for it. A fault in the tool thus cannot stop a deploy. After it passes on five pull
-  requests, add it to the ruleset on `main` and to the list of checks in README → Deploy.
+- The ruleset on `main` requires the `actions-lock` check. `gh-actions-lock` is at version 0.5, and a
+  fault in the tool can block each merge. If that occurs, the owner can remove the check from the
+  ruleset until the tool works. The `deploy` job does not wait for `actions-lock`.
 - We found no evidence that Dependabot updates `.nvmrc`, `packageManager` or the agent skills.
   Update those by hand.
