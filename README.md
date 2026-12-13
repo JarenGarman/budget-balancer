@@ -73,7 +73,7 @@ Production: <https://budget.garman.one/>, with the privacy policy at
 <https://budget.garman.one/privacy> (Cloudflare redirects `/privacy.html` there). First
 deployed 2026-12-08.
 
-Every push to `main` deploys once CI's checks pass: the `deploy` job in
+Every push to `main` deploys once the `check` and `audit` jobs pass: the `deploy` job in
 [`ci.yml`](.github/workflows/ci.yml) builds with the production client ID and runs
 `wrangler deploy` ([ADR 0011](docs/adr/0011-deploy-from-ci-on-main.md)).
 
@@ -123,6 +123,18 @@ curl -sI https://budget.example.com/any/path | grep -i content-security-policy
 | `CLOUDFLARE_ACCOUNT_ID` | `production` environment secret      | Cloudflare account CI deploys to         |
 
 `.env` is gitignored. `.env.example` lists every `.env` variable.
+
+## Dependencies
+
+`pnpm-lock.yaml` locks the packages, and `.github/workflows/actions.lock` locks the GitHub Actions.
+Dependabot opens weekly update PRs
+([ADR 0016](docs/adr/0016-lock-actions-and-dependabot.md)). After you change a `uses:` line in a
+workflow, update the lockfile:
+
+```bash
+gh extension install github/gh-actions-lock   # once
+gh actions-lock
+```
 
 ## Design decisions
 

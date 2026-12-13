@@ -1,0 +1,40 @@
+# Weekly version updates (ADR 0016). Dependabot adds the colon after each prefix, so the titles pass
+# the pr-title check. Minor and patch updates are grouped because each merge deploys, and because
+# `main` requires an up-to-date branch: separate pull requests would each need a rebase after every
+# merge. A major version gets its own pull request, because it can need other changes.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+        update-types: [minor, patch]
+
+  # npm includes pnpm.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    groups:
+      minor-and-patch:
+        patterns: ['*']
+        update-types: [minor, patch]
+      # @vitest/coverage-v8 needs the exact same version of vitest.
+      vitest-major:
+        patterns: [vitest, '@vitest/*']
+        update-types: [major]
+    ignore:
+      # Temporary: typescript-eslint supports only TypeScript below 6.1. When it supports a newer
+      # version, raise this limit or remove it.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
+      # The major version must match the Node version in .nvmrc.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
