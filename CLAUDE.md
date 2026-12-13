@@ -34,8 +34,8 @@ runtime dependency.
 
 ## Standards
 
-My global rules are in `~/.claude/CLAUDE.md` and `~/.claude/rules/`. Cloud sessions do not load
-them, so the essential rules are here:
+My global rules are in `~/.claude/CLAUDE.md` and `~/.claude/rules/`. A cloud session has them only if
+the setup script of its environment installs them, so the essential rules are here:
 
 - Write a failing test first, for each behaviour change and each bug fix.
 - Do not delete, skip or weaken a test to get a pass.

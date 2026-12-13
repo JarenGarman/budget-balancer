@@ -88,8 +88,7 @@ One-time setup for automatic deploys:
    `CLOUDFLARE_ACCOUNT_ID` (from the Cloudflare account overview), and the variable
    `VITE_YNAB_CLIENT_ID` (the production client ID). The deploy fails if the variable is missing.
 4. In **Settings → Rules**, require a pull request and the `check`, `audit` and `pr-title` checks
-   on `main`: a merge is a deploy, and the PR title becomes the commit subject. The `actions-lock`
-   check is not required yet ([ADR 0016](docs/adr/0016-lock-actions-and-dependabot.md)).
+   on `main`: a merge is a deploy, and the PR title becomes the commit subject.
 
 Before the first deploy:
 

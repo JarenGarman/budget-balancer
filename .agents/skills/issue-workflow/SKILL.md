@@ -49,8 +49,10 @@ gh issue edit <N> --repo JarenGarman/budget-balancer --add-assignee @me
 
 ## 4. Two independent reviews
 
-Follow "Pull request reviews" in the global rules (`~/.claude/rules/claude-code.md`). `/code-review
-ultra <PR#>` is optional and billed. Only I start it.
+Follow "Pull request reviews" in the global rules (`~/.claude/rules/claude-code.md`). If that file is
+missing, which can occur in a cloud session, do not start or do a review. Tell me instead.
+
+`/code-review ultra <PR#>` is optional and billed. Only I start it.
 
 Skip both reviews only for these PRs, and say so in the description:
 
@@ -65,7 +67,7 @@ A Dependabot PR needs no issue, no `Closes #<N>` and no "Lint bypasses" section.
 versions, it also needs no reviews. Before you ask me to merge it:
 
 - Read the release notes of each update for breaking changes.
-- Make sure that all checks pass, including `actions-lock`, which is not a required check yet.
+- Make sure that all checks pass, not only the required checks.
 - If an update needs another change to work, open an issue for it and tell me.
 
 ## 5. Answer the reviews
@@ -136,6 +138,7 @@ is `repos/JarenGarman/budget-balancer`.
 | Open a draft PR         | `gh api $R/pulls -f title=<t> -f head=<branch> -f base=main -F draft=true -F body=@<file>`       |
 | Change a PR title       | `gh api -X PATCH $R/pulls/<PR#> -f title=<t>`                                                    |
 | Comment on an issue, PR | `gh api $R/issues/<N>/comments -F body=@<file>`                                                  |
+| Edit a comment          | `gh api -X PATCH $R/issues/comments/<comment_id> -F body=@<file>`                                |
 | Update a PR branch      | `gh api -X PUT $R/pulls/<PR#>/update-branch`                                                     |
 | Squash merge            | `gh api -X PUT $R/pulls/<PR#>/merge -f merge_method=squash`                                      |
 | Close an issue          | `gh api -X PATCH $R/issues/<N> -f state=closed -f state_reason=completed`                        |
