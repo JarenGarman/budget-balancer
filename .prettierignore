@@ -6,4 +6,3 @@ pnpm-lock.yaml
 .agents/
 .claude/
 .hermes/
-skills-lock.json
