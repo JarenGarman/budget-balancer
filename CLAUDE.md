@@ -8,26 +8,32 @@ changes deploy too.
 
 ## Workflow
 
-Load the `issue-workflow` skill before you pick an issue, open a PR, start or answer a review, or
-merge. It holds the steps and the `gh` commands, with the REST calls for cloud sessions.
+Use the `issue-workflow` skill of the `productivity-skills` plugin. Load it before you pick an
+issue, open a PR, start or answer a review, or merge. It holds the steps and the `gh` commands, with
+the REST calls for cloud sessions.
 
 These rules always apply:
 
 - All work is tracked in GitHub issues. One issue = one session = one branch = one PR.
-  Dependabot PRs are the exception: see the skill.
+  Dependabot PRs are the exception. A Dependabot PR needs no issue, no `Closes #<N>` and no "Lint
+  bypasses" section.
 - The PR title is a Conventional Commits subject. The `pr-title` check requires it.
 - The PR description includes `Closes #<N>` and a "Lint bypasses" section. That section lists each
   bypass that the PR adds, with its reason, or says "none".
-- Each PR gets two independent reviews in fresh sessions, as the global rules describe. The skill
-  lists the exceptions.
+- Each PR gets two independent reviews in fresh sessions, as the global rules describe. The global
+  rules and the skill list the exceptions. Here, a documentation-only PR changes only Markdown
+  files.
+- Run `pnpm check` and `pnpm e2e` before you open a PR, and again after review fixes. If you cannot
+  run `pnpm e2e`, say so in the PR description. CI runs it.
 - Use squash merges only.
+- After a merge, make sure that the `deploy` job on `main` passed.
 
 No go-ahead is needed to:
 
 - push to a branch other than `main`
 - open a PR
 - start the two reviews, or push review fixes
-- open an issue that meets the bar in the skill.
+- open a follow-up issue when the global rules allow it.
 
 Ask me before you push to `main`, merge, deploy, force-push, rewrite history, delete data or add a
 runtime dependency.
@@ -103,21 +109,13 @@ gh actions-lock                            # when a workflow's `uses:` line chan
 - `pnpm check` does not run the e2e tests. CI runs both.
 - `gh actions-lock` needs an extension: `gh extension install github/gh-actions-lock`. If it is
   missing, ask me before you install it.
-- Dependabot opens weekly update PRs (ADR 0016). Update `.nvmrc`, `packageManager` and the agent
-  skills by hand.
+- Dependabot opens weekly update PRs (ADR 0016). Update `.nvmrc` and `packageManager` by hand.
 - If `gh` fails with `x509: OSStatus -26276`, the local sandbox caused it. Run `gh` outside the
   sandbox.
 
 ## Agent skills
 
-Skills are in `.agents/skills/`, with symlinks in `.claude/skills/`, so cloud sessions get them.
-`issue-workflow` is our own: edit it directly. Manage the others at project scope (no `-g`) and
-commit the result:
-
-```bash
-npx skills add <owner/repo> -s <skill> -a codex claude-code -y
-npx skills update -p -y
-npx skills add https://uizze.sh/ -s ios-design ui-taste -a codex claude-code -y  # update skips these
-```
-
-Keep `-a codex claude-code`. With `-a claude-code` alone, the files go into `.claude/skills/`.
+The repo has no agent skills. Claude Code sessions get them from two plugins in my `jaren-skills`
+marketplace (`JarenGarman/claude-plugins`): `web-dev-skills` and `productivity-skills`. Install both
+from that marketplace. The repo cannot turn them on, because `.gitignore` ignores all of `.claude/`.
+Add or change a skill in the marketplace repo. Codex does not read that marketplace.
