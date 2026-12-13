@@ -40,28 +40,17 @@ session, use the branch that the session names.
 gh issue edit <N> --repo JarenGarman/budget-balancer --add-assignee @me
 ```
 
-## 3. Open the PR, then stop
+## 3. Open the PR
 
 - Run `pnpm check` and `pnpm e2e` first.
 - The title says what changes. The description says why. The squash merge uses both as the commit
   message on `main`.
 - Include `Closes #<N>` and the "Lint bypasses" section.
-- When the PR is open, stop. Do not review your own PR.
 
 ## 4. Two independent reviews
 
-Start both at the same time, each in its own fresh session. Neither session sees the other's
-results.
-
-- **Review A (correctness and rule breaks):** run `/code-review high <PR#> --comment`.
-- **Review B (tests, silent failures, types, comments):** check out the PR branch in a separate
-  worktree. Run `/pr-review-toolkit:review-pr`. Post the summary with
-  `gh pr comment <PR#> --body-file <file>`. Run this review locally: a cloud session may not have
-  the plugin.
-- **Optional, billed:** `/code-review ultra <PR#>` for high-risk PRs. Only I start it.
-
-Reviewers post each finding that they verify. They mark a finding that is older than the PR as
-pre-existing. They do not push fixes.
+Follow "Pull request reviews" in the global rules (`~/.claude/rules/claude-code.md`). `/code-review
+ultra <PR#>` is optional and billed. Only I start it.
 
 Skip both reviews only for these PRs, and say so in the description:
 
@@ -84,7 +73,7 @@ versions, it also needs no reviews. Before you ask me to merge it:
 - Use `superpowers:receiving-code-review` if it is available. Check each finding before you change
   code.
 - Fix the real findings, test first. Run `pnpm check` and `pnpm e2e` again, then push.
-- Reply in each comment's thread, then resolve the thread. If you reject a finding, give the reason.
+- Reply to each finding. If you reject a finding, give the reason.
 
 ## 6. Merge
 
@@ -103,18 +92,19 @@ gh pr merge <PR#> --repo JarenGarman/budget-balancer --squash
 
 ## Follow-up issues
 
-Open an issue for a problem outside the current one only if it is one of these:
+This section overrides the global rule on findings that the PR did not cause. Open an issue for a
+problem outside the current one only if it is one of these:
 
 - wrong behaviour that a user can meet
 - a security or privacy risk
 - a loss of data
 - a dependency update that needs other changes.
 
-For any other finding, write the reason in the review thread and stop there. If you are not sure,
+For any other finding, write the reason in your reply and stop there. If you are not sure,
 ask me.
 
 Write what you found and where, then **Branch**, **Scope**, **Tests** and **Done when**. Link the
-comment that it came from. Reply in that thread with the issue number.
+comment that it came from. Put the issue number in your reply to the finding.
 
 ```bash
 gh issue create --repo JarenGarman/budget-balancer --title "<t>" --body-file <file> \
@@ -146,7 +136,6 @@ is `repos/JarenGarman/budget-balancer`.
 | Open a draft PR         | `gh api $R/pulls -f title=<t> -f head=<branch> -f base=main -F draft=true -F body=@<file>`       |
 | Change a PR title       | `gh api -X PATCH $R/pulls/<PR#> -f title=<t>`                                                    |
 | Comment on an issue, PR | `gh api $R/issues/<N>/comments -F body=@<file>`                                                  |
-| Resolve a thread        | `gh api -X POST $R/pulls/<PR#>/ccr/comments/<comment_id>/resolve`                                |
 | Update a PR branch      | `gh api -X PUT $R/pulls/<PR#>/update-branch`                                                     |
 | Squash merge            | `gh api -X PUT $R/pulls/<PR#>/merge -f merge_method=squash`                                      |
 | Close an issue          | `gh api -X PATCH $R/issues/<N> -f state=closed -f state_reason=completed`                        |

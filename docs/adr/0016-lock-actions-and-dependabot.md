@@ -21,8 +21,9 @@ keeps old code.
 - `.github/dependabot.yml` asks for weekly updates of the actions and the npm packages. Each
   ecosystem groups its updates, because each merge deploys and `main` requires an up-to-date branch.
   A major npm update gets its own pull request.
-- Dependabot ignores TypeScript 6.1 and later, because `typescript-eslint` does not support it. It
-  also ignores major versions of `@types/node`, which must match the Node version in `.nvmrc`.
+- Dependabot ignores TypeScript 6.1 and later only until `typescript-eslint` supports a newer
+  version. Then raise the limit in `dependabot.yml` or remove it.
+- Dependabot ignores major versions of `@types/node`, which must match the Node version in `.nvmrc`.
 
 Sources, read on 2026-12-12:
 [workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles),

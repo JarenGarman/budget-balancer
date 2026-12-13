@@ -18,8 +18,8 @@ These rules always apply:
 - The PR title is a Conventional Commits subject. The `pr-title` check requires it.
 - The PR description includes `Closes #<N>` and a "Lint bypasses" section. That section lists each
   bypass that the PR adds, with its reason, or says "none".
-- Each PR gets two independent reviews in fresh sessions. The skill lists the exceptions. The
-  session that wrote the code stops when the PR is open.
+- Each PR gets two independent reviews in fresh sessions, as the global rules describe. The skill
+  lists the exceptions.
 - Use squash merges only.
 
 No go-ahead is needed to:

@@ -26,7 +26,8 @@ updates:
         patterns: ['*']
         update-types: [minor, patch]
     ignore:
-      # typescript-eslint does not support TypeScript 6.1 or later yet.
+      # Temporary: typescript-eslint supports only TypeScript below 6.1. When it supports a newer
+      # version, raise this limit or remove it.
       - dependency-name: typescript
         versions: ['>=6.1.0']
       # The major version must match the Node version in .nvmrc.
