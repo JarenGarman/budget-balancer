@@ -86,8 +86,9 @@ export type ShownYnabError = Exclude<YnabError, { kind: 'aborted' } | { kind: 'u
  * - `auth`: the OAuth redirect was rejected.
  * - `ynab`: a YNAB request failed.
  * - `storage`: the browser refused to read or write site storage (blocked, or full).
- * - `forget`: the browser refused to delete some of this app's data ({@link AppStore.forgetDevice}).
- * - `unexpected`: a bug; the error itself is rethrown so it reaches the console.
+ * - `forget`: some of this app's data could not be deleted ({@link AppStore.forgetDevice}): the
+ *   browser refused, or a bug, which is rethrown as for `unexpected`.
+ * - `unexpected`: any other bug; the error itself is rethrown so it reaches the console.
  */
 export type AppError =
   | { source: 'auth'; reason: AuthError }
@@ -121,9 +122,9 @@ export interface AppDeps {
   /** Sends the browser to YNAB's login (`beginLogin`); `null` when the build has no client ID. */
   beginLogin: (() => void) | null;
   /**
-   * Tells the app's other open tabs that the user deleted this device's data, so they delete
-   * theirs too and stop writing (`BroadcastChannel` in the app). Optional: tests and browsers
-   * without a channel leave it out.
+   * Tells the app's other open tabs that the user asked to delete this device's data, so they
+   * delete theirs too and stop writing (`BroadcastChannel` in the app). Called also when the
+   * deletion did not finish. Optional: tests and browsers without a channel leave it out.
    */
   announceForget?: () => void;
 }
@@ -326,10 +327,12 @@ export class AppStore {
    * Deletes this app's data from the browser (token, login state, setup, preview, last plan, held
    * share link) and signs out, as the privacy policy promises. The view is cleared and any request
    * in flight cancelled (its result dropped) before the deletion is tried. The token's storage is
-   * cleared first, and every storage is tried. If every failed deletion is a browser refusal, the
-   * app shows a `forget` error, which says the deletion did not finish; if any storage throws
-   * another error, that error becomes `unexpected` and is rethrown, even when another storage
-   * refused. After a deletion made here, the other tabs are told (`announceForget`).
+   * cleared first, and every storage is tried. If any storage fails, the app shows a `forget`
+   * error, which says the deletion did not finish and offers it again; the held link may remain.
+   * Each browser refusal is logged. After a deletion made here, finished or not, the other tabs are
+   * told (`announceForget`).
+   *
+   * @throws the first error that is not a browser refusal (a bug), after the steps above.
    */
   forgetDevice(origin: ForgetOrigin = 'here'): void {
     this.#cancel();
@@ -339,19 +342,21 @@ export class AppStore {
     this.#forgotten = false;
     try {
       forgetAppData([this.#deps.session, this.#deps.storage]);
+      // Only once the deletion has worked: if it did not finish, the held link may remain.
+      this.#linkHeld = false;
+      this.error = null;
+      this.phase = 'signed-out';
+      this.#forgotten = true;
     } catch (error) {
-      if (!(error instanceof DOMException)) this.#fail(error);
-      log('warn', 'storage.forget_failed', { errorName: errorName(error) });
       this.error = { source: 'forget' };
       this.phase = 'error';
-      return;
+      // `forgetAppData` has logged each refusal. A bug must still reach the console.
+      if (!(error instanceof DOMException)) throw error;
+    } finally {
+      // Also when the deletion did not finish: a tab that is not told stays signed in, and its next
+      // edit writes the data back.
+      if (origin === 'here') this.#deps.announceForget?.();
     }
-    // Only once the deletion has worked: if it did not finish, the held link may remain.
-    this.#linkHeld = false;
-    this.error = null;
-    this.phase = 'signed-out';
-    this.#forgotten = true;
-    if (origin === 'here') this.#deps.announceForget?.();
   }
 
   /** Goes back to the plan picker, keeping the plan list already loaded. */

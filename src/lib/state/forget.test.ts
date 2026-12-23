@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { forgetAppData } from './forget';
 import { FakeStorage, FailingStorage } from './test-fixtures';
 
@@ -27,6 +27,17 @@ function thrownBy(run: () => void): unknown {
   }
   throw new Error('expected a throw');
 }
+
+/** `console.warn`, where the logger writes, captured without printing. */
+let warn: MockInstance<typeof console.warn>;
+
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+afterEach(() => {
+  warn.mockRestore();
+});
 
 describe('forgetAppData', () => {
   it("removes every key of this app from each storage and leaves other sites' keys", () => {
@@ -144,5 +155,29 @@ describe('forgetAppData', () => {
     });
 
     expect(thrown).toBe(first);
+  });
+
+  it('logs every refusal by its class name, and leaves a bug to the caller', () => {
+    const storages = [
+      throwingOnRemove(new DOMException('blocked', 'SecurityError')),
+      throwingOnRemove(new TypeError('a bug')),
+      throwingOnRemove(new DOMException('gone', 'InvalidStateError')),
+    ].map(({ storage }) => storage);
+
+    thrownBy(() => {
+      forgetAppData(storages);
+    });
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    for (const errorName of ['SecurityError', 'InvalidStateError']) {
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ event: 'storage.forget_failed', fields: { errorName } }),
+      );
+    }
+  });
+
+  it('logs nothing when every key is removed', () => {
+    forgetAppData([storageWith({ 'bb:last-plan': 'p1' })]);
+    expect(warn).not.toHaveBeenCalled();
   });
 });

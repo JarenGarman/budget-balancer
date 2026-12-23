@@ -12,7 +12,7 @@ import {
 } from '../setup/storage';
 import { fullSetup } from '../setup/test-fixtures';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
-import { createAppStore, LAST_PLAN_KEY, type AppStore } from './app.svelte';
+import { createAppStore, LAST_PLAN_KEY, type AppStore, type ForgetOrigin } from './app.svelte';
 import {
   category,
   deferred,
@@ -771,6 +771,40 @@ describe("deleting this device's data", () => {
     expect(announce).toHaveBeenCalledOnce();
   });
 
+  describe.each([
+    ['the browser refuses', () => new DOMException('blocked', 'SecurityError')],
+    ['a storage throws a bug', () => new TypeError('bug')],
+  ])('when it does not finish because %s', (_, failure) => {
+    /** Deletes from `origin` while `localStorage` fails; a bug's rethrow is tested on its own. */
+    async function failToForget(origin?: ForgetOrigin): Promise<AppStore> {
+      const store = await openPlan();
+      storage.removeItem = () => {
+        throw failure();
+      };
+      try {
+        store.forgetDevice(origin);
+      } catch (error) {
+        if (!(error instanceof TypeError)) throw error;
+      }
+      expect(store.phase).toBe('error');
+      return store;
+    }
+
+    it('still tells the other tabs, once', async () => {
+      const announce = vi.fn();
+      announceForget = announce;
+      await failToForget();
+      expect(announce).toHaveBeenCalledOnce();
+    });
+
+    it('does not tell them when the deletion came from another tab', async () => {
+      const announce = vi.fn();
+      announceForget = announce;
+      await failToForget('other-tab');
+      expect(announce).not.toHaveBeenCalled();
+    });
+  });
+
   it('forgets a share link held only in memory', async () => {
     session = new FailingStorage((key, op) => op === 'set' && key === 'bb:pending-share');
     loginStarted();
@@ -821,7 +855,22 @@ describe("deleting this device's data", () => {
     expectLogged('storage.forget_failed', { errorName: 'SecurityError' });
   });
 
-  it('rethrows an error that is not a storage refusal', async () => {
+  it('logs each refusal when both storages refuse', async () => {
+    const store = await openPlan();
+    session.removeItem = () => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    storage.removeItem = () => {
+      throw new DOMException('gone', 'InvalidStateError');
+    };
+    store.forgetDevice();
+    expect(store.error).toEqual({ source: 'forget' });
+    expect(warn).toHaveBeenCalledTimes(2);
+    expectLogged('storage.forget_failed', { errorName: 'SecurityError' });
+    expectLogged('storage.forget_failed', { errorName: 'InvalidStateError' });
+  });
+
+  it('rethrows an error that is not a storage refusal, and offers the deletion again', async () => {
     const store = await openPlan();
     storage.removeItem = () => {
       throw new TypeError('bug');
@@ -829,11 +878,13 @@ describe("deleting this device's data", () => {
     expect(() => {
       store.forgetDevice();
     }).toThrow(TypeError);
-    expect(store.error).toEqual({ source: 'unexpected' });
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'forget' });
+    expect(store.forgotten).toBe(false);
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it('rethrows a bug from one storage even when the other refuses', async () => {
+  it('rethrows a bug from one storage and logs the refusal from the other', async () => {
     const store = await openPlan();
     session.removeItem = () => {
       throw new DOMException('blocked', 'SecurityError');
@@ -844,8 +895,10 @@ describe("deleting this device's data", () => {
     expect(() => {
       store.forgetDevice();
     }).toThrow(TypeError);
-    expect(store.error).toEqual({ source: 'unexpected' });
-    expect(warn).not.toHaveBeenCalled();
+    expect(store.phase).toBe('error');
+    expect(store.error).toEqual({ source: 'forget' });
+    expect(warn).toHaveBeenCalledOnce();
+    expectLogged('storage.forget_failed', { errorName: 'SecurityError' });
   });
 
   it('clears the deleted notice when the user connects again', async () => {
