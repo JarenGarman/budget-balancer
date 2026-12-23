@@ -14,6 +14,11 @@ async function styleOf(locator: Locator, property: string): Promise<string> {
   );
 }
 
+/** The button that opens the Income or Setup section, inside the section's heading. */
+function sectionToggle(page: Page, name: 'Income' | 'Setup'): Locator {
+  return page.getByRole('region', { name }).getByRole('heading', { level: 3 }).getByRole('button');
+}
+
 test('uses Manrope, served by the app', async ({ page }) => {
   await mockYnab(page);
   await page.goto('/');
@@ -101,6 +106,60 @@ test.describe('with a mouse', () => {
     expect(await styleOf(connect, 'box-shadow')).toBe('none');
     expect(await styleOf(connect, 'border-color')).toBe(border);
   });
+
+  test('an aria-disabled button does not respond to hover or press', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await connect(page);
+    const reset = page.getByRole('button', { name: 'Reset preview' });
+    await expect(reset).toHaveAttribute('aria-disabled', 'true');
+    const look = async (): Promise<string[]> =>
+      Promise.all(
+        ['background-color', 'border-color', 'transform'].map((name) => styleOf(reset, name)),
+      );
+    const before = await look();
+    // `force`: Playwright does not act on an aria-disabled button by itself.
+    await reset.hover({ force: true });
+    await page.mouse.down();
+    // Longer than the 150 ms transition, so a wrongly applied style would have settled.
+    await page.waitForTimeout(300);
+    expect(await look()).toEqual(before);
+    await page.mouse.up();
+  });
+
+  test('the hover fill of a section heading leaves room around its text', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await connect(page);
+    for (const name of ['Income', 'Setup'] as const) {
+      const button = sectionToggle(page, name);
+      await expect(button).toBeVisible();
+      const gaps = await button.evaluate((element) => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const [text, fill] = [range.getBoundingClientRect(), element.getBoundingClientRect()];
+        const panel = element.closest('section')?.getBoundingClientRect();
+        return {
+          start: text.left - fill.left,
+          inPanel: panel !== undefined && fill.left > panel.left && fill.right < panel.right,
+        };
+      });
+      expect(gaps.start).toBeGreaterThanOrEqual(8);
+      expect(gaps.inPanel).toBe(true);
+    }
+  });
+});
+
+test('the pinned phone summary has a visible bottom edge', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The summary is pinned on phones only');
+  await mockYnab(page);
+  await seedSetup(page, 2_000_000);
+  await connect(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary).toBeVisible();
+  // theme.test.ts checks that --border is at least 3:1 on the panel and on the page.
+  expect(await styleOf(summary, 'border-bottom-color')).toBe(await tokenColour(page, '--border'));
+  expect(await styleOf(summary, 'border-bottom-width')).not.toBe('0px');
 });
 
 test('controls move only when motion is welcome', async ({ page }) => {
@@ -156,6 +215,18 @@ async function pixelNearStart(page: Page, png: Buffer, at = 0.05): Promise<numbe
   );
 }
 
+/** The WCAG contrast ratio of two [r, g, b] colours, from 1 to 21. */
+function contrast(a: readonly number[], b: readonly number[]): number {
+  const luminance = ([red = 0, green = 0, blue = 0]: readonly number[]): number => {
+    const [r = 0, g = 0, bl = 0] = [red, green, blue]
+      .map((v) => v / 255)
+      .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [light = 0, dark = 0] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
 const GROUPS = [
   { name: 'Needs', token: '--need' },
   { name: 'Wants', token: '--want' },
@@ -187,8 +258,19 @@ test.describe('group colours', () => {
         const label = summary.getByRole('listitem', { name: group.name }).locator('.name');
         expect(await styleOf(label, 'color')).toBe(colour);
         if (isMobile) {
-          const tab = page.getByRole('tab', { name: group.name });
-          expect(await styleOf(tab, 'border-bottom-color')).toBe(colour);
+          // The selected tab is filled with the accent, so its underline is the accent too. The
+          // other two keep their group's colour. Each tab is selected once, so each group's
+          // colour is checked while its tab is not selected.
+          const accent = await tokenColour(page, '--accent');
+          await page.getByRole('tab', { name: group.name }).click();
+          for (const other of GROUPS) {
+            const underline =
+              other.name === group.name ? accent : await tokenColour(page, other.token);
+            await expect(page.getByRole('tab', { name: other.name })).toHaveCSS(
+              'border-bottom-color',
+              underline,
+            );
+          }
         } else {
           const heading = page.getByRole('heading', { level: 3, name: group.name, exact: true });
           expect(await styleOf(heading, 'color')).toBe(colour);
@@ -216,6 +298,13 @@ test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page })
   await page.setViewportSize({ width: 320, height: 640 });
   await connect(page);
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  for (const name of ['Income', 'Setup'] as const) {
+    const toggle = sectionToggle(page, name);
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+  await expect(page.getByRole('button', { name: 'Add income source' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save shares' })).toBeVisible();
   // Against the layout viewport (clientWidth): on a touch device the visual viewport can widen
   // to fit wide content, so innerWidth could hide an overflow.
   const overflow = (): Promise<number> =>
@@ -315,18 +404,23 @@ test.describe('forced colours', () => {
     expect(await styleOf(tab, 'background-color')).toBe(await systemColour(page, 'Highlight'));
   });
 
-  test('the summary bars still show their fill', async ({ page }) => {
-    await page.emulateMedia({ forcedColors: 'active' });
-    await mockYnab(page);
-    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
-    await connect(page);
-    const meter = page
-      .getByRole('region', { name: 'Summary' })
-      .getByRole('listitem', { name: 'Needs' })
-      .locator('meter');
-    const png = await meter.screenshot({ caret: 'initial' });
-    expect(await pixelNearStart(page, png, 0.05)).not.toEqual(
-      await pixelNearStart(page, png, 0.95),
-    );
-  });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the fill of a summary bar is at least 3:1 on its track (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ forcedColors: 'active', colorScheme });
+      await mockYnab(page);
+      await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+      await connect(page);
+      const meter = page
+        .getByRole('region', { name: 'Summary' })
+        .getByRole('listitem', { name: 'Needs' })
+        .locator('meter');
+      const png = await meter.screenshot({ caret: 'initial' });
+      // Rent fills 75% of the bar.
+      const fill = await pixelNearStart(page, png, 0.05);
+      const track = await pixelNearStart(page, png, 0.95);
+      expect(contrast(fill, track)).toBeGreaterThanOrEqual(3);
+    });
+  }
 });

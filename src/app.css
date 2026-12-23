@@ -152,7 +152,8 @@ button:disabled {
   opacity: 0.6;
 }
 
-/* Feedback on hover and press (ADR 0013). Disabled controls get none of it. */
+/* Feedback on hover and press (ADR 0013). Disabled controls get none of it, and neither do buttons
+   with aria-disabled, which stay focusable but do nothing. */
 button,
 select,
 input {
@@ -161,21 +162,21 @@ input {
   transition-timing-function: var(--ease);
 }
 
-button:hover:not(:disabled),
+button:hover:not(:disabled, [aria-disabled='true']),
 select:hover:not(:disabled),
 input:hover:not(:disabled) {
   border-color: var(--hover-border);
 }
 
-button:hover:not(:disabled) {
+button:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--surface-raised);
 }
 
-button:active:not(:disabled) {
+button:active:not(:disabled, [aria-disabled='true']) {
   transform: translateY(1px);
 }
 
-button.primary:hover:not(:disabled) {
+button.primary:hover:not(:disabled, [aria-disabled='true']) {
   background: var(--accent);
   box-shadow: 0 0 0 4px var(--glow);
 }
@@ -187,7 +188,7 @@ button.primary:hover:not(:disabled) {
     transition: none;
   }
 
-  button:active:not(:disabled) {
+  button:active:not(:disabled, [aria-disabled='true']) {
     transform: none;
   }
 }

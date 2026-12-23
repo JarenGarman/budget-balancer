@@ -585,7 +585,8 @@
     z-index: 1;
     /* Panel colour, not the page's: the group labels' colours reach 4.5:1 only on panels. */
     background: var(--surface);
-    border-block-end: 1px solid var(--surface-raised);
+    /* The stronger border shows where the pinned summary ends and the page scrolls under it. */
+    border-block-end: 1px solid var(--border);
     padding-block: var(--space-2);
   }
 
@@ -595,8 +596,9 @@
     gap: var(--space-1);
   }
 
-  /* Each tab is underlined in its group's colour; the selected one is filled with the accent,
-     the colour of a selection. */
+  /* Each tab is underlined in its group's colour. The selected one is filled with the accent, the
+     colour of a selection, and its underline is the accent too: a group colour is only about 1.1:1
+     on that fill. The border keeps its width, so the tabs do not move. */
   .tabs [role='tab'] {
     background: var(--surface);
     border-color: var(--surface-raised);
@@ -610,6 +612,7 @@
 
   .tabs [role='tab'][aria-selected='true'] {
     background: var(--accent);
+    border-block-end-color: var(--accent);
     color: var(--on-accent);
     font-weight: 700;
   }
@@ -653,9 +656,12 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
-    inline-size: 100%;
+    /* The hover fill reaches past the text on both sides, and the text stays in line with the
+       panel's content. */
+    inline-size: calc(100% + 2 * var(--space-2));
+    margin-inline: calc(-1 * var(--space-2));
     border: 0;
-    padding-inline: 0;
+    padding-inline: var(--space-2);
     font-weight: inherit;
     text-align: start;
   }
@@ -690,6 +696,7 @@
   @media (min-width: 768px) {
     .summary {
       position: static;
+      border-block-end-color: var(--surface-raised);
     }
 
     .groups {
