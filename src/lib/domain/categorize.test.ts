@@ -152,8 +152,37 @@ describe('withCategory', () => {
   });
 
   it('adds settings for a category that had none, from the defaults', () => {
+    const next = withCategory(defaultSetup('p1'), 'c1', { locked: true });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, locked: true });
+  });
+
+  it('makes a newly sorted item unranked', () => {
     const next = withCategory(defaultSetup('p1'), 'c1', { tag: 'want' });
-    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'want' });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'want', unranked: true });
+  });
+
+  it.each(['want', 'excluded'] as const)(
+    'makes an item unranked in tier B when it moves to %s, and keeps its lock and minimum',
+    (tag) => {
+      const kept = { locked: true, minimumPerPeriod: milli(5000) };
+      const before = setupWith({ c1: { tag: 'need', tier: 'S', ...kept } });
+      const next = withCategory(before, 'c1', { tag });
+      expect(next.categories.c1).toEqual({ tag, tier: 'B', unranked: true, ...kept });
+    },
+  );
+
+  it.each<[string, Partial<CategorySetup>]>([
+    ['tier', { tier: 'S' }],
+    ['unranked mark', { unranked: true }],
+  ])('keeps the %s when the item gets the group it already has', (_, overrides) => {
+    const item: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, tag: 'need', ...overrides };
+    const next = withCategory(setupWith({ c1: item }), 'c1', { tag: 'need' });
+    expect(next.categories.c1).toEqual(item);
+  });
+
+  it('uses the tier of a patch that also changes the group', () => {
+    const next = withCategory(defaultSetup('p1'), 'c1', { tag: 'need', tier: 'A' });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'need', tier: 'A' });
   });
 
   it('changes only the given fields and leaves the old setup alone', () => {

@@ -33,7 +33,11 @@ export const GROUP_LABELS: Readonly<Record<Group, string>> = Object.freeze({
 /** What a category is tagged as. `excluded` categories stay out of the percentages. */
 export type Tag = Group | 'excluded';
 
-/** The flexibility tiers, from the one that changes least to the one that changes most. */
+/**
+ * The flexibility tiers, from the one that changes least to the one that changes most.
+ * `boostWeights` mirrors the weights by position in this list, so a new order can change the
+ * suggested amounts.
+ */
 export const TIERS = Object.freeze(['S', 'A', 'B', 'C', 'D'] as const);
 
 /** Flexibility tier: S changes least, D changes most. */
