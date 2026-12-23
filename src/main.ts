@@ -9,7 +9,9 @@ import { boot, shareLinkArrived } from './lib/state/boot';
 import { createYnabClient } from './lib/ynab/client';
 
 const FORGET_CHANNEL = 'budget-balancer';
+/** What a tab tells the others after its deletion: that it finished, or that it did not. */
 const FORGET_MESSAGE = 'forget';
+const FORGET_UNFINISHED_MESSAGE = 'forget-unfinished';
 
 const target = document.getElementById('app');
 if (!target) {
@@ -42,13 +44,14 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
     ...(tabs === null
       ? {}
       : {
-          announceForget: () => {
-            tabs.postMessage(FORGET_MESSAGE);
+          announceForget: (finished) => {
+            tabs.postMessage(finished ? FORGET_MESSAGE : FORGET_UNFINISHED_MESSAGE);
           },
         }),
   });
   tabs?.addEventListener('message', (event: MessageEvent) => {
     if (event.data === FORGET_MESSAGE) store.forgetDevice('other-tab');
+    if (event.data === FORGET_UNFINISHED_MESSAGE) store.forgetDevice('other-tab-unfinished');
   });
   // The store turns every expected failure into state the user sees; a rejection here is a bug,
   // already shown as "Something went wrong", and left for the browser to report in the console.

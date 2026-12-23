@@ -73,6 +73,41 @@ test("deletes this device's data from Setup and signs out", async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
 });
 
+test('an unfinished deletion offers it again and signs out the other tabs with no "deleted" notice', async ({
+  page,
+  context,
+}) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+  const other = await context.newPage();
+  await mockYnab(other);
+  await connect(other);
+  await expect(other.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+
+  // The first tab's browser refuses every deletion; the other tab's does not.
+  await page.evaluate(() => {
+    Storage.prototype.removeItem = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+  });
+  await page.getByRole('button', { name: /^Setup/ }).click();
+  await page.getByRole('button', { name: 'Delete my data on this device' }).click();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+
+  await expect(page.getByRole('alert')).toContainText('could not be deleted');
+  await expect(page.getByRole('button', { name: 'Delete my data on this device' })).toBeVisible();
+  await expect(other.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
+  await expect(other.getByText('has been deleted')).toHaveCount(0);
+  const left = await other.evaluate(() => [
+    ...Object.keys(localStorage),
+    ...Object.keys(sessionStorage),
+  ]);
+  expect(left).toEqual([]);
+});
+
 test('deleting in one tab signs out the other tabs too', async ({ page, context }) => {
   await mockYnab(page);
   await connect(page);
