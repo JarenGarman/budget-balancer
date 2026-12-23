@@ -108,8 +108,9 @@
   }
 
   /**
-   * Only for the keyboard: a press gives a button the focus before the release. A scroll at that
-   * moment would move the button away from the pointer, and the press would do nothing.
+   * Not for a press on a button, which gets the focus before the release: a scroll at that moment
+   * would move the button away from the pointer, and the press would do nothing. A text field
+   * matches `:focus-visible` on a press too, and can scroll: it has the focus already.
    */
   function onFocusIn(event: FocusEvent): void {
     const { target } = event;

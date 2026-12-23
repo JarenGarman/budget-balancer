@@ -46,7 +46,8 @@
 </div>
 
 <style>
-  /* Six buttons of 44 px and five gaps of 4 px fit in one row at 320 px. They wrap at large text. */
+  /* Six buttons of 44 px and five gaps of 4 px fit in one row of the docked panel at 320 px. They
+     wrap at large text, and at 320 px if the panel is not docked. */
   .tiers {
     display: flex;
     flex-wrap: wrap;
@@ -71,7 +72,7 @@
 
   /* Forced colours (Windows High Contrast) drop the Mauve fill, so the selection would look like
      the rest. Fill it with the user's own Highlight colours instead. An outline would hide the
-     focus ring, which sits on the pressed button after a click. */
+     focus ring, which the pressed button can also have. */
   @media (forced-colors: active) {
     .tiers [aria-pressed='true'] {
       forced-color-adjust: none;

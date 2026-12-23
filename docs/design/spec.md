@@ -149,7 +149,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 | TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                                                                                                                                   |
 | No goal                                                                  | $0, listed                                                                                                                                                                                                                                       |
 
-- Snoozed goals count normally and show a "snoozed" badge.
+- Snoozed goals count normally. The Untagged list and the item panel (§5.10) show a "Snoozed" badge;
+  the boards do not.
 - A goal whose data cannot be read (no target amount, a negative target, a TBD with no date,
   or a dated goal with no months left) is treated like a TB goal and flagged with the reason.
   It is never given a guessed amount.
@@ -190,8 +191,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Each group shows its items on a **tier board** (ADR 0019): a lane for locked items, a lane for each
   tier, and "To rank" for unranked items. Items that suggestions cannot change are below, in "No tier
   needed". The planning amount of a target-balance goal (§5.7) is there too.
-- The board says how many of its items can change. An item cannot change if it is locked or its tier
-  has weight 0.
+- The board says how many of the items in its lanes and in "To rank" can change. An item cannot change
+  if it is locked or its tier has weight 0.
 - The tier and lock buttons are in the item panel (§5.10). A tier choice also removes the lock.
 
 ### 5.7 Suggestion engine (pure function, heavily unit-tested)

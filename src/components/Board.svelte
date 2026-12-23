@@ -1,7 +1,7 @@
 <!--
   The tier board of one group (spec §5.6): a lane for locked items and for each tier, a tray of the
   items to rank, and a part for the items that suggestions cannot change. Each item is a button that
-  selects it; its controls are elsewhere (`ItemPanel`).
+  selects it; its controls are elsewhere (`ItemPanel`), except "Planning amount".
 -->
 <script lang="ts">
   import { boardOf, changeable } from '../lib/domain/board';
@@ -26,7 +26,7 @@
     /** The tier weights, to say how many items suggestions can change. */
     weights: TierWeights;
     selectedId: string | null;
-    /** The items that have a proposed goal. */
+    /** The items that have a proposed goal which YNAB does not have yet. */
     changedIds: ReadonlySet<string>;
     onselect: (id: string) => void;
     onupdate: (id: string, patch: CategoryPatch) => void;

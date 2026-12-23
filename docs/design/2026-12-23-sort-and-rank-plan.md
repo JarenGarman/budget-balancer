@@ -293,7 +293,8 @@ it('after a sort in the Untagged list, moves the focus to the item on its board'
 - [ ] **Step 8: Use the boards in `Workspace.svelte`.** Selection is `let selectedId = $state<string | null>(null)`.
       Below 1024 px the panel is `position: sticky; bottom: 0` only for `(min-height: 37.5rem)`, and its height
       goes into `scroll-padding-bottom`, as `scroll-padding-top` does for the summary. From 1024 px it is in the
-      side panel, between the summary and Changes. Delete `GroupPanel`.
+      side panel, between the summary and Changes. Delete `GroupPanel`. _As built: a script scrolls the
+      focused item clear of the panel, not `scroll-padding-bottom` (ADR 0019)._
 
 - [ ] **Step 9: Update the e2e tests**, then add these:
 

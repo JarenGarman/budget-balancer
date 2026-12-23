@@ -14,12 +14,18 @@ approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-rank-design.
 
 - Each group shows a **tier board**: a lane for locked items, a lane for each tier, and a list of the
   items to rank. Items that suggestions cannot change are in a separate list below, with no tier.
-- An item on a board is one button. It selects the item and opens the **item panel**, which holds all
-  the controls of that item. Only one item has controls on screen at a time.
+- An item on a board is one button. It selects the item and opens the **item panel**, which holds the
+  controls of that item. Only one item has its panel on screen at a time. "Planning amount" is not in
+  the panel. It stays on the board, below its item.
 - The tiers and the lock are plain buttons with `aria-pressed`, not a radio group. In a radio group, an
   arrow key selects at once
   ([WAI-ARIA radio group pattern](https://www.w3.org/WAI/ARIA/apg/patterns/radio/)). On a board, that
   would move the item at each key press.
+- A tier or the lock is one choice of six. Thus a tier choice removes the lock, and a second press on
+  the lock does nothing. In the goal rows, the lock was a toggle that did not change the tier.
+- Each tier label has its group's colour at one of five strengths. ADR 0013 rejected a colour for each
+  tier, because five more colours become busy next to three group colours. Here there is no new colour,
+  and the letter shows the tier too.
 - The selected item has `aria-current`, not `aria-pressed`, because a second press does not undo the
   selection. "Close" does.
 - "Move to…" opens a list of places and replaces the group menu. A move to another group makes the item
@@ -29,8 +35,8 @@ approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-rank-design.
   Its height leaves room for an item below the pinned summary, so it does not cover the focused item
   ([WCAG 2.2 SC 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)).
 - When keyboard focus goes to an item that the panel or the summary covers, the page scrolls the item
-  clear. For a pointer press, the page does not scroll. A scroll between the press and the release
-  would move the button away from the pointer, and the press would do nothing.
+  clear. For a press on a button, the page does not scroll. A scroll between the press and the
+  release would move the button away from the pointer, and the press would do nothing.
 
 ## Alternatives
 

@@ -6,7 +6,7 @@
     row: CategoryRow;
     /** Whether this is the item whose controls are open. */
     selected: boolean;
-    /** Whether the preview proposes a new goal for the item. */
+    /** Whether the item has a proposed goal which YNAB does not have yet. */
     changed?: boolean;
     onselect: () => void;
   }

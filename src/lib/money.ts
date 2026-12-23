@@ -21,7 +21,8 @@ function assertMilli(name: string, value: number): void {
  *
  * It does not check the safe integer range. The schemas already refuse amounts past it, and a
  * total of YNAB amounts can still pass it; the guards that turn that into a notice (such as the
- * income, split and suggestion total checks, and GoalRow's "too large") stay where they are.
+ * income, split and suggestion total checks, and the "too large per month" of a goal) stay where
+ * they are.
  *
  * @param value - An amount in milliunits.
  * @returns `value`, unchanged.
