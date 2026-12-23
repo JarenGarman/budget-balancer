@@ -77,7 +77,7 @@ const EVENTS = {
   'storage.entry_not_saved': ['entry', 'errorName'],
   /** Storage failed during a step, so the app shows its storage error. */
   'storage.failed': ['errorName'],
-  /** Deleting this device's data did not finish; the user is offered it again. */
+  /** One storage refused to delete this app's data; the user is offered the deletion again. */
   'storage.forget_failed': ['errorName'],
 } as const satisfies Record<string, readonly LogField[]>;
 

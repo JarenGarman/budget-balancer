@@ -86,7 +86,8 @@ export type ShownYnabError = Exclude<YnabError, { kind: 'aborted' } | { kind: 'u
  * - `auth`: the OAuth redirect was rejected.
  * - `ynab`: a YNAB request failed.
  * - `storage`: the browser refused to read or write site storage (blocked, or full).
- * - `forget`: the browser refused to delete some of this app's data ({@link AppStore.forgetDevice}).
+ * - `forget`: some of this app's data could not be deleted ({@link AppStore.forgetDevice}): the
+ *   browser refused, or a bug, which is rethrown as for `unexpected`.
  * - `unexpected`: a bug; the error itself is rethrown so it reaches the console.
  */
 export type AppError =
@@ -121,15 +122,18 @@ export interface AppDeps {
   /** Sends the browser to YNAB's login (`beginLogin`); `null` when the build has no client ID. */
   beginLogin: (() => void) | null;
   /**
-   * Tells the app's other open tabs that the user deleted this device's data, so they delete
-   * theirs too and stop writing (`BroadcastChannel` in the app). Optional: tests and browsers
-   * without a channel leave it out.
+   * Tells the app's other open tabs that the user asked to delete this device's data, so they
+   * delete theirs too and stop writing (`BroadcastChannel` in the app). `finished` says whether
+   * this tab's deletion did. Optional: tests and browsers without a channel leave it out.
    */
-  announceForget?: () => void;
+  announceForget?: (finished: boolean) => void;
 }
 
-/** Where a deletion came from: this tab's control, or another tab's announcement. */
-export type ForgetOrigin = 'here' | 'other-tab';
+/**
+ * Where a deletion came from: this tab's control, or another tab's announcement. With
+ * `other-tab-unfinished`, the other tab's own deletion did not finish (`announceForget`).
+ */
+export type ForgetOrigin = 'here' | 'other-tab' | 'other-tab-unfinished';
 
 const NO_PROBLEMS: LoadProblems = { setup: null, preview: null };
 const ALL_SAVED: Unsaved = { setup: false, preview: false };
@@ -191,7 +195,8 @@ export class AppStore {
 
   /**
    * This device's data was just deleted ({@link forgetDevice}) and the app is signed out; cleared
-   * on the next connect.
+   * on the next connect. Not set if another tab said that its deletion did not finish: that tab may
+   * still hold data.
    */
   get forgotten(): boolean {
     return this.#forgotten && this.phase === 'signed-out';
@@ -326,10 +331,12 @@ export class AppStore {
    * Deletes this app's data from the browser (token, login state, setup, preview, last plan, held
    * share link) and signs out, as the privacy policy promises. The view is cleared and any request
    * in flight cancelled (its result dropped) before the deletion is tried. The token's storage is
-   * cleared first, and every storage is tried. If every failed deletion is a browser refusal, the
-   * app shows a `forget` error, which says the deletion did not finish; if any storage throws
-   * another error, that error becomes `unexpected` and is rethrown, even when another storage
-   * refused. After a deletion made here, the other tabs are told (`announceForget`).
+   * cleared first, and every storage is tried. If any storage fails, the app shows a `forget`
+   * error, which says the deletion did not finish and offers it again; the held link may remain.
+   * Each browser refusal is logged. After a deletion made here, the other tabs are told, and told
+   * whether it finished (`announceForget`).
+   *
+   * @throws the first error that is not a browser refusal (a bug), after the steps above.
    */
   forgetDevice(origin: ForgetOrigin = 'here'): void {
     this.#cancel();
@@ -337,21 +344,25 @@ export class AppStore {
     this.plans = [];
     this.#heldInMemory = null;
     this.#forgotten = false;
+    let finished = false;
     try {
       forgetAppData([this.#deps.session, this.#deps.storage]);
+      finished = true;
+      // Only once the deletion has worked: if it did not finish, the held link may remain.
+      this.#linkHeld = false;
+      this.error = null;
+      this.phase = 'signed-out';
+      this.#forgotten = origin !== 'other-tab-unfinished';
     } catch (error) {
-      if (!(error instanceof DOMException)) this.#fail(error);
-      log('warn', 'storage.forget_failed', { errorName: errorName(error) });
       this.error = { source: 'forget' };
       this.phase = 'error';
-      return;
+      // `forgetAppData` has logged each refusal. A bug must still reach the console.
+      if (!(error instanceof DOMException)) throw error;
+    } finally {
+      // Also when the deletion did not finish: a tab that is not told stays signed in, and its next
+      // edit writes the data back.
+      if (origin === 'here') this.#deps.announceForget?.(finished);
     }
-    // Only once the deletion has worked: if it did not finish, the held link may remain.
-    this.#linkHeld = false;
-    this.error = null;
-    this.phase = 'signed-out';
-    this.#forgotten = true;
-    if (origin === 'here') this.#deps.announceForget?.();
   }
 
   /** Goes back to the plan picker, keeping the plan list already loaded. */
