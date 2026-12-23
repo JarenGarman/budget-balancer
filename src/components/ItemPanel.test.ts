@@ -162,6 +162,30 @@ describe('ItemPanel', () => {
     expect(onupdate).not.toHaveBeenCalled();
   });
 
+  it('stays open for one press of Close when an amount was refused, and goes to that field', async () => {
+    const { onclose } = renderPanel();
+    await commitText(field(NEW_GOAL), '1,5x');
+    await fireEvent.click(button('Close'));
+    expect(onclose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field(NEW_GOAL));
+
+    // Other refused text is a new error, so the user sees that one too.
+    await commitText(field(NEW_GOAL), '1,6x');
+    await fireEvent.click(button('Close'));
+    expect(onclose).not.toHaveBeenCalled();
+
+    await fireEvent.click(button('Close'));
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it('closes at once when the error was on the screen before the press', async () => {
+    const { onclose } = renderPanel();
+    await commitText(field(NEW_GOAL), '1,5x');
+    await fireEvent.pointerDown(button('Close'));
+    await fireEvent.click(button('Close'));
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
   it('closes', async () => {
     const { onclose } = renderPanel();
     await fireEvent.click(button('Close'));

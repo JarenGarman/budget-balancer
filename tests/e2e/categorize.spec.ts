@@ -315,3 +315,36 @@ test('after the docked panel closes, focus still scrolls clear of the pinned sum
   );
   expect(gap).toBeGreaterThanOrEqual(0);
 });
+
+test('Close saves a typed amount, and shows a refused one before it drops it', async ({
+  page,
+  hasTouch,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000, { [GROCERIES_ID]: need });
+  await connect(page);
+  const panel = await openItem(page, GROCERIES);
+  const minimum = panel.getByRole('textbox', { name: 'Minimum' });
+  const close = panel.getByRole('button', { name: 'Close' });
+  const press = () => (hasTouch ? close.tap() : close.click());
+  const type = async (text: string) => {
+    await minimum.press('ControlOrMeta+a');
+    await minimum.pressSequentially(text);
+  };
+
+  // The field still has the focus, so the press also commits the text. The error can then push
+  // "Close" away from the pointer, so only the error is sure to show, and not where the focus is.
+  await type('1,5x');
+  await press();
+  await expect(panel.getByText('Enter an amount like 40 or 40.50.')).toBeVisible();
+  await press();
+  await expect(panel).toBeHidden();
+
+  await openItem(page, GROCERIES);
+  await expect(minimum).toHaveValue('0');
+  await type('40');
+  await press();
+  await expect(panel).toBeHidden();
+  await openItem(page, GROCERIES);
+  await expect(minimum).toHaveValue('40');
+});

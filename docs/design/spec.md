@@ -284,6 +284,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   panel and the summary.
 - When the panel opens, the focus moves to the item's name. "Close" moves the focus back to the item. A
   live region says each move, tier and lock.
+- An amount that the panel refuses does not go away without a message. If a press on "Close" or on
+  another item is what shows the error, the panel stays open. The next press drops the amount.
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver. When a message gives the
   result of a deletion (§5.11), the focus moves to that message.

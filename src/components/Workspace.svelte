@@ -245,7 +245,7 @@
   let selectedRow = $derived(
     rows.find((r) => r.id === selectedId && r.place !== 'untagged') ?? null,
   );
-  let itemPanel = $state<{ focusName: () => void }>();
+  let itemPanel = $state<{ focusName: () => void; canLeave: () => boolean }>();
 
   // A reload or an import can take the selected item away. Forget it then, so that the panel does
   // not open by itself if the item comes back.
@@ -305,8 +305,12 @@
     void focusItem(id);
   }
 
-  /** Opens the item panel, with the focus on the item's name. */
+  /**
+   * Opens the item panel, with the focus on the item's name. If the panel of another item has a
+   * refused amount, the first press shows that error instead (see `canLeave`).
+   */
   async function select(id: string): Promise<void> {
+    if (id !== selectedId && itemPanel?.canLeave() === false) return;
     selectedId = id;
     openTabOf(id);
     await tick();

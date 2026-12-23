@@ -865,6 +865,10 @@ describe('Workspace', () => {
       await commitText(minimum('Groceries', 'week'), 'abc');
       expect(minimum('Groceries', 'week').getAttribute('aria-invalid')).toBe('true');
 
+      // The first press goes to the refused amount, so that it does not go away with no message.
+      await fireEvent.click(item('Rent'));
+      expect(document.activeElement).toBe(minimum('Groceries', 'week'));
+
       // Both items have a minimum of $0, so the field's saved value does not change.
       await fireEvent.click(item('Rent'));
       expect(minimum('Rent', 'month')).toHaveProperty('value', '0');

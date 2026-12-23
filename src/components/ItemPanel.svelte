@@ -47,12 +47,37 @@
   let snoozed = $derived(row.goal.kind !== 'none' && row.goal.snoozed);
 
   let moving = $state(false);
+  let section: HTMLElement;
   let heading: HTMLHeadingElement;
   let moveButton = $state<HTMLButtonElement>();
 
   /** Moves the focus to the item's name. */
   export function focusName(): void {
     heading.focus();
+  }
+
+  /** The refused amounts whose errors the user has seen. */
+  let seen = '';
+
+  function refusedInputs(): HTMLInputElement[] {
+    return [...section.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]')];
+  }
+
+  const textsOf = (inputs: readonly HTMLInputElement[]) => inputs.map((i) => i.value).join('\n');
+
+  /**
+   * Whether the panel can go away. A refused amount goes away with it, and the press that closes
+   * the panel can be what commits the amount. Then the user has not seen the error, so this moves
+   * the focus to that field and answers `false`. The next try answers `true`: the user does not
+   * have to correct an amount that they do not want.
+   */
+  export function canLeave(): boolean {
+    const refused = refusedInputs();
+    const [first] = refused;
+    if (first === undefined || textsOf(refused) === seen) return true;
+    seen = textsOf(refused);
+    first.focus();
+    return false;
   }
 
   function move(tag: Tag): void {
@@ -70,7 +95,14 @@
   const uid = $props.id();
 </script>
 
-<section aria-labelledby="{uid}-name">
+<!-- A press starts before the field loses the focus, so errors that show now are not from it. -->
+<svelte:document
+  onpointerdown={() => {
+    seen = textsOf(refusedInputs());
+  }}
+/>
+
+<section aria-labelledby="{uid}-name" bind:this={section}>
   <div class="heading">
     <h3 id="{uid}-name" tabindex="-1" bind:this={heading}>{row.name}</h3>
     {#if snoozed}
@@ -137,7 +169,14 @@
       >
         Move to…
       </button>
-      <button type="button" onclick={onclose}>Close</button>
+      <button
+        type="button"
+        onclick={() => {
+          if (canLeave()) onclose();
+        }}
+      >
+        Close
+      </button>
     </div>
   {/if}
 </section>
