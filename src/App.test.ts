@@ -28,6 +28,21 @@ function signedOutStore(
   });
 }
 
+/** Makes `storage` refuse each deletion. */
+function refuseDeletions(storage: Storage): void {
+  storage.removeItem = () => {
+    throw new DOMException('blocked', 'SecurityError');
+  };
+}
+
+/** Opens the delete question on the current screen and confirms it. */
+async function deleteMyData(): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
+  await tick();
+  await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  await tick();
+}
+
 describe('App', () => {
   it('renders the app heading', () => {
     render(App, { store: signedOutStore() });
@@ -112,7 +127,10 @@ describe('App', () => {
     ynab.plans = { ok: false, error: { kind: 'network' } };
     await store.start('');
     render(App, { store });
-    expect(screen.getByRole('alert').textContent).toContain('Could not reach YNAB');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Could not reach YNAB');
+    // Only a failed deletion moves the focus to this message.
+    expect(document.activeElement).not.toBe(alert);
 
     ynab.plans = { ok: true, value: [] };
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -207,5 +225,57 @@ describe('App', () => {
     await tick();
     expect(storage.length).toBe(0);
     expect(screen.getByText(/has been deleted/).getAttribute('role')).toBe('status');
+  });
+
+  it('moves the focus to the message after each failed deletion', async () => {
+    const storage = new FakeStorage();
+    storage.setItem('bb:setup:p1', '{}');
+    refuseDeletions(storage);
+    const store = createAppStore({
+      storage,
+      session: new FakeStorage(),
+      client: new FakeYnab().client,
+      now: () => 0,
+      beginLogin: vi.fn(),
+    });
+    await store.start('');
+    render(App, { store });
+
+    await deleteMyData();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('could not be deleted');
+    expect(document.activeElement).toBe(alert);
+
+    // The question moves the focus to Cancel, which is then removed with the question.
+    await deleteMyData();
+    expect(document.activeElement).toBe(screen.getByRole('alert'));
+  });
+
+  it('moves the focus to the message when a deletion from Setup fails', async () => {
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [] });
+    await rig.store.start('');
+    refuseDeletions(rig.storage);
+    render(App, { store: rig.store });
+    await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
+
+    await deleteMyData();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('could not be deleted');
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('moves the focus to the message when a deletion from another tab fails here', async () => {
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [] });
+    await rig.store.start('');
+    refuseDeletions(rig.storage);
+    render(App, { store: rig.store });
+
+    rig.store.forgetDevice('other-tab');
+    await tick();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('could not be deleted');
+    expect(document.activeElement).toBe(alert);
   });
 });

@@ -23,6 +23,14 @@
         }
       : null,
   );
+
+  let failureNote = $state<HTMLParagraphElement>();
+
+  // The Delete button may have just left the page with the focus, so move the focus to the outcome.
+  // Each failed deletion sets a new error object, so this also runs when the message stays the same.
+  $effect(() => {
+    if (store.error?.source === 'forget') failureNote?.focus();
+  });
 </script>
 
 <header class="app-header">
@@ -52,7 +60,7 @@
     <Workspace {store} />
   {:else if store.phase === 'error' && store.error !== null}
     <section class="failure">
-      <p role="alert">{appErrorMessage(store.error)}</p>
+      <p role="alert" tabindex="-1" bind:this={failureNote}>{appErrorMessage(store.error)}</p>
       {#if store.error.source === 'ynab'}
         <button
           type="button"
