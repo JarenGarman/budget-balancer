@@ -4,7 +4,7 @@
  * selections and focus visible, and nothing scrolls sideways.
  */
 import type { Locator, Page } from '@playwright/test';
-import { connect, expect, mockYnab, seedSetup, test } from './fixtures';
+import { connect, expect, mockYnab, openItem, seedSetup, test } from './fixtures';
 
 /** One computed style property of the element. */
 async function styleOf(locator: Locator, property: string): Promise<string> {
@@ -190,6 +190,7 @@ async function tokenColour(page: Page, token: string): Promise<string> {
 }
 
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
+const RENT = 'Rent (monthly, NEED)';
 const CAR_LOAN_ID = '00000000-0000-4000-8000-000000000304';
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const settings = { tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
@@ -305,6 +306,7 @@ test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page })
   }
   await expect(page.getByRole('button', { name: 'Add income source' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Save shares' })).toBeVisible();
+  await openItem(page, RENT);
   // Against the layout viewport (clientWidth): on a touch device the visual viewport can widen
   // to fit wide content, so innerWidth could hide an overflow.
   const overflow = (): Promise<number> =>
@@ -380,14 +382,31 @@ test.describe('forced colours', () => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
     await connect(page);
-    const tiers = page.getByRole('radiogroup', { name: /Rent/ });
-    const selected = tiers.getByRole('radio', { name: 'B', exact: true });
+    const panel = await openItem(page, RENT);
+    const selected = panel.getByRole('button', { name: `Tier B for ${RENT}` });
+    await expect(selected).toHaveAttribute('aria-pressed', 'true');
     await selected.focus();
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expectFocusRing(selected);
     expect(await styleOf(selected, 'background-color')).toBe(await systemColour(page, 'Highlight'));
     expect(await styleOf(selected, 'color')).toBe(await systemColour(page, 'HighlightText'));
+  });
+
+  test('the selected item uses the theme highlight and keeps its focus ring', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    await openItem(page, RENT);
+    const item = page.getByRole('button', { name: RENT, exact: true });
+    await expect(item).toHaveAttribute('aria-current', 'true');
+    await item.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expectFocusRing(item);
+    expect(await styleOf(item, 'background-color')).toBe(await systemColour(page, 'Highlight'));
+    expect(await styleOf(item, 'color')).toBe(await systemColour(page, 'HighlightText'));
   });
 
   test('a selected tab uses the theme highlight and keeps its focus ring', async ({ page }) => {

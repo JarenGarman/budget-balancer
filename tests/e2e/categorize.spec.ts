@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, test } from './fixtures';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, openItem, seedSetup, test } from './fixtures';
 
 /**
  * Saves a setup with $10,000 a month of income for the Household plan, and opens that plan on
@@ -103,28 +103,186 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
         // WebKit's Tab order skips buttons, so Shift+Tab eventually leaves for <body>.
         inPage: document.activeElement !== document.body,
         focusedTop: box(document.activeElement)?.top ?? 0,
+        // From 768 px the summary is not pinned: it scrolls past the top with the page.
+        pins: [...document.querySelectorAll('.summary')].some(
+          (el) => getComputedStyle(el).position === 'sticky',
+        ),
         pinnedTop: box(document.querySelector('.summary'))?.top ?? 0,
         pinnedBottom: box(document.querySelector('.summary'))?.bottom ?? 0,
       };
     });
     if (!state.inPage) break;
-    const sticky = state.pinnedTop <= 1 && state.pinnedBottom > 0;
-    if (sticky) expect(state.focusedTop).toBeGreaterThanOrEqual(state.pinnedBottom - 1);
+    const pinned = state.pins && state.pinnedTop <= 1 && state.pinnedBottom > 0;
+    if (pinned) expect(state.focusedTop).toBeGreaterThanOrEqual(state.pinnedBottom - 1);
   }
 });
 
+const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
+const GROCERIES = 'Groceries (weekly, cadence 2)';
+const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
+
 test('saves a minimum typed in the goal’s own period', async ({ page }) => {
   await mockYnab(page);
-  await seedIncome(page);
+  await seedSetup(page, 10_000_000, { [GROCERIES_ID]: need });
   await connect(page);
   const minimum = page.getByRole('textbox', {
-    name: 'Minimum for Groceries (weekly, cadence 2) (dollars per week)',
+    name: `Minimum for ${GROCERIES} (dollars per week)`,
   });
+  await openItem(page, GROCERIES);
   await minimum.fill('40.');
   await minimum.press('Enter');
   await minimum.blur();
   await expect(minimum).toHaveAttribute('aria-invalid', 'false');
 
   await page.reload();
+  await openItem(page, GROCERIES);
   await expect(minimum).toHaveValue('40');
+});
+
+test('ranks an item, moves it to another group and finds it there after a reload', async ({
+  page,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000, { [GROCERIES_ID]: { ...need, unranked: true } });
+  await connect(page);
+  const item = page.getByRole('button', { name: GROCERIES, exact: true });
+  const list = (name: string) => page.getByRole('list', { name });
+  await expect(list('To rank (1)').getByRole('button')).toHaveText(GROCERIES);
+
+  const panel = await openItem(page, GROCERIES);
+  await panel.getByRole('button', { name: `Tier S for ${GROCERIES}` }).click();
+  await expect(list('Tier S').getByRole('button')).toHaveText(GROCERIES);
+  await expect(page.getByText(`${GROCERIES} placed in S.`)).toBeAttached();
+
+  // A tier compares the items of one group, so the item is unranked in its new group.
+  await panel.getByRole('button', { name: 'Move to…' }).click();
+  await panel.getByRole('button', { name: 'Wants' }).click();
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(list('To rank (1)').getByRole('button')).toHaveText(GROCERIES);
+
+  await panel.getByRole('button', { name: 'Close' }).click();
+  await expect(item).toBeFocused();
+
+  await page.reload();
+  const wants = page.getByRole('tab', { name: 'Wants' });
+  if ((await wants.count()) > 0) await wants.click();
+  await expect(list('To rank (1)').getByRole('button')).toHaveText(GROCERIES);
+});
+
+// Review Focus 4 of the build plan.
+test('a full board wraps at 320 px and the controls never cover the focused item', async ({
+  page,
+}) => {
+  const ynab = await mockYnab(page);
+  const ids = Array.from(
+    { length: 40 },
+    (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
+  );
+  const longName = 'Household'.repeat(7).slice(0, 60);
+  ids.forEach((id, i) => {
+    ynab.addCategory(id, i === 20 ? longName : `Item ${String(i + 1)}`);
+  });
+  await seedSetup(
+    page,
+    10_000_000,
+    Object.fromEntries(
+      ids.map((id, i) => [
+        id,
+        { ...need, tier: ['S', 'A', 'B', 'C', 'D'][i % 5], locked: i % 7 === 0 },
+      ]),
+    ),
+  );
+  await page.setViewportSize({ width: 320, height: 640 });
+  await connect(page);
+  // With the keyboard, because the page scrolls an item clear only for keyboard focus.
+  await page.getByRole('button', { name: 'Item 1', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Item 1', exact: true })).toBeFocused();
+
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  const tiers = page.getByRole('button', { name: /^(Tier [SABCD] for|Lock) Item 1$/ });
+  await expect(tiers).toHaveCount(6);
+  const tops = await tiers.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
+  expect(new Set(tops).size).toBe(1);
+
+  // Down through the board, then back up: each focused item is between the pinned summary and the
+  // docked panel.
+  const board = page.getByRole('tabpanel');
+  const items = board.getByRole('button');
+  await expect(items).toHaveCount(40);
+  for (const direction of ['down', 'up'] as const) {
+    const order = Array.from({ length: 40 }, (_, i) => (direction === 'down' ? i : 39 - i));
+    for (const at of order) {
+      await items.nth(at).focus();
+      const box = await page.evaluate(() => {
+        const rect = (selector: string) =>
+          document.querySelector(selector)?.getBoundingClientRect();
+        const focused = document.activeElement?.getBoundingClientRect();
+        return {
+          top: (focused?.top ?? 0) - (rect('.summary')?.bottom ?? 0),
+          bottom: (rect('.item-panel')?.top ?? 0) - (focused?.bottom ?? 0),
+        };
+      });
+      expect(
+        box.bottom,
+        `item ${String(at)}, going ${direction}, above the panel`,
+      ).toBeGreaterThanOrEqual(0);
+      expect(
+        box.top,
+        `item ${String(at)}, going ${direction}, below the summary`,
+      ).toBeGreaterThanOrEqual(0);
+    }
+  }
+
+  // The panel stays in place, so focus inside it must not move the page behind it.
+  await openItem(page, longName);
+  const scrolled = await page.evaluate(() => {
+    const before = window.scrollY;
+    return [...document.querySelectorAll<HTMLElement>('.item-panel :is(button, input)')].map(
+      (control) => {
+        control.focus();
+        return window.scrollY - before;
+      },
+    );
+  });
+  expect(scrolled.length).toBeGreaterThan(8);
+  expect(new Set(scrolled)).toEqual(new Set([0]));
+});
+
+test('an item that the docked panel or the pinned summary covers in part takes a press', async ({
+  page,
+  hasTouch,
+}) => {
+  const ynab = await mockYnab(page);
+  const ids = Array.from(
+    { length: 40 },
+    (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
+  );
+  ids.forEach((id, i) => {
+    ynab.addCategory(id, `Item ${String(i + 1)}`);
+  });
+  await seedSetup(page, 10_000_000, Object.fromEntries(ids.map((id) => [id, need])));
+  await page.setViewportSize({ width: 402, height: 874 });
+  await connect(page);
+
+  for (const [edge, name] of [
+    ['.item-panel', 'Item 20'],
+    ['.summary', 'Item 21'],
+  ] as const) {
+    await openItem(page, 'Item 1');
+    // Scroll until only 8 px of the item shows, then press there. A locator would scroll first.
+    const at = await page.getByRole('button', { name, exact: true }).evaluate((item, selector) => {
+      const cover = document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect();
+      const atBottom = selector === '.item-panel';
+      const before = item.getBoundingClientRect();
+      window.scrollBy(0, atBottom ? before.top - cover.top + 8 : before.bottom - cover.bottom - 8);
+      const { left, top, bottom } = item.getBoundingClientRect();
+      return { x: left + 20, y: atBottom ? top + 4 : bottom - 4 };
+    }, edge);
+    if (hasTouch) await page.touchscreen.tap(at.x, at.y);
+    else await page.mouse.click(at.x, at.y);
+    await expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
+  }
 });

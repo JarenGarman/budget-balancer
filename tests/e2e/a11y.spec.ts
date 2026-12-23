@@ -7,11 +7,14 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { encodeShareFragment } from '../../src/lib/setup/share';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
+import { connect, expect, HOUSEHOLD_ID, mockYnab, openItem, seedSetup, test } from './fixtures';
 import { milli } from '../../src/lib/money';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
+const PHONE_ID = '00000000-0000-4000-8000-000000000303';
+const COFFEE_ID = '00000000-0000-4000-8000-000000000404';
+const FUND_ID = '00000000-0000-4000-8000-000000000602';
 
 /** Fails the test on any WCAG 2.2 AA violation that axe finds on the page as it is now. */
 async function expectAccessible(page: Page): Promise<void> {
@@ -108,6 +111,32 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(tabs.nth(i)).toHaveAttribute('aria-selected', 'true');
         await expectAccessible(page);
       }
+    });
+
+    test('the boards with an item of each kind, and the item panel', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 1_000_000, {
+        [RENT_ID]: { ...need, locked: true },
+        [GROCERIES_ID]: { ...need, tier: 'S' },
+        [PHONE_ID]: { ...need, unranked: true },
+        [FUND_ID]: need,
+        [COFFEE_ID]: { ...need, tag: 'excluded' },
+      });
+      await connect(page);
+      // Every tier has its own colour, so put the selected item in each one.
+      const panel = await openItem(page, 'Phone (monthly, MF)');
+      for (const tier of ['S', 'A', 'B', 'C', 'D']) {
+        await panel.getByRole('button', { name: `Tier ${tier} for Phone` }).click();
+        await expect(page.getByRole('list', { name: `Tier ${tier}` })).toContainText('Phone');
+      }
+      await expectAccessible(page);
+
+      await panel.getByRole('button', { name: 'Move to…' }).click();
+      await expect(panel.getByRole('group', { name: 'Move Phone' })).toBeFocused();
+      await expectAccessible(page);
+
+      await openItem(page, 'Coffee (no goal)');
+      await expectAccessible(page);
     });
 
     test('the workspace when the connection has expired', async ({ page }) => {

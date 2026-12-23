@@ -16,6 +16,8 @@ import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
 import { loadPreview } from '../lib/setup/storage';
 import { milli } from '../lib/money';
+import { DEFAULT_CATEGORY_SETUP, withCategory } from '../lib/domain/categorize';
+import type { CategorySetup } from '../lib/domain/types';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -31,6 +33,16 @@ async function ready(planNames?: string[], storage?: FakeStorage): Promise<Store
 
 function panel(name: string): HTMLElement {
   return screen.getByRole('region', { name });
+}
+
+/** The button of an item on a board or in the Excluded row. */
+function item(name: string): HTMLElement {
+  return screen.getByRole('button', { name });
+}
+
+/** The item's name in the item panel, which takes the focus when the panel opens. */
+function itemName(name: string): HTMLElement {
+  return within(panel(name)).getByRole('heading', { name });
 }
 
 describe('Workspace', () => {
@@ -249,8 +261,13 @@ describe('Workspace', () => {
   });
 
   describe('categorizing', () => {
-    /** A plan with a $500/month Rent goal, a Coffee category with no goal, and $1,000 income. */
-    async function categorized(): Promise<StoreRig> {
+    /**
+     * A plan with a $500/month Rent goal, a Coffee category with no goal, and $1,000 income. Items
+     * are untagged unless `categories` gives them settings, which are added to the defaults.
+     */
+    async function categorized(
+      categories: Record<string, Partial<CategorySetup>> = {},
+    ): Promise<StoreRig> {
       const rig = storeRig();
       rig.ynab.categories.set('p1', {
         ok: true,
@@ -267,6 +284,12 @@ describe('Workspace', () => {
       await rig.store.start('');
       rig.store.updateSetup((s) => ({
         ...s,
+        categories: Object.fromEntries(
+          Object.entries(categories).map(([id, saved]) => [
+            id,
+            { ...DEFAULT_CATEGORY_SETUP, ...saved },
+          ]),
+        ),
         incomeSources: [
           {
             id: 's1',
@@ -281,7 +304,14 @@ describe('Workspace', () => {
       return rig;
     }
 
-    it('moves a tagged category into its group and updates the summary', async () => {
+    /** Sorts Rent in the Untagged list. */
+    async function sortRent(tag: string): Promise<void> {
+      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
+        target: { value: tag },
+      });
+    }
+
+    it('moves a sorted item to its board and updates the summary', async () => {
       stubViewport(true);
       const { store, storage } = await categorized();
       render(Workspace, { store });
@@ -290,11 +320,10 @@ describe('Workspace', () => {
       expect(within(untagged).getByText('Rent', { selector: 'strong' })).toBeTruthy();
       expect(panel('Summary').textContent).toContain('Untagged: $500.00/month');
 
-      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
-        target: { value: 'need' },
-      });
+      await sortRent('need');
 
-      expect(within(panel('Needs')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+      const tray = within(panel('Needs')).getByRole('list', { name: 'To rank (1)' });
+      expect(within(tray).getByRole('button', { name: 'Rent' })).toBeTruthy();
       expect(screen.getByRole('region', { name: 'Untagged (1)' })).toBeTruthy();
       const needs = within(panel('Summary')).getByRole('listitem', { name: 'Needs' });
       expect(needs.textContent).toContain('50.0%');
@@ -302,80 +331,166 @@ describe('Workspace', () => {
       expect(storage.getItem('bb:setup:p1')).toContain('"tag":"need"');
     });
 
-    it('lists excluded categories apart, out of the percentages', async () => {
-      stubViewport(true);
-      const { store } = await categorized();
-      render(Workspace, { store });
-      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
-        target: { value: 'excluded' },
-      });
-      expect(within(panel('Excluded')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
-      expect(panel('Summary').textContent).toContain('Excluded: $500.00/month');
-      expect(screen.getByText('Rent moved to Excluded.')).toBeTruthy();
-    });
-
-    it('saves tier, lock and minimum changes', async () => {
+    it('after a sort in the Untagged list, moves the focus to the item on its board', async () => {
       stubViewport(false);
       const { store } = await categorized();
       render(Workspace, { store });
-      await fireEvent.click(screen.getByRole('button', { name: 'Lock Rent' }));
-      const tiers = screen.getByRole('radiogroup', { name: 'Tier for Rent' });
-      await fireEvent.keyDown(within(tiers).getByRole('radio', { name: 'B' }), {
-        key: 'ArrowLeft',
+      await sortRent('savings');
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(item('Rent'));
       });
-      expect(store.setup?.categories.rent).toEqual({
-        tier: 'A',
-        locked: true,
-        minimumPerPeriod: 0,
-      });
-      expect(screen.getByRole('button', { name: 'Lock Rent' }).getAttribute('aria-pressed')).toBe(
+      // On a phone, its tab opens too: the focus cannot go to an item in a hidden tab.
+      expect(screen.getByRole('tab', { name: 'Savings' }).getAttribute('aria-selected')).toBe(
         'true',
       );
     });
 
-    it('keeps focus on the group select after the category moves', async () => {
+    it('lists excluded items as buttons that open the panel', async () => {
       stubViewport(true);
       const { store } = await categorized();
       render(Workspace, { store });
-      const select = screen.getByRole('combobox', { name: 'Group for Rent' });
-      select.focus();
-      await fireEvent.change(select, { target: { value: 'want' } });
+      await sortRent('excluded');
+      expect(panel('Summary').textContent).toContain('Excluded: $500.00/month');
+      expect(screen.getByText('Rent moved to Excluded.')).toBeTruthy();
       await vi.waitFor(() => {
-        expect(document.activeElement).toBe(
-          screen.getByRole('combobox', { name: 'Group for Rent' }),
-        );
+        expect(document.activeElement).toBe(item('Rent'));
       });
-      expect(within(panel('Wants')).getByText('Rent', { selector: 'strong' })).toBeTruthy();
+      expect(panel('Excluded').contains(item('Rent'))).toBe(true);
+
+      await fireEvent.click(item('Rent'));
+      expect(within(panel('Rent')).getByRole('button', { name: 'Move to…' })).toBeTruthy();
+      expect(item('Rent').getAttribute('aria-current')).toBe('true');
     });
 
-    it('on a phone, opens the tab the category moved to and keeps focus on its select', async () => {
+    it('opens the item panel with the focus on the item name, and Close moves it back to the item', async () => {
+      stubViewport(true);
+      const { store } = await categorized({ rent: { tag: 'need' } });
+      render(Workspace, { store });
+      await fireEvent.click(item('Rent'));
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(itemName('Rent'));
+      });
+
+      // The same item again: the panel is open already, and the focus still goes to it.
+      item('Rent').focus();
+      await fireEvent.click(item('Rent'));
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(itemName('Rent'));
+      });
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(item('Rent'));
+      });
+      expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
+      expect(item('Rent').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('on a phone, Close opens the tab of the item again when another tab is open', async () => {
       stubViewport(false);
-      const { store } = await categorized();
+      const { store } = await categorized({ rent: { tag: 'need' } });
       render(Workspace, { store });
-      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
-        target: { value: 'savings' },
-      });
+      await fireEvent.click(item('Rent'));
+      await fireEvent.click(screen.getByRole('tab', { name: 'Wants' }));
+      await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
       await vi.waitFor(() => {
-        expect(screen.getByRole('tab', { name: 'Savings' }).getAttribute('aria-selected')).toBe(
-          'true',
-        );
-        expect(document.activeElement).toBe(
-          screen.getByRole('combobox', { name: 'Group for Rent' }),
-        );
+        expect(document.activeElement).toBe(item('Rent'));
+      });
+      expect(screen.getByRole('tab', { name: 'Needs' }).getAttribute('aria-selected')).toBe('true');
+    });
+
+    it('closes "Move to…" when another item is selected', async () => {
+      stubViewport(true);
+      const { store } = await categorized({ rent: { tag: 'need' }, coffee: { tag: 'need' } });
+      render(Workspace, { store });
+      await fireEvent.click(item('Rent'));
+      await fireEvent.click(screen.getByRole('button', { name: 'Move to…' }));
+      await fireEvent.click(item('Coffee'));
+      expect(within(panel('Coffee')).getByRole('button', { name: 'Move to…' })).toBeTruthy();
+      expect(screen.queryByRole('group', { name: /^Move/ })).toBeNull();
+    });
+
+    it('moves an item to another group: opens that tab on a phone, keeps the panel and says so', async () => {
+      stubViewport(false);
+      const { store } = await categorized({ rent: { tag: 'need', tier: 'S' } });
+      render(Workspace, { store });
+      await fireEvent.click(item('Rent'));
+      await fireEvent.click(screen.getByRole('button', { name: 'Move to…' }));
+      await fireEvent.click(
+        within(screen.getByRole('group', { name: 'Move Rent to' })).getByRole('button', {
+          name: 'Wants',
+        }),
+      );
+
+      expect(screen.getByText('Rent moved to Wants.').getAttribute('aria-live')).toBe('polite');
+      expect(screen.getByRole('tab', { name: 'Wants' }).getAttribute('aria-selected')).toBe('true');
+      const tray = screen.getByRole('list', { name: 'To rank (1)' });
+      expect(tray.contains(item('Rent'))).toBe(true);
+      expect(document.activeElement).toBe(itemName('Rent'));
+      expect(store.setup?.categories.rent).toEqual({
+        tag: 'want',
+        tier: 'B',
+        unranked: true,
+        locked: false,
+        minimumPerPeriod: 0,
       });
     });
 
-    it('announces a move back to Untagged', async () => {
-      stubViewport(true);
-      const { store } = await categorized();
+    it('says when an item is placed or locked, and saves tier, lock and minimum', async () => {
+      stubViewport(false);
+      const { store } = await categorized({ rent: { tag: 'need', unranked: true } });
       render(Workspace, { store });
-      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
-        target: { value: 'need' },
+      await fireEvent.click(item('Rent'));
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Tier A for Rent' }));
+      expect(screen.getByText('Rent placed in A.').getAttribute('aria-live')).toBe('polite');
+      const lane = (name: string) => screen.getByRole('list', { name });
+      expect(lane('Tier A').contains(item('Rent'))).toBe(true);
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Lock Rent' }));
+      expect(screen.getByText('Rent locked.')).toBeTruthy();
+      expect(lane('Locked').contains(item('Rent'))).toBe(true);
+
+      await commitText(
+        screen.getByRole('textbox', { name: 'Minimum for Rent (dollars per month)' }),
+        '400',
+      );
+      expect(store.setup?.categories.rent).toEqual({
+        tag: 'need',
+        tier: 'A',
+        locked: true,
+        minimumPerPeriod: 400_000,
       });
-      await fireEvent.change(screen.getByRole('combobox', { name: 'Group for Rent' }), {
-        target: { value: '' },
-      });
-      expect(screen.getByText('Rent moved to Untagged.')).toBeTruthy();
+    });
+
+    it('closes the panel when a reload no longer has the item, and keeps it closed', async () => {
+      stubViewport(true);
+      const { store, ynab } = await categorized({ rent: { tag: 'need' } });
+      render(Workspace, { store });
+      await fireEvent.click(item('Rent'));
+      expect(panel('Rent')).toBeTruthy();
+
+      const all = store.categories;
+      ynab.categories.set('p1', { ok: true, value: all.filter((c) => c.id !== 'rent') });
+      await store.reload();
+      await tick();
+      expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
+
+      ynab.categories.set('p1', { ok: true, value: [...all] });
+      await store.reload();
+      await tick();
+      expect(item('Rent')).toBeTruthy();
+      expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
+    });
+
+    it('closes the panel when an imported setup no longer has the item sorted', async () => {
+      stubViewport(true);
+      const { store } = await categorized({ rent: { tag: 'need' } });
+      render(Workspace, { store });
+      await fireEvent.click(item('Rent'));
+      store.updateSetup((s) => ({ ...s, categories: {} }));
+      await tick();
+      expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
     });
 
     it('counts a planning amount entered for a goal with no monthly rate', async () => {
@@ -386,14 +501,17 @@ describe('Workspace', () => {
         value: [{ ...category('fund', 'Fund'), goal_type: 'TB', goal_target: milli(9_000_000) }],
       });
       await rig.store.start('');
+      rig.store.updateSetup((s) => withCategory(s, 'fund', { tag: 'savings' }));
       render(Workspace, { store: rig.store });
-      const input = screen.getByRole('textbox', {
-        name: 'Planning amount for Fund (dollars per month)',
-      });
-      await fireEvent.input(input, { target: { value: '120' } });
-      await fireEvent.change(input);
+      await commitText(
+        within(panel('Savings')).getByRole('textbox', {
+          name: 'Planning amount for Fund (dollars per month)',
+        }),
+        '120',
+      );
       expect(rig.store.setup?.categories.fund?.planningMonthly).toBe(120_000);
-      expect(panel('Summary').textContent).toContain('Untagged: $120.00/month');
+      const savings = within(panel('Summary')).getByRole('listitem', { name: 'Savings' });
+      expect(savings.textContent).toContain('$120.00/month');
     });
 
     it('shows a notice instead of failing when goal totals are too large to add up', async () => {
@@ -640,10 +758,10 @@ describe('Workspace', () => {
     /**
      * Needs holds Groceries ($60/week, $260 a month) and locked Rent ($1,500 a month). With
      * $3,400 of income Needs' target is $1,700, so suggestions cut Groceries to $200 a month:
-     * $46/week. Wants and Savings have no goals to raise.
+     * $46/week. Wants and Savings have no goals to raise. The panel of Groceries is open.
      */
-    async function planned(income = 3_400_000): Promise<StoreRig> {
-      stubViewport(true);
+    async function planned(income = 3_400_000, wide = true): Promise<StoreRig> {
+      stubViewport(wide);
       const rig = storeRig();
       rig.ynab.categories.set('p1', { ok: true, value: [groceries(60_000), rent] });
       await rig.store.start('');
@@ -668,6 +786,7 @@ describe('Workspace', () => {
               ],
       }));
       render(Workspace, { store: rig.store });
+      await fireEvent.click(item('Groceries'));
       return rig;
     }
 
@@ -687,6 +806,33 @@ describe('Workspace', () => {
       expect(within(changes).getByText(/^Wants is \$1,020 short/)).toBeTruthy();
       expect(newGoal()).toHaveProperty('value', '46');
       expect(panel('Summary').textContent).toContain('Preview: 50.0%');
+    });
+
+    it('opens the panel of a change with Edit, and marks its item on the board', async () => {
+      const rig = await planned(undefined, false);
+      await apply();
+      await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await fireEvent.click(screen.getByRole('tab', { name: 'Wants' }));
+      expect(screen.queryByRole('button', { name: 'Groceries, changed' })).toBeNull();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit Groceries' }));
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(itemName('Groceries'));
+      });
+      expect(newGoal()).toHaveProperty('value', '46');
+      expect(item('Groceries, changed').getAttribute('aria-current')).toBe('true');
+      expect(item('Rent').textContent).not.toContain('changed');
+      expect(rig.store.preview.done).toEqual([]);
+    });
+
+    it('does not mark an item whose change is already made in YNAB', async () => {
+      const { store, ynab } = await planned();
+      await apply();
+      expect(item('Groceries, changed')).toBeTruthy();
+      ynab.categories.set('p1', { ok: true, value: [groceries(46_000), rent] });
+      await store.reload();
+      await tick();
+      expect(item('Groceries')).toBeTruthy();
     });
 
     it('keeps a hand edit through later suggestions until the preview is reset', async () => {
@@ -710,6 +856,19 @@ describe('Workspace', () => {
       await commitText(newGoal(), '50.50');
       expect(screen.getByText('Enter whole dollars.')).toBeTruthy();
       expect(store.preview.proposed).toEqual({});
+    });
+
+    it('does not show the refused text of one item on the next item', async () => {
+      await planned();
+      const minimum = (name: string, period: string) =>
+        screen.getByRole('textbox', { name: `Minimum for ${name} (dollars per ${period})` });
+      await commitText(minimum('Groceries', 'week'), 'abc');
+      expect(minimum('Groceries', 'week').getAttribute('aria-invalid')).toBe('true');
+
+      // Both items have a minimum of $0, so the field's saved value does not change.
+      await fireEvent.click(item('Rent'));
+      expect(minimum('Rent', 'month')).toHaveProperty('value', '0');
+      expect(minimum('Rent', 'month').getAttribute('aria-invalid')).toBe('false');
     });
 
     it('rounds to the setup rounding unit', async () => {

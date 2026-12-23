@@ -131,6 +131,8 @@ YNAB category notes (more manual, and the income setup would still need a file).
   the math.
 - Excluded categories (for example the summer-pay smoothing fund) are listed but left
   out of the percentages.
+- The user tags an untagged category in the Untagged list. "Move to…" in the item panel (§5.10)
+  changes the tag of a tagged category. It offers the other groups and Excluded, but not Untagged.
 
 ### 5.3 Goal → monthly amount
 
@@ -182,7 +184,15 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Locked goals never move, whatever their tier.
 - The setup can mark an item as **unranked**: the user has not chosen its tier. While the mark is
   present, the tier is B, so suggestions use B. A tier choice removes the mark. A category with no
-  mark counts as ranked. No screen sets or shows the mark yet (ADR 0018).
+  mark counts as ranked (ADR 0018).
+- An item becomes unranked when its tag changes, because a tier compares it with the others of its
+  group. The lock, the minimum and the planning amount stay.
+- Each group shows its items on a **tier board** (ADR 0019): a lane for locked items, a lane for each
+  tier, and "To rank" for unranked items. Items that suggestions cannot change are below, in "No tier
+  needed". The planning amount of a target-balance goal (§5.7) is there too.
+- The board says how many of its items can change. An item cannot change if it is locked or its tier
+  has weight 0.
+- The tier and lock buttons are in the item panel (§5.10). A tier choice also removes the lock.
 
 ### 5.7 Suggestion engine (pure function, heavily unit-tested)
 
@@ -232,7 +242,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   "$60/week → $50/week"), for categories in a group. Each item has a checkbox, which counts
   only while YNAB still has the goal the change started from. On the next connect, an item
   whose YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox, even
-  when suggestions run again (see ADR 0006).
+  when suggestions run again (see ADR 0006). Each other item has an "Edit" button, which opens
+  the item panel (§5.10).
+- On a board, an item in the change list that YNAB does not have yet has the word "changed".
 - The preview and change list persist locally per plan, so the user can finish applying
   changes later.
 
@@ -260,8 +272,18 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   shows each group's percent and gap (monthly totals and targets show from 768 px wide); a
   focused control scrolls clear of it; thumb-sized controls; respects safe areas.
 - **Desktop:** three group columns side by side; summary and change list in a side
-  panel; full keyboard operation (tab through goals, type amounts, arrow keys for
-  tiers).
+  panel; full keyboard operation (tab through items and controls, type amounts).
+- **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
+  panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an
+  excluded item, or one that suggestions cannot change, it has only the goal, "Move to…" and "Close".
+- From 1024 px, the panel is between the summary and the change list. Below that, it is docked to the
+  bottom of the screen if the viewport is at least 600 px high. If not, it is in the page, above the
+  change list.
+- The docked panel takes at most half of the screen, and leaves room for an item below the pinned
+  summary. It scrolls if its controls do not fit. An item with keyboard focus scrolls clear of the
+  panel and the summary.
+- When the panel opens, the focus moves to the item's name. "Close" moves the focus back to the item. A
+  live region says each move, tier and lock.
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver. When a message gives the
   result of a deletion (§5.11), the focus moves to that message.

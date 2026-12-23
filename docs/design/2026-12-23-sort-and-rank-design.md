@@ -1,6 +1,6 @@
 # Sort and Rank: Design
 
-Status: approved by the owner, 2026-12-23. Not built yet.
+Status: approved by the owner, 2026-12-23. The spec has the parts that are built.
 
 This document describes a change. [spec.md](spec.md) describes the app as it is now. Each pull request
 of the [plan](2026-12-23-sort-and-rank-plan.md) moves its part of this design into the spec.

@@ -117,6 +117,37 @@ h1 {
   --group: var(--savings);
 }
 
+/* The label of each lane of a tier board: its group's colour, weaker from S to D (design of the
+   boards, section 10). `src/theme.test.ts` checks the text on each one. */
+[data-lane] {
+  --on-tier: var(--text);
+}
+
+[data-lane='locked'] {
+  --tier: var(--surface-raised);
+}
+
+[data-lane='S'] {
+  --tier: var(--group);
+  --on-tier: var(--on-accent);
+}
+
+[data-lane='A'] {
+  --tier: color-mix(in srgb, var(--group) 30%, var(--surface));
+}
+
+[data-lane='B'] {
+  --tier: color-mix(in srgb, var(--group) 22%, var(--surface));
+}
+
+[data-lane='C'] {
+  --tier: color-mix(in srgb, var(--group) 14%, var(--surface));
+}
+
+[data-lane='D'] {
+  --tier: color-mix(in srgb, var(--group) 7%, var(--surface));
+}
+
 /* Thumb-sized controls: at least 44 px tall, well above the 24 px WCAG 2.2 minimum. */
 button {
   font: inherit;
