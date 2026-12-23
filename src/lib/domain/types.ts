@@ -33,8 +33,11 @@ export const GROUP_LABELS: Readonly<Record<Group, string>> = Object.freeze({
 /** What a category is tagged as. `excluded` categories stay out of the percentages. */
 export type Tag = Group | 'excluded';
 
+/** The flexibility tiers, from the one that changes least to the one that changes most. */
+export const TIERS = Object.freeze(['S', 'A', 'B', 'C', 'D'] as const);
+
 /** Flexibility tier: S changes least, D changes most. */
-export type Tier = 'S' | 'A' | 'B' | 'C' | 'D';
+export type Tier = (typeof TIERS)[number];
 
 /** Suggestion weight per tier. */
 export type TierWeights = Record<Tier, number>;
@@ -50,6 +53,8 @@ export interface CategorySetup {
   minimumPerPeriod: Milli;
   /** Monthly amount to plan with for target-balance goals that have no natural rate. */
   planningMonthly?: Milli;
+  /** Present while the user has not ranked the item. `tier` is then `B` (ADR 0018). */
+  unranked?: true;
 }
 
 /**

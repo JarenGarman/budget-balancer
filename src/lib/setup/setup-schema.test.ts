@@ -115,6 +115,13 @@ describe('parseSetup', () => {
         categories: { x: { tier: 'B', locked: false, minimumPerPeriod: 0, planningMonthly: -5 } },
       }),
     ],
+    [
+      'an unranked mark that is not true',
+      (s) => ({
+        ...s,
+        categories: { x: { tier: 'B', locked: false, minimumPerPeriod: 0, unranked: false } },
+      }),
+    ],
     ['a negative weight', (s) => ({ ...s, weights: { ...s.weights, D: -1 } })],
     ['a fractional weight', (s) => ({ ...s, weights: { ...s.weights, D: 1.5 } })],
     ['a missing weight', (s) => ({ ...s, weights: { S: 1, A: 2, B: 4, C: 8 } })],
@@ -180,6 +187,25 @@ describe('parseSetup', () => {
       value: { ...fullSetup(), roundingUnit: DEFAULT_ROUNDING_UNIT },
     });
     expect(DEFAULT_ROUNDING_UNIT).toBe(1000);
+  });
+
+  it('keeps the unranked mark of a category', () => {
+    const s = fullSetup();
+    s.categories.dining = {
+      tag: 'want',
+      tier: 'B',
+      locked: false,
+      minimumPerPeriod: milli(0),
+      unranked: true,
+    };
+    const result = parseSetup(s);
+    expect(result.ok && result.value.categories.dining).toEqual(s.categories.dining);
+  });
+
+  it('reads a category with no unranked mark as it was, without adding the key', () => {
+    const result = parseSetup(fullSetup());
+    expect(result.ok && result.value.categories.rent).toBeDefined();
+    expect(result.ok && result.value.categories.rent).not.toHaveProperty('unranked');
   });
 
   it.each(ROUNDING_UNITS)('accepts the offered rounding unit %j', (roundingUnit) => {

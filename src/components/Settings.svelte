@@ -14,10 +14,10 @@
     GROUP_LABELS,
     GROUPS,
     ROUNDING_UNITS,
+    TIERS,
     type Group,
     type RoundingUnit,
     type TargetShares,
-    type Tier,
     type TierWeights,
   } from '../lib/domain/types';
   import { formatGoalAmount } from '../lib/domain/goals';
@@ -33,8 +33,6 @@
   }
 
   let { weights, shares, roundingUnit, onchange }: Props = $props();
-
-  const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
 
   const sameShares = (a: TargetShares, b: TargetShares) =>
     a.need === b.need && a.want === b.want && a.savings === b.savings;

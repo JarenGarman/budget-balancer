@@ -11,6 +11,9 @@
  * The rounding unit must be one of `ROUNDING_UNITS`; a setup without one (saved before it was a
  * setting, still version 1) is given `DEFAULT_ROUNDING_UNIT`.
  *
+ * A category's `unranked` mark was also added within version 1 (ADR 0018). A category without the
+ * mark counts as ranked.
+ *
  * Objects drop keys they do not know. Category IDs `__proto__`, `prototype` and `constructor` are
  * dropped by Valibot's `record`, so stored or shared data cannot reach an object's prototype.
  */
@@ -22,6 +25,7 @@ import {
   DEFAULT_WEIGHTS,
   GROUPS,
   ROUNDING_UNITS,
+  TIERS,
   type IncomeSource,
   type Setup,
 } from '../domain/types';
@@ -57,7 +61,7 @@ const boundedInteger = (max: number) =>
  */
 export const MilliSchema = v.pipe(boundedInteger(MAX_MILLI), v.transform(milli));
 const WeightSchema = boundedInteger(MAX_WEIGHT);
-const TierSchema = v.picklist(['S', 'A', 'B', 'C', 'D']);
+const TierSchema = v.picklist(TIERS);
 
 const CategorySetupSchema = v.object({
   tag: v.optional(v.picklist([...GROUPS, 'excluded'])),
@@ -65,6 +69,7 @@ const CategorySetupSchema = v.object({
   locked: v.boolean(),
   minimumPerPeriod: MilliSchema,
   planningMonthly: v.optional(MilliSchema),
+  unranked: v.optional(v.literal(true)),
 });
 
 const IncomeSourceSchema = v.pipe(

@@ -33,10 +33,21 @@ export function isGroup(place: Place): place is Group {
   return (GROUPS as readonly Place[]).includes(place);
 }
 
+/** Where an item shows on the tier board of its group. */
+export type Lane = 'locked' | Tier | 'unranked';
+
+/** The lane of an item with these settings. An item that is locked and unranked is `locked`. */
+export function laneOf(setup: Readonly<CategorySetup>): Lane {
+  if (setup.locked) return 'locked';
+  return setup.unranked ? 'unranked' : setup.tier;
+}
+
 /** One category as the UI shows it. */
 export interface CategoryRow {
   id: string;
   name: string;
+  /** The category group in YNAB, for example "Bills"; `null` when YNAB sends none. */
+  ynabGroup: string | null;
   goal: Goal;
   /** Monthly equivalent; for a balance goal, its planning amount or 0. */
   monthly: Milli;
@@ -57,6 +68,7 @@ export function categoryRows(categories: readonly YnabCategory[], setup: Setup):
     return {
       id: c.id,
       name: c.name,
+      ynabGroup: c.category_group_name ?? null,
       goal,
       monthly: monthlyEquivalent(goal, settings.planningMonthly),
       setup: settings,
@@ -92,13 +104,19 @@ export interface CategoryPatch {
   planningMonthly?: Milli | null;
 }
 
-/** Returns a copy of `setup` with one category's settings changed; `setup` is not modified. */
+/**
+ * Returns a copy of `setup` with one category's settings changed; `setup` is not modified. A
+ * `tier` in the patch removes the `unranked` mark, also when the tier stays the same.
+ */
 export function withCategory(setup: Setup, id: string, patch: CategoryPatch): Setup {
   const before = Object.hasOwn(setup.categories, id) ? setup.categories[id] : undefined;
   const { tag, tier, locked, minimumPerPeriod, planningMonthly } = patch;
   const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before };
   // Each key is copied only when given: a spread would write `undefined` into a required field.
-  if (tier !== undefined) next.tier = tier;
+  if (tier !== undefined) {
+    next.tier = tier;
+    delete next.unranked;
+  }
   if (locked !== undefined) next.locked = locked;
   if (minimumPerPeriod !== undefined) next.minimumPerPeriod = minimumPerPeriod;
   if (tag === null) delete next.tag;

@@ -8,10 +8,13 @@ import {
   DEFAULT_CATEGORY_SETUP,
   goalPeriod,
   isGroup,
+  laneOf,
   withCategory,
+  type CategoryPatch,
+  type Lane,
   type Place,
 } from './categorize';
-import type { Setup } from './types';
+import type { CategorySetup, Setup } from './types';
 import { milli } from '../money';
 
 function weekly(id: string, amount: number): YnabCategory {
@@ -52,6 +55,7 @@ describe('categoryRows', () => {
     expect(row).toEqual({
       id: 'c1',
       name: 'Category c1',
+      ynabGroup: null,
       goal: { kind: 'repeating', amount: 60_000, unit: 'week', every: 1, snoozed: false },
       monthly: 260_000,
       setup: DEFAULT_CATEGORY_SETUP,
@@ -87,6 +91,14 @@ describe('categoryRows', () => {
     const [row] = categoryRows([category('c1')], defaultSetup('p1'));
     expect(row?.goal).toEqual({ kind: 'none' });
     expect(row?.monthly).toBe(0);
+  });
+
+  it('gives the YNAB group of a row, or null when YNAB sends none', () => {
+    const rows = categoryRows(
+      [{ ...category('a'), category_group_name: 'Bills' }, category('b')],
+      defaultSetup('p1'),
+    );
+    expect(rows.map((r) => r.ynabGroup)).toEqual(['Bills', null]);
   });
 });
 
@@ -163,6 +175,36 @@ describe('withCategory', () => {
     const next = withCategory(before, 'c1', { tag: null, planningMonthly: null });
     expect(next.categories.c1).toEqual(DEFAULT_CATEGORY_SETUP);
     expect(Object.hasOwn(next.categories.c1 ?? {}, 'tag')).toBe(false);
+  });
+
+  it('removes the unranked mark when a tier is set, even to the tier it has', () => {
+    const before = setupWith({ c1: { ...DEFAULT_CATEGORY_SETUP, tag: 'need', unranked: true } });
+    const next = withCategory(before, 'c1', { tier: 'B' });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'need' });
+    expect(next.categories.c1).not.toHaveProperty('unranked');
+    expect(before.categories.c1?.unranked).toBe(true);
+  });
+
+  it.each<[string, CategoryPatch]>([
+    ['the lock', { locked: true }],
+    ['the minimum', { minimumPerPeriod: milli(5000) }],
+    ['the planning amount', { planningMonthly: milli(5000) }],
+    ['a tier given as undefined', { tier: undefined }],
+  ])('keeps the unranked mark when the patch has %s', (_, patch) => {
+    const before = setupWith({ c1: { ...DEFAULT_CATEGORY_SETUP, tag: 'need', unranked: true } });
+    expect(withCategory(before, 'c1', patch).categories.c1?.unranked).toBe(true);
+  });
+});
+
+describe('laneOf', () => {
+  it.each<[string, Partial<CategorySetup>, Lane]>([
+    ['the tier of a ranked item', { tier: 'A' }, 'A'],
+    ['B for an item saved before the mark existed', {}, 'B'],
+    ['unranked for a marked item', { unranked: true }, 'unranked'],
+    ['locked for a locked item, whatever its tier', { tier: 'S', locked: true }, 'locked'],
+    ['locked for an item that is also unranked', { locked: true, unranked: true }, 'locked'],
+  ])('is %s', (_, overrides, lane) => {
+    expect(laneOf({ ...DEFAULT_CATEGORY_SETUP, tag: 'need', ...overrides })).toBe(lane);
   });
 });
 
