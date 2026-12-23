@@ -178,12 +178,36 @@ describe('ItemPanel', () => {
     expect(onclose).toHaveBeenCalledOnce();
   });
 
-  it('closes at once when the error was on the screen before the press', async () => {
+  it.each([
+    ['a press', () => fireEvent.pointerDown(button('Close'))],
+    ['a key', () => fireEvent.keyDown(button('Close'), { key: 'Enter' })],
+  ])('closes at once with %s when the error was on the screen before', async (_, start) => {
     const { onclose } = renderPanel();
     await commitText(field(NEW_GOAL), '1,5x');
-    await fireEvent.pointerDown(button('Close'));
+    await start();
     await fireEvent.click(button('Close'));
     expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it('stays open for a new refused amount in a field that already shows an error', async () => {
+    const { onclose } = renderPanel();
+    await commitText(field(NEW_GOAL), '1,5x');
+    // The press starts while the new text is only typed. Then the field loses the focus.
+    await fireEvent.input(field(NEW_GOAL), { target: { value: '2,5y' } });
+    await fireEvent.pointerDown(button('Close'));
+    await fireEvent.change(field(NEW_GOAL));
+    await fireEvent.click(button('Close'));
+    expect(onclose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field(NEW_GOAL));
+  });
+
+  it('goes to the amount that was refused last, not to an error the user has seen', async () => {
+    renderPanel();
+    await commitText(field(NEW_GOAL), '1,5x');
+    await fireEvent.pointerDown(document.body);
+    await commitText(field('Minimum for Groceries (dollars per week)'), '2,5y');
+    await fireEvent.click(button('Close'));
+    expect(document.activeElement).toBe(field('Minimum for Groceries (dollars per week)'));
   });
 
   it('closes', async () => {

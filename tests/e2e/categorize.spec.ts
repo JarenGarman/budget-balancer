@@ -384,7 +384,20 @@ test('Close saves a typed amount, and shows a refused one before it drops it', a
   await type('1,5x');
   await press();
   await expect(panel.getByText('Enter an amount like 40 or 40.50.')).toBeVisible();
+
+  // Another refused amount, in the field that already shows an error.
+  await type('200000000');
   await press();
+  await expect(panel.getByText('Enter $100,000,000 or less.')).toBeVisible();
+  await press();
+  await expect(panel).toBeHidden();
+
+  // With the keyboard, the error shows before the focus comes to "Close".
+  await openItem(page, GROCERIES);
+  await type('1,5x');
+  await close.focus();
+  await expect(panel.getByText('Enter an amount like 40 or 40.50.')).toBeVisible();
+  await page.keyboard.press('Enter');
   await expect(panel).toBeHidden();
 
   await openItem(page, GROCERIES);
