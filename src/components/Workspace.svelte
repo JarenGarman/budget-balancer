@@ -808,7 +808,7 @@
     overflow-y: auto;
     margin-inline: calc(-1 * max(var(--space-3), env(safe-area-inset-left)))
       calc(-1 * max(var(--space-3), env(safe-area-inset-right)));
-    padding-block: var(--space-2);
+    padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
     border-color: var(--border);
     border-inline: 0;
     border-block-end: 0;

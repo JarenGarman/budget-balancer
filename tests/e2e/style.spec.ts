@@ -173,6 +173,24 @@ test.describe('with a mouse', () => {
   });
 });
 
+test('the docked panel keeps its buttons above the home indicator', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can emulate a safe area');
+  await mockYnab(page);
+  await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+  await page.setViewportSize({ width: 402, height: 874 });
+  const devtools = await page.context().newCDPSession(page);
+  await devtools.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+  await connect(page);
+  const panel = await openItem(page, RENT);
+  const close = panel.getByRole('button', { name: 'Close' });
+  await close.scrollIntoViewIfNeeded();
+  const bottom = await close.evaluate((button) => button.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual(874 - 34);
+});
+
 test('the pinned phone summary has a visible bottom edge', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'The summary is pinned on phones only');
   await mockYnab(page);
