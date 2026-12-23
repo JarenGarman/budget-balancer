@@ -19,6 +19,7 @@
     DEFAULT_WEIGHTS,
     GROUP_LABELS,
     GROUPS,
+    TAG_LABELS,
     type Group,
     type IncomeSource,
     type Milli,
@@ -258,11 +259,7 @@
   );
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
-  const PLACE_LABELS: Record<Place, string> = {
-    ...GROUP_LABELS,
-    excluded: 'Excluded',
-    untagged: 'Untagged',
-  };
+  const PLACE_LABELS: Record<Place, string> = { ...TAG_LABELS, untagged: 'Untagged' };
 
   /** Read out when an item moves or is placed: the change shows on a board, away from the focus. */
   let announcement = $state('');

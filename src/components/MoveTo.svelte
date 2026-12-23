@@ -4,7 +4,7 @@
   Enter key that is held down does not also choose a place.
 -->
 <script lang="ts">
-  import { GROUP_LABELS, GROUPS, type Tag } from '../lib/domain/types';
+  import { GROUPS, TAG_LABELS, type Tag } from '../lib/domain/types';
 
   interface Props {
     /** The item's name, for screen readers. */
@@ -16,8 +16,6 @@
   }
 
   let { name, from, onmove, oncancel }: Props = $props();
-
-  const LABELS: Readonly<Record<Tag, string>> = { ...GROUP_LABELS, excluded: 'Excluded' };
 
   let places = $derived(([...GROUPS, 'excluded'] as const).filter((tag) => tag !== from));
 
@@ -42,7 +40,7 @@
           onmove(tag);
         }}
       >
-        {LABELS[tag]}
+        {TAG_LABELS[tag]}
       </button>
     {/each}
     <button type="button" onclick={oncancel}>Cancel</button>
