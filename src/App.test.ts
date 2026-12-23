@@ -28,7 +28,7 @@ function signedOutStore(
   });
 }
 
-/** Makes `storage` refuse each deletion, as a browser that blocks site data does. */
+/** Makes `storage` refuse each deletion. */
 function refuseDeletions(storage: Storage): void {
   storage.removeItem = () => {
     throw new DOMException('blocked', 'SecurityError');
@@ -127,7 +127,10 @@ describe('App', () => {
     ynab.plans = { ok: false, error: { kind: 'network' } };
     await store.start('');
     render(App, { store });
-    expect(screen.getByRole('alert').textContent).toContain('Could not reach YNAB');
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('Could not reach YNAB');
+    // Only a failed deletion moves the focus to this message.
+    expect(document.activeElement).not.toBe(alert);
 
     ynab.plans = { ok: true, value: [] };
     await fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
@@ -243,7 +246,7 @@ describe('App', () => {
     expect(alert.textContent).toContain('could not be deleted');
     expect(document.activeElement).toBe(alert);
 
-    // The question takes the focus, and its Delete button is then removed.
+    // The question moves the focus to Cancel, which is then removed with the question.
     await deleteMyData();
     expect(document.activeElement).toBe(screen.getByRole('alert'));
   });
@@ -257,6 +260,20 @@ describe('App', () => {
     await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
 
     await deleteMyData();
+    const alert = screen.getByRole('alert');
+    expect(alert.textContent).toContain('could not be deleted');
+    expect(document.activeElement).toBe(alert);
+  });
+
+  it('moves the focus to the message when a deletion from another tab fails here', async () => {
+    const rig = storeRig();
+    rig.ynab.categories.set('p1', { ok: true, value: [] });
+    await rig.store.start('');
+    refuseDeletions(rig.storage);
+    render(App, { store: rig.store });
+
+    rig.store.forgetDevice('other-tab');
+    await tick();
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('could not be deleted');
     expect(document.activeElement).toBe(alert);
