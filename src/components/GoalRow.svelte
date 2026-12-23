@@ -2,7 +2,7 @@
   import { goalPeriod, type CategoryPatch, type CategoryRow } from '../lib/domain/categorize';
   import { describeGoal, formatMonth, isChangeable, type BalanceReason } from '../lib/domain/goals';
   import { checkHandEdit, perPeriod } from '../lib/domain/preview';
-  import type { GoalProposal, Milli, Tag, Tier } from '../lib/domain/types';
+  import { TIERS, type GoalProposal, type Milli, type Tag, type Tier } from '../lib/domain/types';
   import { formatMoney, milli } from '../lib/money';
   import MoneyField from './MoneyField.svelte';
 
@@ -27,7 +27,6 @@
 
   let { row, onupdate, attention = false, preview }: Props = $props();
 
-  const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
   const TAGS: readonly { value: Tag | ''; label: string }[] = [
     { value: '', label: 'Untagged' },
     { value: 'need', label: 'Need' },

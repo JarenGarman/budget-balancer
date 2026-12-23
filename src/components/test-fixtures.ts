@@ -62,6 +62,7 @@ export function goalRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
   return {
     id: 'c1',
     name: 'Groceries',
+    ynabGroup: 'Everyday',
     goal: { kind: 'repeating', amount: milli(60_000), unit: 'week', every: 1, snoozed: false },
     monthly: milli(260_000),
     setup: { ...DEFAULT_CATEGORY_SETUP },

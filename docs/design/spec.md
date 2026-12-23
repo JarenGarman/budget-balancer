@@ -180,6 +180,9 @@ Every goal is converted to a **monthly equivalent** in milliunits:
   them; target-balance goals and categories with no goal do not.
 - Flexibility weights, editable in settings: S=1, A=2, B=4, C=8, D=16.
 - Locked goals never move, whatever their tier.
+- The setup can mark an item as **unranked**: the user has not chosen its tier. While the mark is
+  present, the tier is B, so suggestions use B. A tier choice removes the mark. A category with no
+  mark counts as ranked. No screen sets or shows the mark yet (ADR 0018).
 
 ### 5.7 Suggestion engine (pure function, heavily unit-tested)
 
@@ -235,8 +238,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.9 Setup sharing
 
-- **Setup** = tags, tiers, locks, minimums, weights, target shares, rounding unit, income
-  sources (not the token, not the preview).
+- **Setup** = tags, tiers, unranked marks, locks, minimums, weights, target shares, rounding
+  unit, income sources (not the token, not the preview).
 - **Share link:** setup JSON, compressed (`CompressionStream`), base64url-encoded, in
   the URL **fragment** (never sent to the server). Opening it strips the fragment from the
   URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
@@ -273,7 +276,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.11 Storage and privacy
 
-- `localStorage`: setup and preview per plan, and the ID of the last used plan.
+- `localStorage`: setup (§5.9) and preview per plan, and the ID of the last used plan.
   `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
   Nothing else.
 - No analytics, cookies, third-party requests or remote fonts. A strict

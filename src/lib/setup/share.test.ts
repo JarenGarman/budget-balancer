@@ -13,6 +13,7 @@ import {
   isShareLink,
 } from './share';
 import { fullIncomeSource, fullSetup } from './test-fixtures';
+import { milli } from '../money';
 
 /** Packs raw bytes the way a share link does, so tests can build hostile links. */
 async function fragmentForBytes(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
@@ -33,6 +34,19 @@ describe('share link', () => {
   it('round-trips a full setup', async () => {
     const fragment = await encodeShareFragment(fullSetup());
     expect(await decodeShareFragment(fragment)).toEqual({ ok: true, value: fullSetup() });
+  });
+
+  it('carries the unranked mark through a link and a file', async () => {
+    const s = fullSetup();
+    s.categories.summer = {
+      tag: 'savings',
+      tier: 'B',
+      locked: false,
+      minimumPerPeriod: milli(0),
+      unranked: true,
+    };
+    expect(await decodeShareFragment(await encodeShareFragment(s))).toEqual({ ok: true, value: s });
+    expect(setupFromFileText(await setupToFile(s).text())).toEqual({ ok: true, value: s });
   });
 
   it('accepts the fragment with its leading #', async () => {

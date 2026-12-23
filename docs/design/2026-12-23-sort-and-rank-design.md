@@ -282,10 +282,10 @@ the household uses the main screen on each visit and the flow about one time.
 Many current tests use the controls of the long rows. The owner approved their replacement by tests of
 the same behaviour on the boards. The plan lists each replaced test.
 
-## 13. Decisions to check
+## 13. Decisions after the mockups
 
 The owner made the decisions in sections 2, 4, 5 and 6. The author made these decisions after the
-approval of the mockups, while reading the code:
+approval of the mockups, while reading the code. The owner approved them on 2026-12-23:
 
 - Tiers are plain buttons, not a radio group (section 9). Arrow keys no longer change a tier.
 - An item cannot go back to Untagged (section 6). The user moves it or excludes it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SHARES, DEFAULT_WEIGHTS, GROUP_LABELS, GROUPS } from './types';
+import { DEFAULT_SHARES, DEFAULT_WEIGHTS, GROUP_LABELS, GROUPS, TIERS } from './types';
 
 describe('domain defaults', () => {
   it('weights double from S to D', () => {
@@ -16,10 +16,15 @@ describe('domain defaults', () => {
     expect(GROUPS.map((g) => GROUP_LABELS[g])).toEqual(['Needs', 'Wants', 'Savings']);
   });
 
+  it('lists the tiers from the one that changes least to the one that changes most', () => {
+    expect(TIERS).toEqual(['S', 'A', 'B', 'C', 'D']);
+  });
+
   it('defaults cannot be mutated by accident', () => {
     expect(Object.isFrozen(DEFAULT_WEIGHTS)).toBe(true);
     expect(Object.isFrozen(DEFAULT_SHARES)).toBe(true);
     expect(Object.isFrozen(GROUPS)).toBe(true);
     expect(Object.isFrozen(GROUP_LABELS)).toBe(true);
+    expect(Object.isFrozen(TIERS)).toBe(true);
   });
 });

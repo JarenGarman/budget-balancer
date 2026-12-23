@@ -4,7 +4,7 @@
  * See ADR 0003.
  */
 import { assertNonNegativeInteger, distribute, milli } from '../money';
-import type { Milli, Tier, TierWeights } from './types';
+import { TIERS, type Milli, type Tier, type TierWeights } from './types';
 
 /** One goal of a group, with the user's tier, lock and minimum. */
 export interface SuggestItem {
@@ -25,8 +25,6 @@ export interface Suggestion {
   /** The part of the needed change that locks, minimums or zero weights left unmet; ≥ 0. */
   shortfall: Milli;
 }
-
-const TIERS: readonly Tier[] = ['S', 'A', 'B', 'C', 'D'];
 
 /**
  * Mirrors the positive tier weights in tier order (with all positive, S↔D, A↔C, B stays), so a
