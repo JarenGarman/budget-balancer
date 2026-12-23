@@ -123,7 +123,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
         [COFFEE_ID]: { ...need, tag: 'excluded' },
       });
       await connect(page);
-      // Every tier has its own colour, so put the selected item in each one.
+      // Place the selected item in each tier. One check is sufficient: all lanes are on screen each
+      // time, and style.spec.ts checks the colours of their labels.
       const panel = await openItem(page, 'Phone (monthly, MF)');
       for (const tier of ['S', 'A', 'B', 'C', 'D']) {
         await panel.getByRole('button', { name: `Tier ${tier} for Phone` }).click();

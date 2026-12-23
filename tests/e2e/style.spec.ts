@@ -144,8 +144,7 @@ test.describe('with a mouse', () => {
     // `force`: Playwright does not act on an aria-disabled button by itself.
     await reset.hover({ force: true });
     await page.mouse.down();
-    // Longer than the 150 ms transition, so a wrongly applied style would have settled.
-    await page.waitForTimeout(300);
+    await transitionsEnd(page);
     expect(await look()).toEqual(before);
     await page.mouse.up();
   });
@@ -161,14 +160,19 @@ test.describe('with a mouse', () => {
         const range = document.createRange();
         range.selectNodeContents(element);
         const [text, fill] = [range.getBoundingClientRect(), element.getBoundingClientRect()];
-        const panel = element.closest('section')?.getBoundingClientRect();
+        const panel = element.closest('section')?.getBoundingClientRect() ?? new DOMRect();
         return {
           start: text.left - fill.left,
-          inPanel: panel !== undefined && fill.left > panel.left && fill.right < panel.right,
+          end: fill.right - text.right,
+          panelStart: fill.left - panel.left,
+          panelEnd: panel.right - fill.right,
         };
       });
       expect(gaps.start).toBeGreaterThanOrEqual(8);
-      expect(gaps.inPanel).toBe(true);
+      expect(gaps.end).toBeGreaterThanOrEqual(8);
+      // In the panel, and as near to its edge at the end as at the start.
+      expect(gaps.panelStart).toBeGreaterThan(0);
+      expect(gaps.panelEnd).toBeCloseTo(gaps.panelStart, 0);
     }
   });
 });
@@ -189,6 +193,31 @@ test('the docked panel keeps its buttons above the home indicator', async ({
   await close.scrollIntoViewIfNeeded();
   const bottom = await close.evaluate((button) => button.getBoundingClientRect().bottom);
   expect(bottom).toBeLessThanOrEqual(874 - 34);
+});
+
+test('each lane label has the colours of its tier', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+  await connect(page);
+  await expect(page.getByRole('list', { name: 'Tier S' })).toBeVisible();
+  const labels = await page.locator('.lane').evaluateAll((lanes) =>
+    lanes.map((lane) => {
+      const label = getComputedStyle(lane.querySelector('.label') ?? lane);
+      // The lane sets the two tokens, so read them there.
+      const probe = document.createElement('span');
+      probe.style.setProperty('background', 'var(--tier)');
+      probe.style.setProperty('color', 'var(--on-tier)');
+      lane.append(probe);
+      const { backgroundColor, color } = getComputedStyle(probe);
+      const tokens = [backgroundColor, color];
+      probe.remove();
+      return { label: [label.backgroundColor, label.color], tokens };
+    }),
+  );
+  expect(labels).toHaveLength(6);
+  for (const { label, tokens } of labels) expect(label).toEqual(tokens);
+  // theme.test.ts checks the contrast of each pair. The six fills are different.
+  expect(new Set(labels.map(({ tokens }) => tokens[0])).size).toBe(6);
 });
 
 test('the pinned phone summary has a visible bottom edge', async ({ page, isMobile }) => {

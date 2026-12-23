@@ -345,6 +345,16 @@ describe('Workspace', () => {
       );
     });
 
+    it('counts the items that can change with the saved tier weights', async () => {
+      stubViewport(true);
+      const { store } = await categorized({ rent: { tag: 'need', tier: 'A' } });
+      render(Workspace, { store });
+      expect(within(panel('Needs')).getByText('1 of 1 can change.')).toBeTruthy();
+      store.updateSetup((s) => ({ ...s, weights: { ...s.weights, A: 0 } }));
+      await tick();
+      expect(within(panel('Needs')).getByText('0 of 1 can change.')).toBeTruthy();
+    });
+
     it('lists excluded items as buttons that open the panel', async () => {
       stubViewport(true);
       const { store } = await categorized();
@@ -823,6 +833,13 @@ describe('Workspace', () => {
       expect(item('Groceries, changed').getAttribute('aria-current')).toBe('true');
       expect(item('Rent').textContent).not.toContain('changed');
       expect(rig.store.preview.done).toEqual([]);
+    });
+
+    it('still marks an item whose change is ticked but not yet in YNAB', async () => {
+      await planned();
+      await apply();
+      await fireEvent.click(within(panel('Changes')).getByRole('checkbox'));
+      expect(item('Groceries, changed')).toBeTruthy();
     });
 
     it('does not mark an item whose change is already made in YNAB', async () => {

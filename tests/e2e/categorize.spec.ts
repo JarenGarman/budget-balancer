@@ -207,6 +207,17 @@ test('a full board wraps at 320 px and the controls never cover the focused item
   const tops = await tiers.evaluateAll((all) => all.map((b) => b.getBoundingClientRect().top));
   expect(new Set(tops).size).toBe(1);
 
+  // The lane clips its content and the panel scrolls, so text that does not wrap never makes the
+  // page wider. Measure the text itself.
+  const past = await page.getByRole('button', { name: longName }).evaluate((item) => {
+    const text = document.createRange();
+    text.selectNodeContents(item);
+    const lane = item.closest('.lane');
+    if (lane === null) throw new Error('the item is not in a lane');
+    return text.getBoundingClientRect().right - lane.getBoundingClientRect().right;
+  });
+  expect(past).toBeLessThanOrEqual(0);
+
   // Down through the board, then back up: each focused item is between the pinned summary and the
   // docked panel.
   const board = page.getByRole('tabpanel');
@@ -238,6 +249,10 @@ test('a full board wraps at 320 px and the controls never cover the focused item
 
   // The panel stays in place, so focus inside it must not move the page behind it.
   await openItem(page, longName);
+  const panelOverflow = await page
+    .locator('.item-panel')
+    .evaluate((panel) => panel.scrollWidth - panel.clientWidth);
+  expect(panelOverflow).toBeLessThanOrEqual(0);
   const scrolled = await page.evaluate(() => {
     const before = window.scrollY;
     return [...document.querySelectorAll<HTMLElement>('.item-panel :is(button, input)')].map(
@@ -314,6 +329,38 @@ test('after the docked panel closes, focus still scrolls clear of the pinned sum
       (document.querySelector('.summary')?.getBoundingClientRect().bottom ?? 0),
   );
   expect(gap).toBeGreaterThanOrEqual(0);
+});
+
+test('the item panel is docked only below 1024 px and from 600 px high', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000, { [GROCERIES_ID]: need });
+  await connect(page);
+  const panel = await openItem(page, GROCERIES);
+  const dock = page.locator('.item-panel');
+  for (const [width, height, position] of [
+    [402, 600, 'sticky'],
+    [402, 599, 'static'],
+    [1023, 900, 'sticky'],
+    [1024, 900, 'static'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(dock, `${String(width)} × ${String(height)}`).toHaveCSS('position', position);
+  }
+
+  // From 1024 px, the panel is in the side panel, between the summary and Changes.
+  const box = async (name: string) => {
+    const found = await page.getByRole('region', { name }).boundingBox();
+    if (found === null) throw new Error(`${name} is not on the page`);
+    return found;
+  };
+  const [summary, changes, item] = [
+    await box('Summary'),
+    await box('Changes'),
+    await panel.boundingBox(),
+  ];
+  expect(item?.y).toBeGreaterThanOrEqual(summary.y + summary.height);
+  expect((item?.y ?? 0) + (item?.height ?? 0)).toBeLessThanOrEqual(changes.y);
+  expect(item?.x).toBeGreaterThanOrEqual(summary.x);
 });
 
 test('Close saves a typed amount, and shows a refused one before it drops it', async ({
