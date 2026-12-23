@@ -136,6 +136,10 @@ gh extension install github/gh-actions-lock   # once
 gh actions-lock
 ```
 
+## Security
+
+To report a vulnerability, follow the [security policy](SECURITY.md). Do not open a public issue.
+
 ## Design decisions
 
 See [`docs/adr/`](docs/adr/).
