@@ -77,6 +77,22 @@ test.describe('with a mouse', () => {
     await expect.poll(() => styleOf(button, 'border-color')).not.toBe(border);
   });
 
+  test('a pressed tier or lock button keeps its colours on hover', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
+    await connect(page);
+    const panel = await openItem(page, RENT);
+    for (const name of [`Tier A for ${RENT}`, `Lock ${RENT}`]) {
+      const button = panel.getByRole('button', { name });
+      // A click leaves the pointer on the button, so the hover style shows at once.
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await transitionsEnd(page);
+      expect(await styleOf(button, 'background-color')).toBe(await tokenColour(page, '--accent'));
+      expect(await styleOf(button, 'color')).toBe(await tokenColour(page, '--on-accent'));
+    }
+  });
+
   test('unselected group tabs respond to hover', async ({ page }) => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);

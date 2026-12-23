@@ -61,7 +61,8 @@
     padding-inline: 0;
   }
 
-  [aria-pressed='true'] {
+  /* With the class, these rules win over the hover colours of all buttons in app.css. */
+  .tiers [aria-pressed='true'] {
     background: var(--accent);
     border-color: var(--accent);
     color: var(--on-accent);
@@ -72,14 +73,14 @@
      the rest. Fill it with the user's own Highlight colours instead. An outline would hide the
      focus ring, which sits on the pressed button after a click. */
   @media (forced-colors: active) {
-    [aria-pressed='true'] {
+    .tiers [aria-pressed='true'] {
       forced-color-adjust: none;
       background: Highlight;
       border-color: Highlight;
       color: HighlightText;
     }
 
-    [aria-pressed='true']:focus-visible {
+    .tiers [aria-pressed='true']:focus-visible {
       outline-color: CanvasText;
     }
   }
