@@ -13,8 +13,21 @@ export { expect };
  * violation. The preview server sends the production CSP (`public/_headers`), so a blocked inline
  * style or script, or a request to another host, fails the test that caused it.
  * `cspViolations` holds what was reported so far.
+ *
+ * It also fails any test in which the page has an uncaught error. `pageErrors` holds those errors.
  */
-export const test = base.extend<{ cspViolations: string[] }>({
+export const test = base.extend<{ cspViolations: string[]; pageErrors: string[] }>({
+  pageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => {
+        errors.push(String(error));
+      });
+      await use(errors);
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
   cspViolations: [
     async ({ page }, use) => {
       const violations: string[] = [];

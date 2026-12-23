@@ -74,8 +74,9 @@
    * the page.
    */
   let summaryHeight = $state(0);
-  let summary = $state<HTMLElement>();
-  let dock = $state<HTMLElement>();
+  // `bind:this` sets these to null when the element goes away, for example when the panel closes.
+  let summary = $state<HTMLElement | null>(null);
+  let dock = $state<HTMLElement | null>(null);
   $effect(() => {
     const root = document.documentElement.style;
     root.scrollPaddingTop = wide.current ? '' : `${String(summaryHeight)}px`;
@@ -95,11 +96,11 @@
    */
   function uncover(target: Element): void {
     if (summary?.contains(target) === true || dock?.contains(target) === true) return;
-    if (docked.current && dock !== undefined) {
+    if (docked.current && dock !== null) {
       const under = target.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
       if (under > 0) window.scrollBy(0, under + FOCUS_GAP);
     }
-    if (!wide.current && summary !== undefined) {
+    if (!wide.current && summary !== null) {
       const under = summary.getBoundingClientRect().bottom - target.getBoundingClientRect().top;
       if (under > 0) window.scrollBy(0, -under - FOCUS_GAP);
     }

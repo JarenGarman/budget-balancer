@@ -286,3 +286,32 @@ test('an item that the docked panel or the pinned summary covers in part takes a
     await expect(page.getByRole('heading', { name, exact: true })).toBeFocused();
   }
 });
+
+test('after the docked panel closes, focus still scrolls clear of the pinned summary', async ({
+  page,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000, { [GROCERIES_ID]: need });
+  await page.setViewportSize({ width: 402, height: 874 });
+  await connect(page);
+  await openItem(page, GROCERIES);
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Close' }).press('Enter');
+  const item = page.getByRole('button', { name: GROCERIES, exact: true });
+  await expect(item).toBeFocused();
+
+  // Put half of the item under the summary, then give it the focus again.
+  await item.evaluate((element) => {
+    (element as HTMLElement).blur();
+    const summary = document.querySelector('.summary')?.getBoundingClientRect() ?? new DOMRect();
+    const { top, height } = element.getBoundingClientRect();
+    window.scrollBy(0, top + height / 2 - summary.bottom);
+  });
+  await item.focus();
+  const gap = await item.evaluate(
+    (element) =>
+      element.getBoundingClientRect().top -
+      (document.querySelector('.summary')?.getBoundingClientRect().bottom ?? 0),
+  );
+  expect(gap).toBeGreaterThanOrEqual(0);
+});
