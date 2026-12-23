@@ -14,6 +14,13 @@ async function styleOf(locator: Locator, property: string): Promise<string> {
   );
 }
 
+/** Waits until no transition runs, so that a colour read next is not one between two colours. */
+async function transitionsEnd(page: Page): Promise<void> {
+  await page.waitForFunction(() =>
+    document.getAnimations().every((animation) => animation.playState !== 'running'),
+  );
+}
+
 /** The button that opens the Income or Setup section, inside the section's heading. */
 function sectionToggle(page: Page, name: 'Income' | 'Setup'): Locator {
   return page.getByRole('region', { name }).getByRole('heading', { level: 3 }).getByRole('button');
@@ -330,9 +337,7 @@ test('the danger button keeps its colour and contrast on hover', async ({ page, 
   await page.goto('/');
   const button = page.getByRole('button', { name: 'Delete my data on this device' });
   await button.hover();
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== 'running'),
-  );
+  await transitionsEnd(page);
   const danger = await tokenColour(page, '--danger');
   expect(await styleOf(button, 'border-color')).toBe(danger);
   expect(await styleOf(button, 'color')).toBe(danger);
@@ -389,6 +394,7 @@ test.describe('forced colours', () => {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expectFocusRing(selected);
+    await transitionsEnd(page);
     expect(await styleOf(selected, 'background-color')).toBe(await systemColour(page, 'Highlight'));
     expect(await styleOf(selected, 'color')).toBe(await systemColour(page, 'HighlightText'));
   });
@@ -405,6 +411,7 @@ test.describe('forced colours', () => {
     await page.keyboard.press('Shift+Tab');
     await page.keyboard.press('Tab');
     await expectFocusRing(item);
+    await transitionsEnd(page);
     expect(await styleOf(item, 'background-color')).toBe(await systemColour(page, 'Highlight'));
     expect(await styleOf(item, 'color')).toBe(await systemColour(page, 'HighlightText'));
   });
@@ -420,6 +427,7 @@ test.describe('forced colours', () => {
     await page.getByRole('tab', { name: 'Wants' }).focus();
     await page.keyboard.press('ArrowLeft');
     await expectFocusRing(tab);
+    await transitionsEnd(page);
     expect(await styleOf(tab, 'background-color')).toBe(await systemColour(page, 'Highlight'));
   });
 
