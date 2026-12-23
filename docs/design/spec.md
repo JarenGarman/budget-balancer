@@ -260,7 +260,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   panel; full keyboard operation (tab through goals, type amounts, arrow keys for
   tiers).
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
-  focus visible, 24×24 px minimum targets, works with VoiceOver.
+  focus visible, 24×24 px minimum targets, works with VoiceOver. When a message gives the
+  result of a deletion (§5.11), the focus moves to that message.
 - **Footer:** every page (the app's screens and the privacy policy) ends with the same
   static footer (ADR 0010): the privacy policy link and YNAB's required attribution, word for
   word, after the content in normal flow, so it never covers the pinned summary or the desktop

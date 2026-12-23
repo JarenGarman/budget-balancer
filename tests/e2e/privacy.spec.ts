@@ -98,6 +98,7 @@ test('an unfinished deletion offers it again and signs out the other tabs with n
   await page.getByRole('button', { name: 'Delete', exact: true }).click();
 
   await expect(page.getByRole('alert')).toContainText('could not be deleted');
+  await expect(page.getByRole('alert')).toBeFocused();
   await expect(page.getByRole('button', { name: 'Delete my data on this device' })).toBeVisible();
   await expect(other.getByRole('button', { name: 'Connect YNAB' })).toBeVisible();
   await expect(other.getByText('has been deleted')).toHaveCount(0);
@@ -106,6 +107,12 @@ test('an unfinished deletion offers it again and signs out the other tabs with n
     ...Object.keys(sessionStorage),
   ]);
   expect(left).toEqual([]);
+
+  // A second failure shows the same message, so the focus is what tells the user.
+  await page.getByRole('button', { name: 'Delete my data on this device' }).click();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await page.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('alert')).toBeFocused();
 });
 
 test('deleting in one tab signs out the other tabs too', async ({ page, context }) => {
