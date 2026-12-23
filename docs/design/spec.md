@@ -288,8 +288,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   removes every key of the app (`bb.*`, `bb:*`) from both storages (the token's first, trying
   both even if one fails), cancels any YNAB request and signs out. The app's other open tabs
   are told over a `BroadcastChannel`, even if the deletion did not finish, and do the same. The
-  Connect screen then says the data was deleted; if a storage fails, because the browser refuses
-  or because of a bug, the app says the deletion did not finish and offers it again.
+  Connect screen then says the data was deleted, but not in a tab that was told of a deletion that
+  did not finish. If a storage fails, because the browser refuses or because of a bug, the app says
+  the deletion did not finish and offers it again (ADR 0017).
 
 ## 6. Left to the builder
 

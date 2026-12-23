@@ -7,8 +7,8 @@ const APP_KEY = /^bb[.:]/;
 /**
  * Removes every key of this app from each storage, and nothing else, so other data on the same
  * origin is left alone. Every storage is tried even when one fails, so pass the one that matters
- * most (the token's) first. Each refusal (`DOMException`) is logged by its class name, because only
- * one failure can be thrown.
+ * most (the token's) first. Each refusal (`DOMException`) is logged by its class name, so a bug that
+ * is thrown in its place does not hide it.
  *
  * @throws once all have been tried, the first error a storage threw that is not a `DOMException`
  * (a bug), so a storage refusal cannot hide it; otherwise the first `DOMException` (the browser
