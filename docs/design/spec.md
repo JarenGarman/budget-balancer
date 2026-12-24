@@ -294,7 +294,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   will be shown after connecting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
-  and question as a link.
+  and question as a link. If a link opens while that question shows, the app asks about the link
+  after the answer to the file. After each answer, the page ignores presses for 200 ms, so that a
+  double tap does not answer the next question.
 - The setup JSON carries a schema version and is validated on import; invalid input is
   rejected with a clear message.
 

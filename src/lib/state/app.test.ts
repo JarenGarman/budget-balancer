@@ -888,7 +888,7 @@ describe("deleting this device's data", () => {
     const store = newStore();
     await store.start(CALLBACK);
     await store.openShareLink('#setup=held-link');
-    store.dismissImport();
+    await store.dismissImport();
     await store.openShareLink('#setup=held-link');
     store.forgetDevice();
 

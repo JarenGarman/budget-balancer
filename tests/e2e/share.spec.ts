@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
@@ -180,6 +180,67 @@ test('a setup file imports after confirming, and exports again', async ({ page }
   await page.getByRole('button', { name: 'Export file' }).click();
   const file = await download;
   expect(file.suggestedFilename()).toBe('budget-balancer-setup.json');
+});
+
+/** Imports a setup file with 40/40/20 shares, and then opens a link with 60/20/20 shares. */
+async function openFileThenLink(page: Page): Promise<{ file: Locator; link: Locator }> {
+  await mockYnab(page);
+  await seedSetup(page, 5_000_000);
+  await connect(page);
+  await finishLater(page);
+  await openSetup(page);
+  const shares = { need: 40, want: 40, savings: 20 };
+  await page.getByLabel('Import file').setInputFiles({
+    name: 'budget-balancer-setup.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ ...sharedSetup(), shares })),
+  });
+  const file = page.getByRole('region', { name: 'Setup from a file' });
+  await expect(file).toContainText('Target shares: 40/40/20');
+  const fragment = await encodeShareFragment(sharedSetup());
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragment);
+  // The app removes the fragment when it takes the link.
+  await expect(page).toHaveURL(/\/$/);
+  await expect(file).toBeVisible();
+  return { file, link: page.getByRole('region', { name: 'Setup from a link' }) };
+}
+
+for (const [answer, needs] of [
+  ['Cancel', '50'],
+  ['Replace setup', '40'],
+] as const) {
+  test(`a link behind a setup file gets its question after "${answer}", also for a double tap`, async ({
+    page,
+    hasTouch,
+  }) => {
+    const { file, link } = await openFileThenLink(page);
+    const button = file.getByRole('button', { name: answer });
+    await button.scrollIntoViewIfNeeded();
+    const box = await button.boundingBox();
+    if (box === null) throw new Error('the button is not on the page');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    if (hasTouch) {
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+    } else {
+      await page.mouse.dblclick(x, y);
+    }
+
+    await expect(link).toContainText('Target shares: 60/20/20');
+    await expect(share(page, 'Needs')).toHaveValue(needs);
+    await link.getByRole('button', { name: 'Replace setup' }).click();
+    await expect(link).toHaveCount(0);
+    await expect(share(page, 'Needs')).toHaveValue('60');
+  });
+}
+
+test('the question about a link behind a setup file takes the focus', async ({ page }) => {
+  const { file, link } = await openFileThenLink(page);
+  await file.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(link.getByRole('heading')).toBeFocused();
+  await expectAccessible(page);
 });
 
 test('shares that do not total 100 are not saved', async ({ page }) => {

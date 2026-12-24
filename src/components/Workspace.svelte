@@ -390,15 +390,16 @@
     uncoverFocused();
   }
 
-  // What is below the question moves up when it closes. The second tap of a double tap on "Stay"
-  // could then press "Replace saved data" or answer a card. The class stops presses and not the
-  // focus, which `inert` would.
-  const stayGuard = createTapGuard();
+  // What is below a question moves up when it closes. The second tap of a double tap on "Stay" could
+  // then press "Replace saved data" or answer a card. After the answer to a setup file, the question
+  // about a link can open in the same place, and the second tap would answer it. The class stops
+  // presses and not the focus, which `inert` would.
+  const answerGuard = createTapGuard();
 
   /** Closes the question, with the focus on the button that opened it. */
   async function stay(): Promise<void> {
     const opener = store.leaving === 'reconnect' ? reconnectButton : switchButton;
-    stayGuard.start();
+    answerGuard.start();
     store.stay();
     await tick();
     opener?.focus();
@@ -421,10 +422,12 @@
    * Enter key that is held down on "Finish later" would open the flow again.
    */
   async function closeFlow(): Promise<void> {
+    const asked = store.pendingImport;
     flow = null;
     mainGuard.start();
     await tick();
-    if (planName === null) return;
+    // If a question about a shared setup opened in the meantime, it takes the focus itself.
+    if (planName === null || store.pendingImport !== asked) return;
     planName.focus();
     uncover(planName);
   }
@@ -477,7 +480,7 @@
 {/if}
 
 <div
-  class={['workspace', { main: flow === null, 'no-presses': !stayGuard.ready }]}
+  class={['workspace', { main: flow === null, 'no-presses': !answerGuard.ready }]}
   style:--pinned="{String(pinnedHeight)}px"
   onfocusin={onFocusIn}
 >
@@ -577,12 +580,14 @@
         <ImportPrompt
           pending={store.pendingImport}
           onconfirm={() => {
-            store.confirmImport();
+            answerGuard.start();
+            void store.confirmImport();
             // The flow goes through the items of the setup that is now replaced.
             if (flow !== null) void closeFlow();
           }}
           ondismiss={() => {
-            store.dismissImport();
+            answerGuard.start();
+            void store.dismissImport();
           }}
         />
       {/key}

@@ -1177,10 +1177,14 @@ describe('Workspace', () => {
         // The question about the file holds back the question about the link.
         store.importFileText(JSON.stringify(store.setup));
         await store.openShareLink('#setup=v1.abc');
-        store.dismissImport();
-        expect(store.pendingImport).toBeNull();
+        const answered = store.dismissImport();
+        // The app still reads the link, so no question shows yet.
         render(Workspace, { store });
+        expect(store.pendingImport).toBeNull();
+        expect(cards()).toBeNull();
+        await answered;
         await tick();
+        expect(panel('Setup from a link')).toBeTruthy();
         expect(cards()).toBeNull();
       });
 
@@ -1468,6 +1472,28 @@ describe('Workspace', () => {
       await tick();
       expect(document.activeElement).toBe(within(panel('Setup from a link')).getByRole('heading'));
     });
+
+    // An unreadable link: the app reads it at once, so its question opens as early as it can.
+    it.each(['Cancel', 'Replace setup'])(
+      'moves focus to the question about a link that waited behind a file after "%s"',
+      async (answer) => {
+        stubViewport(true);
+        const { store } = await ready();
+        render(Workspace, { store });
+        store.importFileText(JSON.stringify(store.setup));
+        await store.openShareLink('#setup=%%%');
+        // The flow closes after "Replace setup", and also moves the focus.
+        await fireEvent.click(item('Sort 2 items with no goal'));
+        await cardReady();
+        await fireEvent.click(
+          within(panel('Setup from a file')).getByRole('button', { name: answer }),
+        );
+        const heading = await screen.findByRole('heading', { name: 'Setup from a link' });
+        // Longer than the wait of the tap guards, so that a later move of the focus shows here.
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(document.activeElement).toBe(heading);
+      },
+    );
 
     it('leaves the setup alone when an import is cancelled', async () => {
       stubViewport(true);
