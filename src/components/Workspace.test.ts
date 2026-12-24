@@ -59,6 +59,23 @@ function itemName(name: string): HTMLElement {
   return within(panel(name)).getByRole('heading', { name });
 }
 
+/** Waits until the question takes presses: it ignores its buttons for a moment after it opens. */
+async function questionReady(name: string): Promise<void> {
+  const question = await screen.findByRole('group', { name });
+  await vi.waitFor(() => {
+    expect(within(question).getByRole('button', { name: 'Stay' }).ariaDisabled).toBe('false');
+  });
+}
+
+/** A storage that does not save the setup. It hides the warnings that the app logs. */
+function fullStorage(): FailingStorage {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  onTestFinished(() => {
+    warn.mockRestore();
+  });
+  return new FailingStorage((key, op) => op === 'set' && key.startsWith('bb:setup:'));
+}
+
 /** Waits until the open card takes input: it ignores all input for a moment after it opens. */
 async function cardReady(): Promise<void> {
   await vi.waitFor(() => {
@@ -317,22 +334,10 @@ describe('Workspace', () => {
   });
 
   describe('leaving with changes that are not saved', () => {
-    /** Waits until the question takes input: it ignores all input for a moment after it opens. */
-    async function questionReady(name: string): Promise<void> {
-      const question = await screen.findByRole('group', { name });
-      await vi.waitFor(() => {
-        expect(within(question).getByRole('button', { name: 'Stay' }).ariaDisabled).toBe('false');
-      });
-    }
-
     /** Two plans, with a change to the open one that the browser did not save. */
     async function withChange(expired = false): Promise<StoreRig> {
       stubViewport(true);
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      onTestFinished(() => {
-        warn.mockRestore();
-      });
-      const full = new FailingStorage((key, op) => op === 'set' && key.startsWith('bb:setup:'));
+      const full = fullStorage();
       const rig = await ready(['Household', 'Side job'], full);
       if (expired) {
         rig.ynab.categories.set('p1', { ok: false, error: { kind: 'unauthorized' } });
@@ -375,6 +380,22 @@ describe('Workspace', () => {
       await fireEvent.click(item('Switch plan'));
       await tick();
       expect(document.activeElement).toBe(item('Stay'));
+      // The page can scroll again, so the question ignores its buttons again.
+      expect(item('Stay').ariaDisabled).toBe('true');
+    });
+
+    it('says what is lost: a change that was refused and a change that waits', async () => {
+      stubViewport(true);
+      const full = fullStorage();
+      full.items.set('bb:preview:p1', '{not json');
+      const { store } = await ready(['Household', 'Side job'], full);
+      render(Workspace, { store });
+      store.updateSetup((s) => ({ ...s, roundingUnit: 10_000 }));
+      store.updatePreview((p) => ({ ...p, done: ['c1'] }));
+      await tick();
+      await fireEvent.click(item('Switch plan'));
+      await questionReady('Switch plan and lose your changes?');
+      expect(screen.getByText(/^Your setup and preview changes are not saved/)).toBeTruthy();
     });
 
     it('asks before it reconnects, and stays with the change', async () => {
@@ -877,6 +898,24 @@ describe('Workspace', () => {
       expect(document.activeElement).toBe(minimum);
       expect(store.phase).toBe('ready');
       await fireEvent.click(item('Switch plan'));
+      expect(store.phase).toBe('choosing-plan');
+    });
+
+    it('shows a refused amount before "Switch and lose changes" drops it', async () => {
+      stubViewport(true);
+      const { store } = await sortable(fullStorage());
+      store.updateSetup((s) => withCategory(s, 'r', { tag: 'need' }));
+      await tick();
+      await fireEvent.click(item('Rent'));
+      await fireEvent.click(item('Switch plan'));
+      await questionReady('Switch plan and lose your changes?');
+      const minimum = screen.getByRole('textbox', { name: /^Minimum for Rent/ });
+      await commitText(minimum, 'abc');
+
+      await fireEvent.click(item('Switch and lose changes'));
+      expect(document.activeElement).toBe(minimum);
+      expect(store.phase).toBe('ready');
+      await fireEvent.click(item('Switch and lose changes'));
       expect(store.phase).toBe('choosing-plan');
     });
 

@@ -21,7 +21,7 @@ function button(name: string): HTMLElement {
   return screen.getByRole('button', { name });
 }
 
-/** Shows the question. It ignores input for the first 200 ms, so `wait` for that by default. */
+/** Shows the question. It ignores its buttons for the first 200 ms: `wait` is that by default. */
 async function ask(wait = 200) {
   const onconfirm = vi.fn();
   const onstay = vi.fn();

@@ -318,13 +318,16 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - The message does not cover a control with keyboard focus, also when the message appears. The summary
   does not cover it when it comes back. The page does not scroll for a press on a button, so the message
   can cover that button. The docked controls leave room for the message and an item.
-- **Question before a change is lost:** if a change is not saved, "Switch plan" and "Reconnect YNAB" ask
-  the user to confirm first. The question says if the setup, the preview or both are not saved. It is
-  below the plan name and the message about the expired connection, in the flow and on the main screen.
-  "Stay" keeps the plan and its changes. If all changes are saved, the app does not ask.
+- **Question before a change is lost:** if a save failed, or if a change waits for "Replace saved data",
+  "Switch plan" and "Reconnect YNAB" ask the user to confirm first. If not, the app does not ask, also if
+  a field has text that the user did not save, such as new target shares. The question says if the setup,
+  the preview or both are not saved. It is below the plan name and the message about the expired
+  connection, in the flow and on the main screen. "Stay" keeps the plan and its changes.
 - When the question opens, the focus moves to "Stay". "Stay" and Escape move the focus back to the button
-  that opened the question. The question ignores its buttons for the first 200 ms, and ignores an Enter key
-  that is held down. It goes away when all changes are saved.
+  that opened the question. The page scrolls if the item panel or a pinned part covers the new focus. The
+  question ignores its buttons for the first 200 ms, and ignores an Enter key that is held down. After
+  "Stay" or Escape, the page ignores presses for 200 ms, because the parts below move up. The question
+  goes away when all changes are saved.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
@@ -388,7 +391,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   200 ms after the flow closes.
 - An amount that a step refuses does not go away without a message. If the press that leaves the step is
   what shows the error, the step stays open. The next press drops the amount. "Switch plan" and the
-  browser's Back do the same.
+  browser's Back do the same. If "Switch plan" asks first, "Stay" keeps the amount, and the button that
+  confirms follows this rule too.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an
@@ -405,7 +409,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   back to the item. A live region says each move, tier and lock.
 - An amount that the panel refuses does not go away without a message. If a press on "Close" or on
   another item is what shows the error, the panel stays open. The next press drops the amount. "Switch
-  plan" does the same.
+  plan" and its question do the same as in the flow.
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver. Buttons are at least 44×44 px, and no
   action needs a drag or a shortcut key. When a message gives the result of a deletion (§5.11), the

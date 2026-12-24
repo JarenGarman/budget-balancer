@@ -371,18 +371,30 @@
   let planName = $state<HTMLElement | null>(null);
   let switchButton = $state<HTMLElement | null>(null);
   let reconnectButton = $state<HTMLElement | null>(null);
-  let question = $state<{ focusStay: () => void }>();
+  let question = $state<{ focusStay: () => void } | null>(null);
+
+  /** Whether the item panel or the flow can go away: see `trackRefusedAmount`. */
+  const canLeave = () => itemPanel?.canLeave() !== false && flowView?.canLeave() !== false;
 
   /** Leaves the plan or the page. If the store asks first, the focus moves to the question. */
   async function leave(action: () => void): Promise<void> {
     action();
     await tick();
-    question?.focusStay();
+    if (question === null) return;
+    question.focusStay();
+    // Not left to `onFocusIn`: after a press, "Stay" does not match `:focus-visible`.
+    if (document.activeElement !== null) uncover(document.activeElement);
   }
+
+  // What is below the question moves up when it closes. The second tap of a double tap on "Stay"
+  // could then press "Replace saved data" or answer a card. The class stops presses and not the
+  // focus, which `inert` would.
+  const stayGuard = createTapGuard();
 
   /** Closes the question, with the focus on the button that opened it. */
   async function stay(): Promise<void> {
     const opener = store.leaving === 'reconnect' ? reconnectButton : switchButton;
+    stayGuard.start();
     store.stay();
     await tick();
     opener?.focus();
@@ -460,7 +472,7 @@
 {/if}
 
 <div
-  class={['workspace', { main: flow === null }]}
+  class={['workspace', { main: flow === null, 'no-presses': !stayGuard.ready }]}
   style:--pinned="{String(pinnedHeight)}px"
   onfocusin={onFocusIn}
 >
@@ -471,7 +483,7 @@
         type="button"
         bind:this={switchButton}
         onclick={() => {
-          if (itemPanel?.canLeave() === false || flowView?.canLeave() === false) return;
+          if (!canLeave()) return;
           void leave(() => {
             store.switchPlan();
           });
@@ -511,7 +523,7 @@
         bind:this={question}
         question={leaveQuestion(store.leaving, store.unsaved, store.paused)}
         onconfirm={() => {
-          store.confirmLeave();
+          if (canLeave()) store.confirmLeave();
         }}
         onstay={() => {
           void stay();
@@ -907,6 +919,10 @@
   .workspace {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .no-presses {
+    pointer-events: none;
   }
 
   .plan-bar {

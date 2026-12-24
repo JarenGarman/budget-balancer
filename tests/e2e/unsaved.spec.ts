@@ -406,11 +406,19 @@ const question = (page: Page, name: string): Locator => page.getByRole('group', 
 const SWITCH = 'Switch plan and lose your changes?';
 const RECONNECT = 'Reconnect and lose your changes?';
 
+/** Waits while the page ignores presses. Not a trial click, which can scroll the page. */
+async function expectSettled(page: Page): Promise<void> {
+  await expect(page.locator('.workspace')).toHaveCSS('pointer-events', 'auto');
+  await expect(page.locator('.banners [aria-disabled="true"]')).toHaveCount(0);
+}
+
 /** Checks that the question is in view below the message, with the focus on "Stay". */
 async function expectAsked(page: Page, name: string, message: Locator): Promise<void> {
   const asked = question(page, name);
-  await expect(asked.getByRole('button', { name: 'Stay' })).toBeFocused();
-  await expect(asked).toBeInViewport({ ratio: 1 });
+  const stay = asked.getByRole('button', { name: 'Stay' });
+  await expect(stay).toBeFocused();
+  await expectSettled(page);
+  await expectInView(asked);
   await expectBelow(asked, message);
 }
 
@@ -465,6 +473,93 @@ test('"Switch plan" asks before it drops a change that waits for "Replace saved 
   await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
 });
 
+test('the item panel does not cover the question on a low phone screen', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await openLongBoard(page);
+  await refuseWrites(page);
+  await openItem(page, 'Item 40');
+  await page.getByRole('button', { name: 'Tier D for Item 40' }).click();
+  await expect(page.locator('.item-panel')).toHaveCSS('position', 'sticky');
+  await page.evaluate(() => {
+    window.scrollTo(0, 0);
+  });
+  await page.getByRole('button', { name: 'Switch plan' }).click();
+  await expectAsked(page, SWITCH, failed(page));
+  await expectInView(page.getByRole('button', { name: 'Switch and lose changes' }));
+
+  // "Switch plan" is half under the message when "Stay" gives it the focus.
+  const switchPlan = page.getByRole('button', { name: 'Switch plan' });
+  const edge = await failed(page).evaluate((e) => e.getBoundingClientRect().bottom);
+  await switchPlan.evaluate((element, y) => {
+    const { top, height } = element.getBoundingClientRect();
+    window.scrollBy(0, top + height / 2 - y);
+  }, edge);
+  expect(await roomBelow(failed(page), switchPlan)).toBeLessThan(0);
+  await page.getByRole('button', { name: 'Stay' }).click();
+  await expect(switchPlan).toBeFocused();
+  await expectBelow(switchPlan, failed(page));
+});
+
+/**
+ * Presses "Stay", and then at once the place that `target` moves to. In a double tap, the second tap
+ * can press that place: it depends on how the texts wrap.
+ */
+async function doubleTapStay(page: Page, target: Locator): Promise<() => Promise<void>> {
+  const switchPlan = page.getByRole('button', { name: 'Switch plan' });
+  const stay = page.getByRole('button', { name: 'Stay' });
+  const middle = async (button: Locator): Promise<[number, number]> => {
+    const box = await button.boundingBox();
+    if (box === null) throw new Error('the button is not on the page');
+    return [box.x + box.width / 2, box.y + box.height / 2];
+  };
+  // Where `target` is after the question closes.
+  await switchPlan.click();
+  await stay.click();
+  await expectSettled(page);
+  const place = await middle(target);
+
+  await switchPlan.click();
+  await expect(stay).toBeFocused();
+  await expectSettled(page);
+  await page.mouse.click(...(await middle(stay)));
+  await page.mouse.click(...place);
+  await expect(question(page, SWITCH)).toHaveCount(0);
+  await expectSettled(page);
+  // To call after the check of the result: a press that acts can move `target` again.
+  return async () => {
+    expect(await middle(target)).toEqual(place);
+  };
+}
+
+test('a double tap on "Stay" does not press "Replace saved data"', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 0);
+  await damageSetup(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Add income source' }).click();
+  const replace = page.getByRole('button', { name: 'Replace saved data' });
+  const expectPressed = await doubleTapStay(page, replace);
+  const saved = await page.evaluate(
+    (planId) => localStorage.getItem(`bb:setup:${planId}`),
+    HOUSEHOLD_ID,
+  );
+  expect(saved).toBe('{not json');
+  await expectPressed();
+});
+
+test('a double tap on "Stay" does not answer the open card', async ({ page }) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await refuseWrites(page);
+  await answerCard(page, 'Want');
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+  const need = sortCard(page).getByRole('button', { name: /^Need/ });
+  const expectPressed = await doubleTapStay(page, need);
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+  await expectPressed();
+});
+
 test('"Switch plan" asks in the flow too, and the step stays', async ({ page }) => {
   await mockYnab(page);
   await connect(page);
@@ -505,7 +600,7 @@ test('"Reconnect YNAB" asks before it drops changes', async ({ page }) => {
   const message = page.getByRole('alert').filter({ hasText: 'Your setup changes are not saved.' });
   await expect(message).toBeVisible();
 
-  // The second tap of a double tap does not answer the question.
+  // The question opens below the button, so the second tap of a double tap does not answer it.
   await reconnect.dblclick();
   await expectAsked(page, RECONNECT, message);
   await page.getByRole('button', { name: 'Stay' }).click();

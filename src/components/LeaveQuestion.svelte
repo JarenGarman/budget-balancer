@@ -26,8 +26,12 @@
     if (guard.ready) action();
   }
 
-  /** Moves the focus to "Stay", the safe choice: a stray Enter must not drop the changes. */
+  /**
+   * Moves the focus to "Stay", the safe choice: a stray Enter must not drop the changes. The guard
+   * starts again, because the page can scroll while the question is already open.
+   */
   export function focusStay(): void {
+    guard.start();
     stayButton?.focus();
   }
 
