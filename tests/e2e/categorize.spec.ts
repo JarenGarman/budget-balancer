@@ -7,8 +7,10 @@ import {
   finishLater,
   HOUSEHOLD_ID,
   mockYnab,
+  need,
   openCard,
   openItem,
+  openLongBoard,
   seedSetup,
   test,
   type Answer,
@@ -140,7 +142,6 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const GROCERIES = 'Groceries (weekly, cadence 2)';
-const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
 
 test('saves a minimum typed in the goal’s own period', async ({ page }) => {
   await mockYnab(page);
@@ -384,6 +385,86 @@ test('the item panel is docked only below 1024 px and from 600 px high', async (
   expect(item?.y).toBeGreaterThanOrEqual(summary.y + summary.height);
   expect((item?.y ?? 0) + (item?.height ?? 0)).toBeLessThanOrEqual(changes.y);
   expect(item?.x).toBeGreaterThanOrEqual(summary.x);
+});
+
+test('the summary is pinned only below 768 px and from 600 px high', async ({ page }) => {
+  await openLongBoard(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  // Each size changes the position. If not, a check could pass before the page reacts to the new size.
+  for (const [width, height, position] of [
+    [402, 874, 'sticky'],
+    [402, 599, 'static'],
+    [402, 600, 'sticky'],
+    [768, 900, 'static'],
+    [767, 900, 'sticky'],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    const size = `${String(width)} × ${String(height)}`;
+    await expect(summary, size).toHaveCSS('position', position);
+    // The page keeps room for the summary at the top only while the summary is pinned there.
+    const padding =
+      position === 'static'
+        ? 'auto'
+        : await summary.evaluate((element: HTMLElement) => `${String(element.offsetHeight)}px`);
+    await expect(page.locator('html'), size).toHaveCSS('scroll-padding-top', padding);
+  }
+});
+
+// WCAG 2.2 SC 1.4.10 and SC 2.4.11: a window of 1280 × 1024 px at 400% zoom.
+test('each item of a long board can be seen and pressed at 400% zoom', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 256 });
+  await openLongBoard(page);
+  const items = page.getByRole('tabpanel').getByRole('button');
+  await expect(items).toHaveCount(40);
+  // A trial click scrolls to the item, and fails if something else is on top of it.
+  for (const item of await items.all()) await item.click({ trial: true, timeout: 5000 });
+  await openItem(page, 'Item 40');
+
+  // The same with the keyboard: the focused item is on the screen, with nothing on top of it.
+  for (const item of await items.all()) {
+    await item.focus();
+    const shown = () =>
+      item.evaluate((element) => {
+        const { left, right, top, bottom } = element.getBoundingClientRect();
+        return [top + 2, bottom - 2].every((y) =>
+          element.contains(document.elementFromPoint((left + right) / 2, y)),
+        );
+      });
+    await expect.poll(shown).toBe(true);
+  }
+});
+
+test('the summary does not cover the focused item when the screen gets higher', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 402, height: 500 });
+  await openLongBoard(page);
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary).toHaveCSS('position', 'static');
+  // At the top of the screen, where the summary will be.
+  const item = page.getByRole('button', { name: 'Item 20', exact: true });
+  await item.focus();
+  const start = await item.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 4);
+    return {
+      top: element.getBoundingClientRect().top,
+      // How much more a screen of 874 px could scroll. Below 0, the higher screen would move the item.
+      room: document.documentElement.scrollHeight - 874 - window.scrollY,
+    };
+  });
+  expect(start.top).toBeCloseTo(4, 0);
+  expect(start.room).toBeGreaterThanOrEqual(0);
+
+  await page.setViewportSize({ width: 402, height: 874 });
+  await expect(summary).toHaveCSS('position', 'sticky');
+  await expect(item).toBeFocused();
+  const gap = () =>
+    item.evaluate(
+      (element) =>
+        element.getBoundingClientRect().top -
+        (document.querySelector('.summary')?.getBoundingClientRect().bottom ?? Infinity),
+    );
+  await expect.poll(gap).toBeGreaterThanOrEqual(0);
 });
 
 test('Close saves a typed amount, and shows a refused one before it drops it', async ({

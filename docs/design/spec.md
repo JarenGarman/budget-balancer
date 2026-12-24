@@ -303,6 +303,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   top and shows each group's percent and gap, and a mark for the target (the text of the monthly
   totals and targets shows from 768 px wide); a focused control scrolls clear of it;
   thumb-sized controls; respects safe areas.
+- **Low screens:** below 768 px wide, the summary bar is pinned only if the viewport is at least 600 px
+  high. If not, it scrolls with the page. At 400% zoom, a window of 1280 × 1024 px is 320 × 256 CSS px,
+  and a pinned summary would cover all of it (WCAG 2.2 SC 1.4.10 and SC 2.4.11).
 - **Desktop:** three group columns side by side from 768 px; summary and change list in a side
   panel from 1024 px; full keyboard operation (tab through items and controls, type amounts).
 - **"Not saved" message:** while a change is not saved (§5.11), a message is pinned to the top of the

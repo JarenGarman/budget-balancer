@@ -277,3 +277,32 @@ export async function seedSetup(
     { planId: HOUSEHOLD_ID, income: monthlyIncome, cats: categories },
   );
 }
+
+/** The settings of a ranked item on the Needs board. */
+export const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
+
+/** The name of item 21 on the long board: 60 characters with no space. */
+export const LONG_NAME = 'Household'.repeat(7).slice(0, 60);
+
+/**
+ * Opens the main screen with 40 items on the Needs board, each with the settings `item`. `prepare` runs
+ * before the plan opens.
+ */
+export async function openLongBoard(
+  page: Page,
+  item: Record<string, unknown> = need,
+  prepare: (page: Page) => Promise<void> = () => Promise.resolve(),
+): Promise<void> {
+  const ynab = await mockYnab(page);
+  const ids = Array.from(
+    { length: 40 },
+    (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
+  );
+  ids.forEach((id, i) => {
+    ynab.addCategory(id, i === 20 ? LONG_NAME : `Item ${String(i + 1)}`);
+  });
+  await seedSetup(page, 10_000_000, Object.fromEntries(ids.map((id) => [id, item])));
+  await prepare(page);
+  await connect(page);
+  await expect(page.getByRole('button', { name: 'Item 40', exact: true })).toBeVisible();
+}
