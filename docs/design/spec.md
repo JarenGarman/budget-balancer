@@ -179,8 +179,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 
 - Target shares default to 50/30/20 and are editable: whole percentages that must total 100%.
 - For each group: current monthly total, % of planning income, target amount, and the
-  gap. A mark on each bar shows the target. It is hidden from screen readers, because the text gives the
-  target too.
+  gap. A mark on each bar shows the target. It is hidden from screen readers, because the text gives
+  them the target too, at each screen width.
 - The flow (§5.10) shows the split only on its last step. If the user could see it while they sort, it
   could push them to give answers that reach the targets.
 
@@ -278,8 +278,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 ### 5.10 Layout
 
 - **iPhone:** one column; Needs/Wants/Savings tabs; the summary bar is pinned to the top and
-  shows each group's percent and gap (monthly totals and targets show from 768 px wide); a
-  focused control scrolls clear of it; thumb-sized controls; respects safe areas.
+  shows each group's percent and gap, and a mark for the target (the text of the monthly
+  totals and targets shows from 768 px wide); a focused control scrolls clear of it;
+  thumb-sized controls; respects safe areas.
 - **Desktop:** three group columns side by side; summary and change list in a side
   panel; full keyboard operation (tab through items and controls, type amounts).
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps

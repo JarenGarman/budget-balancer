@@ -47,8 +47,12 @@
           <meter aria-hidden="true" min="0" max="100" value={summary.percent}></meter>
           <span class="target" aria-hidden="true" style:--target="{String(shares[group])}%"></span>
         </div>
-        <!-- Phones show the percent and gap only, so the pinned summary stays short. -->
-        <p class="brief">{gapText(summary.gap)}</p>
+        <!-- Phones show the percent and gap only, so the pinned summary stays short. Screen readers
+             also get the target there, because the mark is hidden from them. -->
+        <p class="brief">
+          <span class="visually-hidden">Target {shares[group]}%,</span>
+          {gapText(summary.gap)}
+        </p>
         <p class="detail">
           {formatMoney(summary.monthly)}/month · target {shares[group]}% ({formatMoney(
             summary.target,

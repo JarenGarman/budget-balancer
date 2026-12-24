@@ -146,6 +146,8 @@ test('takes a new user from the first card to the split, and keeps every answer'
   await expect(result.getByRole('heading', { name: 'Your split' })).toBeFocused();
   const needs = result.getByRole('listitem', { name: 'Needs' });
   await expect(needs).toContainText('target 50% ($2,500.00)');
+  // Without the text that CSS removes. Phones remove the line above, also for screen readers.
+  await expect(needs).toContainText(/target 50%/i, { useInnerText: true });
   await expect(result.getByRole('listitem').filter({ hasText: 'to rank' })).toHaveText([
     /Wants: 2 to rank/,
   ]);
