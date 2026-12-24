@@ -328,6 +328,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   question ignores its buttons for the first 200 ms, and ignores an Enter key that is held down. After
   "Stay" or Escape, the page ignores presses for 200 ms, because the parts below move up. The question
   goes away when all changes are saved.
+- **Links:** while a change is not saved, "Privacy policy" in Setup and the footer links open in a new tab,
+  so that the change stays (ADR 0023). When all changes are saved, they open in the same tab. They also do so in
+  the plan picker, because the user agreed to lose the changes there.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
@@ -432,6 +435,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   it, and stays in view (§5.10).
 - "Switch plan" and "Reconnect YNAB" drop a change that is not saved, because the app then reads the saved
   data again. They do this only after the user confirms (§5.10). A reload of the page does not ask.
+- Except in the plan picker, a link does not drop a change that is not saved, because the link then opens in
+  a new tab (§5.10). The new tab does not get the token.
 - If the saved setup or preview could not be read, the app does not save over it until the user chooses
   "Replace saved data". An import that the user confirms also replaces the setup. From the first change
   until then, the same message says that the changes are not saved.

@@ -235,6 +235,15 @@ export class AppStore {
     return this.pendingImport !== null || this.#linkHeld || this.#heldInMemory !== null;
   }
 
+  /**
+   * Whether the open plan has a change that is in memory only, so that it is lost if the page closes.
+   * Not in the plan picker: the user agreed to lose the changes there ({@link confirmLeave}).
+   */
+  get hasUnsavedChanges(): boolean {
+    if (this.phase === 'choosing-plan') return false;
+    return [this.unsaved, this.paused].some(({ setup, preview }) => setup || preview);
+  }
+
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */
   get canImport(): boolean {
     return this.planId !== null && this.categoriesLoaded && this.pendingImport === null;
@@ -419,13 +428,8 @@ export class AppStore {
     this.leaving = null;
   }
 
-  /** Whether a change of the open plan is in memory only. */
-  #changesNotSaved(): boolean {
-    return [this.unsaved, this.paused].some(({ setup, preview }) => setup || preview);
-  }
-
   #leave(leave: Leave): void {
-    if (this.#changesNotSaved()) this.leaving = leave;
+    if (this.hasUnsavedChanges) this.leaving = leave;
     else this.#leaveNow(leave);
   }
 
@@ -802,7 +806,7 @@ export class AppStore {
     }
     this.unsaved = { ...this.unsaved, [entry]: !saved };
     if (saved) this.paused = { ...this.paused, [entry]: false };
-    if (!this.#changesNotSaved()) this.leaving = null;
+    if (!this.hasUnsavedChanges) this.leaving = null;
     return saved;
   }
 }

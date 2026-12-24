@@ -1,4 +1,7 @@
-/** The store asks before "Switch plan" or "Reconnect YNAB" drops changes that are not saved. */
+/**
+ * The store knows whether there are changes that are not saved, and asks before "Switch plan" or
+ * "Reconnect YNAB" drops them.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { saveToken } from '../auth/oauth';
 import { loadSetup } from '../setup/storage';
@@ -92,6 +95,13 @@ const actions: Action[] = [
   },
 ];
 
+const causes: [string, string, (store: AppStore) => void][] = [
+  ['a setup change that the browser refused', '', changeSetup],
+  ['a preview change that the browser refused', '', changePreview],
+  ['a setup change that waits for "Replace saved data"', 'bb:setup:a', changeSetup],
+  ['a preview change that waits for "Replace saved data"', 'bb:preview:a', changePreview],
+];
+
 describe.each(actions)('$leave', ({ leave, act, left }) => {
   it('does not ask when all changes are saved', async () => {
     const store = await openPlan();
@@ -102,12 +112,7 @@ describe.each(actions)('$leave', ({ leave, act, left }) => {
     expect(left(store)).toBe(true);
   });
 
-  it.each([
-    ['a setup change that the browser refused', '', changeSetup],
-    ['a preview change that the browser refused', '', changePreview],
-    ['a setup change that waits for "Replace saved data"', 'bb:setup:a', changeSetup],
-    ['a preview change that waits for "Replace saved data"', 'bb:preview:a', changePreview],
-  ])('asks first when there is %s', async (_, damaged, change) => {
+  it.each(causes)('asks first when there is %s', async (_, damaged, change) => {
     if (damaged !== '') storage.setItem(damaged, '{not json');
     const store = await openPlan();
     full = damaged === '';
@@ -253,4 +258,50 @@ it('does not ask to reconnect when the build has no client ID', async () => {
   changeSetup(store);
   store.connect();
   expect(store.leaving).toBeNull();
+});
+
+describe('hasUnsavedChanges', () => {
+  it('is false when all changes are saved', async () => {
+    const store = await openPlan();
+    changeSetup(store);
+    changePreview(store);
+    expect(store.hasUnsavedChanges).toBe(false);
+  });
+
+  it.each(causes)('is true when there is %s', async (_, damaged, change) => {
+    if (damaged !== '') storage.setItem(damaged, '{not json');
+    const store = await openPlan();
+    full = damaged === '';
+    expect(store.hasUnsavedChanges).toBe(false);
+    change(store);
+    expect(store.hasUnsavedChanges).toBe(true);
+  });
+
+  it('is false again when the changes are saved', async () => {
+    const store = await openWithRefusedChange();
+    full = false;
+    changeSetup(store);
+    expect(store.hasUnsavedChanges).toBe(false);
+  });
+
+  it('is false in the plan picker, because the user agreed to lose the changes', async () => {
+    const store = await openWithRefusedChange();
+    store.switchPlan();
+    expect(store.hasUnsavedChanges).toBe(true);
+    store.confirmLeave();
+    expect(store.hasUnsavedChanges).toBe(false);
+  });
+
+  it('is true when the plan stays because the next one cannot open', async () => {
+    const store = await openWithRefusedChange();
+    store.switchPlan();
+    store.confirmLeave();
+    vi.spyOn(storage, 'getItem').mockImplementation(() => {
+      throw new DOMException('refused', 'SecurityError');
+    });
+    await store.choosePlan('b');
+    expect(store.planId).toBe('a');
+    expect(store.setup?.roundingUnit).toBe(10_000);
+    expect(store.hasUnsavedChanges).toBe(true);
+  });
 });

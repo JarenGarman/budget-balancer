@@ -7,6 +7,7 @@ import { createAppStore } from './lib/state/app.svelte';
 import { openStorage } from './lib/state/browser';
 import { boot, shareLinkArrived } from './lib/state/boot';
 import { clearFlowHistory } from './lib/state/flow-history';
+import { openInNewTab } from './lib/state/links';
 import { createYnabClient } from './lib/ynab/client';
 
 const FORGET_CHANNEL = 'budget-balancer';
@@ -64,6 +65,10 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
   // screen shows, also while the plan loads.
   window.addEventListener('popstate', () => {
     clearFlowHistory(window.history);
+  });
+  // On the document, because the footer is not part of the app (ADR 0010).
+  document.addEventListener('click', (event) => {
+    if (store.hasUnsavedChanges) openInNewTab(event);
   });
   return mount(App, { target: app, props: { store } });
 }
