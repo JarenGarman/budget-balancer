@@ -1,5 +1,10 @@
 # Sort and Rank: Design
 
+> **Archived 2026-12-24.** All parts of this design are built. Do not add to this file.
+> [spec.md](spec.md) describes the app. If this file differs from the spec or from ADRs 0018 to 0021,
+> the spec and the ADRs are right. For example, the browser history holds the position of an entry and
+> not a step number (ADR 0021).
+
 Status: approved by the owner, 2026-12-23. The spec has the parts that are built.
 
 This document describes a change. [spec.md](spec.md) describes the app as it is now. Each pull request

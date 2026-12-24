@@ -36,6 +36,8 @@ It deliberately ignores what is assigned this month.
 - A backend, accounts, or live sync between devices.
 - Spending/transaction analysis, history or trends.
 - Employer retirement match.
+- An order inside a tier, or one answer for a full YNAB category group.
+- Drag and drop (ADR 0019).
 - Users outside this household.
 
 **Anti-goals (a failure even if it works)**
@@ -44,7 +46,8 @@ It deliberately ignores what is assigned this month.
 - Financial data reaching any host other than YNAB (no analytics, no third-party
   scripts, fonts or CDNs).
 - A suggestion that changes a locked goal or pushes a goal below its minimum.
-- A category with a goal that silently drops out of the math.
+- A category with a goal that silently drops out of the math, or that no screen shows.
+- One tap or one key press that answers for two items.
 
 ## 3. Constraints (verified against YNAB API spec v1.95.0, 2026-12-05)
 
@@ -100,6 +103,12 @@ over bottom-up (cut lowest first to its floor).
 Setup sync without a backend: **share link + setup file** — chosen — over storing tags in
 YNAB category notes (more manual, and the income setup would still need a file).
 
+Sorting and ranking: **a flow of cards, and tier boards that the flow and the main screen
+share** — chosen — over a flow in front of long rows (two different screens edit the same
+settings) and boards with drag and drop (they also need controls without a drag). See ADR 0019 and
+ADR 0020. The next card opens by itself. Section 4 of the
+[sort-and-rank design](2026-12-23-sort-and-rank-design.md) gives the evidence for that.
+
 ## 5. Design
 
 ### 5.1 Connecting
@@ -116,6 +125,8 @@ YNAB category notes (more manual, and the income setup would still need a file).
 ### 5.2 Categories and tags
 
 - Each category gets one tag: **Need, Want, Savings, Excluded**, or is **Untagged**.
+- The screens for sorting and ranking call a category an **item**. An item is **sorted** if it has a
+  tag. Messages about data from YNAB, or about a setup, keep the word "category".
 - Tags, tiers, locks and minimums are stored per plan, keyed by category ID (renames are
   safe).
 - Hidden and deleted categories are ignored. _(Builder's call: the "Credit Card
@@ -179,8 +190,10 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 
 - Target shares default to 50/30/20 and are editable: whole percentages that must total 100%.
 - For each group: current monthly total, % of planning income, target amount, and the
-  gap. A mark on each bar shows the target. It is hidden from screen readers, because the text gives
-  them the target too, at each screen width.
+  gap. Each bar goes from 0 to 100%, and a mark on it shows the target. The mark is hidden from screen
+  readers, because the text gives them the target too, at each screen width.
+- If the goals are too large to add up, a message shows in place of the split, and suggestions are
+  off.
 - The flow (§5.10) shows the split only on its last step. If the user could see it while they sort, it
   could push them to give answers that reach the targets.
 
@@ -192,16 +205,22 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Flexibility weights, editable in settings: S=1, A=2, B=4, C=8, D=16.
 - Locked goals never move, whatever their tier.
 - The setup can mark an item as **unranked**: the user has not chosen its tier. While the mark is
-  present, the tier is B, so suggestions use B. A tier choice removes the mark. A category with no
-  mark counts as ranked (ADR 0018).
+  present, the tier is B, so suggestions use B. A tier choice removes the mark. A lock does not, but
+  a locked item is in the lane for locked items and not in "To rank". A category with no mark counts
+  as ranked (ADR 0018).
 - An item becomes unranked when its tag changes, because a tier compares it with the others of its
   group. The lock, the minimum and the planning amount stay.
 - Each group shows its items on a **tier board** (ADR 0019): a lane for locked items, a lane for each
   tier, and "To rank" for unranked items. Items that suggestions cannot change are below, in "No tier
-  needed". The planning amount of a target-balance goal (§5.7) is there too.
+  needed". The planning amount of a target-balance goal (§5.7) is there too, with the reason that the
+  goal has no monthly amount. A board with no item says so.
+- A letter or a lock icon names each lane. The label of a tier has the colour of its group, strongest
+  at S and weakest at D. The colour only supports the letter.
 - The board says how many of the items in its lanes and in "To rank" can change. An item cannot change
   if it is locked or its tier has weight 0.
-- The tier and lock buttons are in the item panel (§5.10). A tier choice also removes the lock.
+- The tier and lock buttons are in the item panel, and below the board in the flow (§5.10). A tier
+  choice also removes the lock. They are plain buttons and not a radio group, where each press on an
+  arrow key would move the item (ADR 0019).
 
 ### 5.7 Suggestion engine (pure function, heavily unit-tested)
 
@@ -279,25 +298,30 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 
 ### 5.10 Layout
 
-- **iPhone:** one column; Needs/Wants/Savings tabs; the summary bar is pinned to the top and
-  shows each group's percent and gap, and a mark for the target (the text of the monthly
+- **iPhone:** one column; Needs/Wants/Savings tabs below 768 px; the summary bar is pinned to the
+  top and shows each group's percent and gap, and a mark for the target (the text of the monthly
   totals and targets shows from 768 px wide); a focused control scrolls clear of it;
   thumb-sized controls; respects safe areas.
-- **Desktop:** three group columns side by side; summary and change list in a side
-  panel; full keyboard operation (tab through items and controls, type amounts).
+- **Desktop:** three group columns side by side from 768 px; summary and change list in a side
+  panel from 1024 px; full keyboard operation (tab through items and controls, type amounts).
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the messages
   stay above the step.
+- Each step shows its position: "Item 6 of 17", "Decide later: 1 of 2", "Needs, board 1 of 3",
+  "Income" or "Result". The number of boards counts each group that has an item with a goal, also if
+  the flow does not show its board. A card also has a progress bar.
 - The flow opens by itself if the categories have loaded, an item has a goal and no item is sorted. It
-  does so at most one time each time that a plan opens. It stays closed if the saved setup could not be
-  read, and while a shared setup waits for an answer.
+  then goes through the items with a goal. It opens by itself at most one time each time that a plan
+  opens. It stays closed if the saved setup could not be read, and while a shared setup waits for an
+  answer.
 - The user can also open the flow. The main screen has the button "Sort 12 items" for the untagged items
   with a goal, and "Sort 5 items with no goal" for the others. Each button shows only if it has items.
   "Review all items", in Setup, goes through each item with a goal again, and through each board that has
   one.
 - "Back" opens the step before, and erases nothing. It is not on the first step. "Finish later" opens
-  the main screen from each step. The flow does not save its position. The main screen keeps text that
-  the user did not save, with its error. The flow closes if the user accepts a shared setup.
+  the main screen from each step. The flow does not save its position: after a reload, the main screen
+  opens, or the first card if no item is sorted. The main screen keeps text that the user did not save,
+  with its error. The flow closes if the user accepts a shared setup.
 - The browser's Back does the same as "Back" (ADR 0021). One card is one step, and one board is one
   step. On the first step, the browser's Back leaves the app. The browser's Forward opens the next step
   again, until the user gives an answer. The browser's Back goes back at most 40 steps, and then leaves
@@ -308,18 +332,23 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - **Sort cards:** there is one card for each item, in the order that YNAB sends. A card shows the YNAB
   group, the name, the goal and the "Snoozed" badge. It shows a monthly amount only if the item has one
   and its goal is not a monthly goal.
-- The answers are Need, Want, Savings and Excluded. An answer saves the tag at once and opens the next
-  card. "Decide later" saves nothing and puts the item at the end, one time. If the user chooses it
-  again for the same item, the item stays untagged.
-- "Back" shows the saved answer of a card. The answer that an item already has changes neither its tier
-  nor its lock. An item that YNAB no longer sends is skipped. If no item of the run is left, the main
-  screen opens.
+- The answers are Need, Want, Savings and Excluded, each with a short explanation. An answer saves the
+  tag at once and opens the next card. "Decide later" saves nothing and puts the item at the end, one
+  time. If the user chooses it again for the same item, the item stays untagged.
+- "Back" shows the saved answer of a card, with a wider border and the text "Your answer". The answer
+  that an item already has changes neither its tier nor its lock. An item that YNAB no longer sends is
+  skipped. If no item of the run is left, the main screen opens.
 - **Rank step:** the flow shows the board of a group (§5.6) if it has an unranked item, or a balance goal
   with no planning amount. The controls below the board are for the selected item: the tier and lock
-  buttons and "Move to…". A placement or a move selects the next unranked item. The user can also select
-  an item and place it again. "Next" always works, and the step says how many items are not ranked.
+  buttons and "Move to…". They have only "Move to…" for an item that suggestions cannot change. The
+  first unranked item is selected when the board opens, and a placement or a move selects the next
+  one. The user can also select an item and place it again. "Next" always works, and the step says how
+  many items are not ranked.
 - The controls are docked to the bottom of the screen if the viewport is at least 600 px high, and take
   at most half of it. An item with keyboard focus scrolls clear of them.
+- When the user selects or moves an item on the board, the focus moves to the name in the controls.
+  After a placement, it stays on the button for the next item. When the last item is ranked, it moves
+  to the text "All ranked".
 - **Income step:** the calculator of §5.4. The flow shows it only if the planning income is 0.
 - **Result step:** the split, or "Add income" if there is no income. Below it is a list of what is not
   finished, each with a button: the unranked items of each group, the items not sorted, and the items
@@ -346,14 +375,17 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - The docked panel takes at most half of the screen, and leaves room for an item below the pinned
   summary. It scrolls if its controls do not fit. An item with keyboard focus scrolls clear of the
   panel and the summary.
-- When the panel opens, the focus moves to the item's name. "Close" moves the focus back to the item. A
-  live region says each move, tier and lock.
+- After a move, the panel stays open, so that the user can rank the item in its new group. On a phone,
+  the tab of that group opens.
+- When the panel opens, and after a move, the focus moves to the item's name. "Close" moves the focus
+  back to the item. A live region says each move, tier and lock.
 - An amount that the panel refuses does not go away without a message. If a press on "Close" or on
   another item is what shows the error, the panel stays open. The next press drops the amount. "Switch
   plan" does the same.
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
-  focus visible, 24×24 px minimum targets, works with VoiceOver. When a message gives the
-  result of a deletion (§5.11), the focus moves to that message.
+  focus visible, 24×24 px minimum targets, works with VoiceOver. Buttons are at least 44×44 px, and no
+  action needs a drag or a shortcut key. When a message gives the result of a deletion (§5.11), the
+  focus moves to that message.
 - **Footer:** every page (the app's screens and the privacy policy) ends with the same
   static footer (ADR 0010): the privacy policy link and YNAB's required attribution, word for
   word, after the content in normal flow, so it never covers the pinned summary or the desktop
@@ -368,6 +400,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - `localStorage`: setup (§5.9) and preview per plan, and the ID of the last used plan.
   `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
   Nothing else.
+- If the browser does not save a change, the change stays on screen. A message says that a reload loses
+  it.
 - The tab's history: a number for each entry that the flow adds (§5.10), and no plan data (ADR 0021).
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
