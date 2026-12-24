@@ -3,7 +3,17 @@ import type { Page } from '@playwright/test';
 import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
-import { connect, expect, finishLater, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
+import {
+  categoriesLoaded,
+  connect,
+  expect,
+  finishLater,
+  HOUSEHOLD_ID,
+  mockYnab,
+  seedSetup,
+  sortCard,
+  test,
+} from './fixtures';
 import { milli } from '../../src/lib/money';
 
 const RENT = '00000000-0000-4000-8000-000000000301';
@@ -118,6 +128,8 @@ test('a setup sent from one phone imports on another after confirming', async ({
   await page.reload();
   await openSetup(page);
   await expect(share(page, 'Needs')).toHaveValue('60');
+  // The app asks about a link only after the categories load.
+  await categoriesLoaded(page);
   await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeHidden();
 });
 
@@ -134,6 +146,8 @@ test('cancelling a share link leaves this device’s setup unchanged', async ({ 
   await expect(share(page, 'Needs')).toHaveValue('50');
   await page.reload();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  // The app asks about a link only after the categories load, and then the first card shows.
+  await expect(sortCard(page)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Setup from a link' })).toBeHidden();
 });
 

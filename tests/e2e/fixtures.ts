@@ -9,6 +9,23 @@ import { expect, test as base, type Locator, type Page, type Request } from '@pl
 export { expect };
 
 /**
+ * Waits until the browser has drawn a frame. The app corrects its layout in that frame: a
+ * `ResizeObserver` gives it the height of the pinned summary. On a slow machine a test can act and
+ * measure many times between two frames, and get a position that no user sees. WebKit can also scroll to
+ * a focused control after `focus()` returns.
+ */
+export async function nextFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          setTimeout(resolve, 0);
+        });
+      }),
+  );
+}
+
+/**
  * Playwright's `test`, failing any test in which the page reports a Content-Security-Policy
  * violation. The preview server sends the production CSP (`public/_headers`), so a blocked inline
  * style or script, or a request to another host, fails the test that caused it.
@@ -43,16 +60,7 @@ export const test = base.extend<{ cspViolations: string[]; pageErrors: string[] 
       });
       await use(violations);
       // The event is queued: give one caused by the last action a frame to reach the listener.
-      if (!page.isClosed()) {
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              requestAnimationFrame(() => {
-                setTimeout(resolve, 0);
-              });
-            }),
-        );
-      }
+      if (!page.isClosed()) await nextFrame(page);
       expect(violations).toEqual([]);
     },
     { auto: true },
@@ -174,6 +182,14 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
 export async function connect(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
+}
+
+/**
+ * Waits until the main screen shows with the plan's categories. Its headings show before that, and
+ * it says "0 categories loaded" when the connection has expired.
+ */
+export async function categoriesLoaded(page: Page): Promise<void> {
+  await expect(page.getByText(/[1-9]\d* categories loaded/)).toBeVisible();
 }
 
 /** Opens the panel of an item on a board or in the Excluded row, and gives the panel. */

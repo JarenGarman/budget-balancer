@@ -1,4 +1,14 @@
-import { connect, expect, finishLater, HOUSEHOLD_ID, mockYnab, test, TOKEN } from './fixtures';
+import {
+  categoriesLoaded,
+  connect,
+  expect,
+  finishLater,
+  HOUSEHOLD_ID,
+  mockYnab,
+  sortCard,
+  test,
+  TOKEN,
+} from './fixtures';
 
 test('connects, picks a plan and opens its workspace', async ({ page }) => {
   const ynab = await mockYnab(page);
@@ -11,7 +21,7 @@ test('connects, picks a plan and opens its workspace', async ({ page }) => {
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
   await finishLater(page);
-  await expect(page.getByText(/\d+ categories loaded/)).toBeVisible();
+  await categoriesLoaded(page);
 
   for (const request of ynab.apiRequests.filter((r) => r.method() !== 'OPTIONS')) {
     expect(request.method()).toBe('GET');
@@ -74,6 +84,8 @@ test('asks to reconnect and keeps the plan on screen when YNAB answers 401', asy
 
   ynab.setExpired(false);
   await page.getByRole('button', { name: 'Reconnect YNAB' }).click();
+  // The page before the login has the heading too. A card shows only after the categories load.
+  await expect(sortCard(page)).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
