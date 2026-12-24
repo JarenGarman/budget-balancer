@@ -149,6 +149,27 @@ test.describe('with a mouse', () => {
     await page.mouse.up();
   });
 
+  test('an answer responds to hover also while its card ignores input', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 2_000_000);
+    await connect(page);
+    const sort = page.getByRole('button', { name: /^Sort \d+ items$/ });
+    await expect(sort).toBeVisible();
+    // The time of the page stops, so the card does not start to take input.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
+    await sort.click();
+    for (const name of [/^Need/, 'Decide later']) {
+      const button = sortCard(page).getByRole('button', { name });
+      const before = await styleOf(button, 'background-color');
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+      await button.hover({ force: true });
+      await expect.poll(() => styleOf(button, 'background-color')).not.toBe(before);
+      await expect(button).toHaveAttribute('aria-disabled', 'true');
+    }
+    await page.clock.resume();
+  });
+
   test('the hover fill of a section heading leaves room around its text', async ({ page }) => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);
@@ -289,6 +310,7 @@ async function tokenColour(page: Page, token: string): Promise<string> {
 }
 
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
+const WATER_ID = '00000000-0000-4000-8000-000000000302';
 const RENT = 'Rent (monthly, NEED)';
 const CAR_LOAN_ID = '00000000-0000-4000-8000-000000000304';
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
@@ -393,7 +415,11 @@ test.describe('group colours', () => {
 });
 
 test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page }) => {
-  await mockYnab(page);
+  const ynab = await mockYnab(page);
+  // The first two cards: a long group name with no space to break at.
+  for (const id of [RENT_ID, WATER_ID]) {
+    ynab.editCategory(id, { category_group_name: 'Subscriptions'.repeat(4) });
+  }
   await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag: 'need' } });
   await page.setViewportSize({ width: 320, height: 640 });
   await connect(page);

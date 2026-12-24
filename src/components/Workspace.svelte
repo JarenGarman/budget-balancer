@@ -41,6 +41,7 @@
   import ShareSetup from './ShareSetup.svelte';
   import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
+  import { createTapGuard } from './tap-guard.svelte';
   import {
     appErrorMessage,
     loadProblemMessage,
@@ -76,13 +77,14 @@
    * the page.
    */
   let summaryHeight = $state(0);
+  /** The items that the flow goes through, or `null` while the main screen shows. */
+  let flow = $state<FlowItems | null>(null);
   // `bind:this` sets these to null when the element goes away, for example when the panel closes.
   let summary = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
   $effect(() => {
     const root = document.documentElement.style;
-    // The flow replaces the summary, whose last height stays in `summaryHeight`.
-    const pinned = !wide.current && summary !== null;
+    const pinned = !wide.current && flow === null;
     root.scrollPaddingTop = pinned ? `${String(summaryHeight)}px` : '';
     return () => {
       root.scrollPaddingTop = '';
@@ -104,7 +106,7 @@
       const under = target.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
       if (under > 0) window.scrollBy(0, under + FOCUS_GAP);
     }
-    if (!wide.current && summary !== null) {
+    if (!wide.current && flow === null && summary !== null) {
       const under = summary.getBoundingClientRect().bottom - target.getBoundingClientRect().top;
       if (under > 0) window.scrollBy(0, -under - FOCUS_GAP);
     }
@@ -319,9 +321,11 @@
     void focusItem(id);
   }
 
-  /** The items that the flow goes through, or `null` while the main screen shows. */
-  let flow = $state<FlowItems | null>(null);
-  let planName: HTMLHeadingElement;
+  let planName = $state<HTMLElement | null>(null);
+
+  // The main screen opens where the last card was, so the second tap of a double tap would press
+  // what is there now.
+  const mainGuard = createTapGuard();
 
   /** Opens the flow in place of the main screen. The item panel closes, as with "Close". */
   function openFlow(what: FlowItems): void {
@@ -336,8 +340,9 @@
    */
   async function closeFlow(): Promise<void> {
     flow = null;
+    mainGuard.start();
     await tick();
-    planName.focus();
+    planName?.focus();
   }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
@@ -434,6 +439,8 @@
           pending={store.pendingImport}
           onconfirm={() => {
             store.confirmImport();
+            // The flow goes through the items of the setup that is now replaced.
+            if (flow !== null) void closeFlow();
           }}
           ondismiss={() => {
             store.dismissImport();
@@ -469,7 +476,11 @@
         void closeFlow();
       }}
     />
-  {:else}
+  {/if}
+
+  <!-- Hidden and not removed while the flow shows: Income and Setup hold text that is not saved yet,
+       and the reason why. -->
+  <div class="sections" hidden={flow !== null} inert={!mainGuard.ready}>
     <section
       class="summary"
       aria-labelledby="summary-heading"
@@ -739,12 +750,12 @@
         />
       </section>
     </div>
-  {/if}
+  </div>
 </div>
 
 <style>
   /* Phone order: plan, banners, pinned summary, income, setup, sort buttons, tabs, group,
-     excluded, changes, docked item panel. The flow replaces all of them after the banners. */
+     excluded, changes, docked item panel. The flow shows in place of all after the banners. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -857,6 +868,7 @@
 
   /* No boxes of their own below 1024 px, so that the docked panel can come last and stay in view for
      the whole page. */
+  .sections:not([hidden]),
   .boards,
   .side {
     display: contents;
@@ -948,8 +960,8 @@
   /* Desktop: groups in the main column; summary and changes in a side panel (spec §5.10). */
   @media (min-width: 1024px) {
     /* The boards go next to the end of the summary and to the changes. The summary ends in row 5,
-       which has no other item of its own. The first four rows cannot grow past their content, so a
-       tall summary makes only row 5 taller, and leaves no gap between the sections next to it. */
+       which has no other item of its own. The first four rows cannot grow past their content. Thus
+       a tall summary makes only row 5 taller, with no gap between the sections next to it. */
     .main {
       grid-template-columns: minmax(0, 1fr) 20rem;
       grid-template-rows: repeat(4, minmax(min-content, 0)) auto 1fr;

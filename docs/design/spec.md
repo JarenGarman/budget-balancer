@@ -282,16 +282,20 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - A card shows the YNAB group, the name, the goal and the "Snoozed" badge. It shows a monthly amount
   only if the item has one and its goal is not a monthly goal.
 - The answers are Need, Want, Savings and Excluded. An answer saves the tag at once and opens the next
-  card. "Decide later" saves nothing and puts the item at the end, one time.
+  card. "Decide later" saves nothing and puts the item at the end, one time. If the user chooses it
+  again for the same item, the item stays untagged.
 - "Back" opens the card before, with the saved answer marked. It erases nothing. It is not on the first
   card. The answer that an item already has changes neither its tier nor its lock.
-- "Finish later" and the last answer open the main screen. The flow does not save its position. An item
-  that YNAB no longer sends is skipped.
-- When a card opens, the focus moves to the item's name. A live region says each answer. When the flow
-  closes, the focus moves to the plan name.
+- "Finish later" opens the main screen, and so does the last card after an answer or "Decide later".
+  The main screen keeps text that the user did not save, with its error. The flow does not save its
+  position. An item that YNAB no longer sends is skipped. If no item is left, the main screen opens.
+  It also opens if the user accepts a shared setup.
+- When a card opens, the focus moves to the item's name. A live region says each answer, and says when
+  YNAB no longer has the items. When the flow closes, the focus moves to the plan name.
 - A card ignores its answers and "Decide later" for the first 200 ms, and ignores an Enter key that is
   held down. Thus a double tap answers for one item only. The buttons have `aria-disabled="true"` for
-  that time and do not change their look.
+  that time and do not change their look. The main screen also ignores input for the first 200 ms after
+  the flow closes.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an

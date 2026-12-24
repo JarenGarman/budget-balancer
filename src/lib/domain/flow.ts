@@ -19,7 +19,10 @@ export type Step =
  */
 export type FlowItems = 'goals' | 'no-goals' | 'review';
 
-/** One run of the flow. The queue does not change when an item is sorted, so a step back finds it. */
+/**
+ * One run of the flow. An answer never changes the queue before its card, so a step back finds the
+ * same item. It can only remove a later repeat (see {@link answerItem}).
+ */
 export interface FlowRun {
   /** Goes through sorted items too. */
   readonly review: boolean;

@@ -97,6 +97,64 @@ test('a double tap answers one item', async ({ page, hasTouch }) => {
   expect(under).toBe(true);
 });
 
+test('a double tap on the last answer presses nothing on the main screen', async ({
+  page,
+  hasTouch,
+}) => {
+  await openCards(page);
+  await sortCard(page).getByRole('button', { name: 'Finish later' }).click();
+  await page.getByRole('button', { name: /with no goal$/ }).click();
+  const card = sortCard(page);
+  await expect(card).toBeVisible();
+  while ((await card.getByText(/^Item (\d+) of \1$/).count()) === 0) {
+    const position = await card.getByText(/^Item \d+ of \d+$/).textContent();
+    await answerCard(page, 'Excluded');
+    await expect(card.getByText(position ?? '', { exact: true })).toHaveCount(0);
+  }
+  const answer = card.getByRole('button', { name: /^Savings/ });
+  await expect(answer).toHaveAttribute('aria-disabled', 'false');
+  const box = await answer.boundingBox();
+  if (box === null) throw new Error('the answer is not on the page');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.evaluate(() => {
+    document.addEventListener('click', ({ target }) => {
+      const button = target instanceof Element ? target.closest('button') : null;
+      if (button !== null)
+        document.body.dataset.presses = `${document.body.dataset.presses ?? ''}|`;
+    });
+  });
+  if (hasTouch) {
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.dblclick(x, y);
+  }
+  await expect(card).toHaveCount(0);
+  await expect(page.locator('[inert]')).toHaveCount(0);
+  // One press: the answer.
+  await expect(page.locator('body')).toHaveAttribute('data-presses', '|');
+});
+
+test('a refused amount is still in Income after the cards close', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000);
+  await connect(page);
+  await page.getByRole('button', { name: /^Income/ }).click();
+  const pay = page.getByRole('textbox', { name: /^Net pay/ });
+  await pay.fill('2,5x0');
+  // The field has the focus until the press. If the error shows first, it moves the button, and the
+  // cards open on the next press.
+  const sort = page.getByRole('button', { name: 'Sort 13 items' });
+  await sort.click();
+  if ((await sortCard(page).count()) === 0) await sort.click();
+  await sortCard(page).getByRole('button', { name: 'Finish later' }).click();
+  await expect(pay).toHaveValue('2,5x0');
+  await expect(pay).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('region', { name: 'Income' })).toContainText(
+    'Enter an amount like 40 or 40.50.',
+  );
+});
+
 test('a key that is held down answers one item', async ({ page }) => {
   await openCards(page);
   const need = sortCard(page).getByRole('button', { name: /^Need/ });

@@ -1,16 +1,16 @@
 /**
- * Makes answer buttons ignore input for a moment after an answer. The next item opens where the last
- * one was, so the second tap of a double tap would answer it too.
+ * Ignores input for a moment after a screen opens where another one was: a card, or the main screen
+ * after the last card. Without it, the second tap of a double tap would act on the new screen too.
  */
 
 export interface TapGuard {
-  /** Whether the buttons take input now. Reactive. */
+  /** Whether the screen takes input now. Reactive. */
   readonly ready: boolean;
   /** Ignores input from now until the wait is over. */
   start(): void;
 }
 
-/** @param wait - How long the buttons ignore input, in milliseconds. */
+/** @param wait - How long the screen ignores input, in milliseconds. */
 export function createTapGuard(wait = 200): TapGuard {
   let ready = $state(true);
   let timer: ReturnType<typeof setTimeout> | undefined;

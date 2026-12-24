@@ -25,7 +25,7 @@
     rows: readonly CategoryRow[];
     /** The items to go through. Read one time, when the flow opens. */
     what: FlowItems;
-    /** Says what an answer did. The live region is outside, because it must outlast the flow. */
+    /** Sets the text of the live region. The region is outside, because it must outlast the flow. */
     announce: (text: string) => void;
     /** Called at the end, and for "Finish later". */
     onclose: () => void;
@@ -54,7 +54,9 @@
 
   // YNAB can stop sending the last items while the flow is open. Then no step is left.
   $effect(() => {
-    if (step === null) onclose();
+    if (step !== null) return;
+    announce('YNAB no longer has the items to sort.');
+    onclose();
   });
 
   function goOn(): void {
@@ -84,6 +86,8 @@
         class="back"
         onclick={() => {
           visited = earlier;
+          // A live region says only a change, and the same answer can come again.
+          announce('');
         }}
       >
         Back

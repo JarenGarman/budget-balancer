@@ -40,8 +40,8 @@
     }
   });
 
-  // Starts with the card, and not with the answer, so that it also stops the second tap of a double
-  // tap on the button that opened the flow.
+  // Starts with the card and not with the answer. Thus it also stops the second tap of a double tap
+  // on the button that opened the flow.
   const guard = createTapGuard();
   guard.start();
 
@@ -150,6 +150,8 @@
   /* Room for four lines, so that the answers are in the same place on most cards. */
   .item {
     min-block-size: 6.5rem;
+    /* A name can be long and have no space to break at. */
+    overflow-wrap: anywhere;
   }
 
   p {
@@ -171,8 +173,6 @@
     margin: 0;
     font-size: 1.5rem;
     line-height: 1.25;
-    /* A name can be long and have no space to break at. */
-    overflow-wrap: anywhere;
   }
 
   .badge {

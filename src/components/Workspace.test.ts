@@ -716,6 +716,92 @@ describe('Workspace', () => {
       expect(item('Rent')).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
     });
+
+    it('keeps text that was not saved, and its error, in Income and Setup', async () => {
+      stubViewport(true);
+      const { store } = await sortable();
+      await fireEvent.click(item('Add income source'));
+      const pay = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Net pay/ });
+      await commitText(pay(), '2,5x0');
+      const error = 'Enter an amount like 40 or 40.50.';
+      expect(panel('Income').textContent).toContain(error);
+      await fireEvent.click(within(panel('Setup')).getByRole('button', { name: /^Setup/ }));
+      const share = () => screen.getByRole<HTMLInputElement>('textbox', { name: /^Needs share/ });
+      await fireEvent.input(share(), { target: { value: '60' } });
+
+      await openCards('Sort 2 items');
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await answer('Need');
+      await fireEvent.click(item('Finish later'));
+      expect(pay().value).toBe('2,5x0');
+      expect(panel('Income').textContent).toContain(error);
+      expect(share().value).toBe('60');
+      expect(store.setup?.categories.r).toMatchObject({ tag: 'need' });
+    });
+
+    it('ignores input on the main screen for a moment after the last answer', async () => {
+      stubViewport(true);
+      await sortable();
+      await openCards('Sort 1 item with no goal');
+      await answer('Want');
+      // The property: jsdom has no `inert` attribute that follows it.
+      const inert = () => item('Sort 2 items').closest<HTMLElement>('.sections')?.inert;
+      expect(inert()).toBe(true);
+      await vi.waitFor(() => {
+        expect(inert()).toBe(false);
+      });
+    });
+
+    it('says an answer again when it is given again after a step back', async () => {
+      stubViewport(true);
+      await sortable();
+      await openCards('Sort 2 items');
+      await answer('Need');
+      const region = screen.getByText('Rent moved to Needs.');
+      await fireEvent.click(item('Back'));
+      // A live region says only a change to its text.
+      expect(region.textContent).toBe('');
+      await cardReady();
+      await answer('Need');
+      expect(region.textContent).toBe('Rent moved to Needs.');
+    });
+
+    it('opens the main screen, and says why, when YNAB sends no more items to sort', async () => {
+      stubViewport(true);
+      const { store, ynab } = await sortable();
+      await openCards('Sort 2 items');
+      ynab.categories.set('p1', { ok: true, value: [category('c', 'Coffee')] });
+      await store.reload();
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Household' }));
+      });
+      expect(cards()).toBeNull();
+      expect(screen.getByText('YNAB no longer has the items to sort.')).toBeTruthy();
+      expect(item('Sort 1 item with no goal')).toBeTruthy();
+    });
+
+    // The cards go through the items of the setup that the import replaces.
+    it('closes the cards when the user accepts a shared setup, and not when they cancel', async () => {
+      stubViewport(true);
+      const { store } = await sortable();
+      if (store.setup === null) throw new Error('no setup');
+      const shared = JSON.stringify(withCategory(store.setup, 'r', { tag: 'want', tier: 'S' }));
+      await openCards('Sort 2 items');
+      store.importFileText(shared);
+      await tick();
+      await fireEvent.click(item('Cancel'));
+      expect(itemOnCard()).toBe('Rent');
+
+      store.importFileText(shared);
+      await tick();
+      await fireEvent.click(item('Replace setup'));
+      expect(cards()).toBeNull();
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Household' }));
+      });
+      expect(store.setup.categories.r).toMatchObject({ tag: 'want', tier: 'S' });
+      expect(item('Sort 1 item')).toBeTruthy();
+    });
   });
 
   it('lists every saved entry it could not read', async () => {

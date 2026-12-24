@@ -157,6 +157,29 @@ describe('Flow', () => {
     expect(store.setup?.categories).not.toHaveProperty('r');
   });
 
+  it('keeps the answer that an item has when it is put off after a step back', async () => {
+    const { store } = await open();
+    await press(/^Need/);
+    await press('Back');
+    await press('Decide later');
+    expect(itemName()).toBe('Water');
+    expect(store.setup?.categories).toMatchObject({ r: { tag: 'need' } });
+  });
+
+  it('shows the position on a progress bar, also for the items that were put off', async () => {
+    await open();
+    const progress = () => {
+      const bar = screen.getByRole<HTMLProgressElement>('progressbar', { hidden: true });
+      return [bar.value, bar.max];
+    };
+    expect(progress()).toEqual([1, 3]);
+    await press('Decide later');
+    expect(progress()).toEqual([2, 3]);
+    await press('Decide later');
+    await press(/^Need/);
+    expect(progress()).toEqual([1, 2]);
+  });
+
   it('does not ask again for a deferred item that is answered after a step back', async () => {
     const { onclose } = await open();
     await press('Decide later');
