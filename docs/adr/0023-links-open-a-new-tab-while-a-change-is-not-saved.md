@@ -44,6 +44,8 @@ The owner chose this on 2026-12-24 (issue 116).
 ## Consequences
 
 - The change is still in memory only. If the browser discards the first tab, the change is lost.
+- Text that the user typed but did not save, such as new target shares, does not count as a change. A link
+  then opens in the same tab, and the text is lost. "Switch plan" does not ask about such text either.
 - "Back to Budget Balancer" in the new tab opens the Connect screen, because the new tab has no token. The
   first tab still has the plan and the change.
 - Nothing says before the click that a new tab opens. WCAG 2.2 asks for this only at level AAA

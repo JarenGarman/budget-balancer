@@ -435,8 +435,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   it, and stays in view (§5.10).
 - "Switch plan" and "Reconnect YNAB" drop a change that is not saved, because the app then reads the saved
   data again. They do this only after the user confirms (§5.10). A reload of the page does not ask.
-- A link does not drop a change that is not saved, because the link then opens in a new tab (§5.10). The new
-  tab does not get the token.
+- Except in the plan picker, a link does not drop a change that is not saved, because the link then opens in
+  a new tab (§5.10). The new tab does not get the token.
 - If the saved setup or preview could not be read, the app does not save over it until the user chooses
   "Replace saved data". An import that the user confirms also replaces the setup. From the first change
   until then, the same message says that the changes are not saved.
