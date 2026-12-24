@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import {
     categoryRows,
@@ -30,7 +30,7 @@
   import type { AppStore } from '../lib/state/app.svelte';
   import Board from './Board.svelte';
   import ChangeList from './ChangeList.svelte';
-  import { FOCUS_GAP, scrollAbove } from './dock';
+  import { scrollAbove, scrollBelow } from './dock';
   import Flow from './Flow.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
@@ -46,9 +46,9 @@
   import {
     appErrorMessage,
     loadProblemMessage,
+    notSavedMessages,
     skippedCategoriesMessage,
     SPLIT_TOO_LARGE,
-    unsavedMessage,
   } from '../lib/state/messages';
 
   interface Props {
@@ -71,43 +71,72 @@
    */
   const docked = new MediaQuery('(max-width: 1023.98px) and (min-height: 37.5rem)');
 
-  /**
-   * On phones the summary is pinned to the top, so keep focused controls from scrolling under it
-   * (WCAG 2.2 SC 2.4.11): pad the page's scroll area by its height. Set through the CSSOM, which a
-   * strict CSP allows, unlike an inline style attribute. The docked item panel gets no padding: the
-   * padding would also apply to the panel's own controls, and each focus move there would scroll
-   * the page.
-   */
-  let summaryHeight = $state(0);
   /** The items that the flow goes through, or `null` while the main screen shows. */
   let flow = $state<FlowItems | null>(null);
+
+  let notSaved = $derived(notSavedMessages(store.unsaved, store.paused));
+
+  let summaryHeight = $state(0);
+  let messageHeight = $state(0);
+  /** On phones the summary is pinned to the top, but the "not saved" message takes its place. */
+  let summaryPinned = $derived(!wide.current && flow === null && notSaved.length === 0);
+  /** The height of what is pinned to the top of the screen, in pixels. */
+  let pinnedHeight = $derived(
+    notSaved.length > 0 ? messageHeight : summaryPinned ? summaryHeight : 0,
+  );
+
   // `bind:this` sets these to null when the element goes away, for example when the panel closes.
+  let message = $state<HTMLElement | null>(null);
   let summary = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
   let sections = $state<HTMLElement | null>(null);
+
+  /**
+   * Keeps focused controls from scrolling under what is pinned to the top (WCAG 2.2 SC 2.4.11): pads
+   * the page's scroll area by its height. Set through the CSSOM, which a strict CSP allows, unlike an
+   * inline style attribute. The docked item panel gets no padding: the padding would also apply to the
+   * panel's own controls, and each focus move there would scroll the page.
+   */
   $effect(() => {
     const root = document.documentElement.style;
-    const pinned = !wide.current && flow === null;
-    root.scrollPaddingTop = pinned ? `${String(summaryHeight)}px` : '';
+    root.scrollPaddingTop = pinnedHeight > 0 ? `${String(pinnedHeight)}px` : '';
     return () => {
       root.scrollPaddingTop = '';
     };
   });
 
+  /** Where the part that is pinned to the top ends, in pixels from the top of the screen. */
+  function pinnedEdge(): number {
+    const pinned = message ?? (summaryPinned ? summary : null);
+    return pinned?.getBoundingClientRect().bottom ?? 0;
+  }
+
   /**
-   * Scrolls a focused control out from under the docked item panel, then out from under the pinned
-   * summary: WebKit does not always honour `scroll-padding` (it leaves a control that is partly
-   * visible where it is). The summary goes last: if a control does not fit between them, its start
-   * stays in view.
+   * Scrolls a focused control out from under the docked item panel, then out from under what is pinned
+   * to the top: WebKit does not always honour `scroll-padding` (it leaves a control that is partly
+   * visible where it is). The top goes last: if a control does not fit between them, its start stays
+   * in view.
    */
   function uncover(target: Element): void {
-    if (summary?.contains(target) === true || dock?.contains(target) === true) return;
-    if (docked.current && dock !== null) scrollAbove(target, dock);
-    if (!wide.current && flow === null && summary !== null) {
-      const under = summary.getBoundingClientRect().bottom - target.getBoundingClientRect().top;
-      if (under > 0) window.scrollBy(0, -under - FOCUS_GAP);
+    if (summaryPinned && summary?.contains(target) === true) return;
+    if (docked.current && dock !== null) {
+      if (dock.contains(target)) return;
+      scrollAbove(target, dock);
     }
+    const edge = pinnedEdge();
+    if (edge > 0) scrollBelow(target, edge);
   }
+
+  // The message can appear over the control that has the focus, or grow over it.
+  $effect(() => {
+    if (message === null || messageHeight === 0) return;
+    const focused = document.activeElement;
+    // Not for a control that was pressed: see `onFocusIn`.
+    if (focused?.matches(':focus-visible') !== true) return;
+    untrack(() => {
+      uncover(focused);
+    });
+  });
 
   /**
    * Not for a press on a button, which gets the focus before the release: a scroll at that moment
@@ -126,8 +155,6 @@
       return problem === null ? [] : [loadProblemMessage(what, problem)];
     }),
   );
-
-  let unsaved = $derived(unsavedMessage(store.unsaved));
 
   let skipped = $derived(skippedCategoriesMessage(store.skippedCategories));
 
@@ -349,7 +376,9 @@
     flow = null;
     mainGuard.start();
     await tick();
-    planName?.focus();
+    if (planName === null) return;
+    planName.focus();
+    uncover(planName);
   }
 
   /**
@@ -391,7 +420,19 @@
   }
 </script>
 
-<div class={['workspace', { main: flow === null }]} onfocusin={onFocusIn}>
+{#if notSaved.length > 0}
+  <div role="alert" class="banner not-saved" bind:this={message} bind:offsetHeight={messageHeight}>
+    {#each notSaved as text (text)}
+      <p>{text}</p>
+    {/each}
+  </div>
+{/if}
+
+<div
+  class={['workspace', { main: flow === null }]}
+  style:--pinned="{String(pinnedHeight)}px"
+  onfocusin={onFocusIn}
+>
   <header class="plan-bar">
     <h2 tabindex="-1" bind:this={planName}>{store.plan?.name ?? 'Plan'}</h2>
     {#if store.plans.length > 1}
@@ -483,12 +524,6 @@
       <!-- Read out by the status line above, which stays mounted so the change is announced. -->
       <p class="banner" aria-hidden="true">{skipped}</p>
     {/if}
-
-    {#if unsaved !== null}
-      <p role="alert" class="banner">
-        {unsaved} It stays on screen, but reloading the page will lose it.
-      </p>
-    {/if}
   </div>
 
   <!-- Outside the flow and the main screen, so that the last answer is still read out. -->
@@ -503,6 +538,7 @@
       {split}
       {monthlyIncome}
       what={flow}
+      {pinnedEdge}
       onincome={(sources: IncomeSource[]) => {
         flowIncomes += 1;
         updateIncome(sources);
@@ -520,7 +556,7 @@
        and the reason why. -->
   <div class="sections" hidden={flow !== null} inert={!mainGuard.ready} bind:this={sections}>
     <section
-      class="summary"
+      class={['summary', { unpinned: notSaved.length > 0 }]}
       aria-labelledby="summary-heading"
       bind:this={summary}
       bind:offsetHeight={summaryHeight}
@@ -748,11 +784,7 @@
     <div class="side">
       {#if selectedRow !== null}
         {@const row = selectedRow}
-        <div
-          class={['item-panel', { docked: docked.current }]}
-          style:--pinned="{String(wide.current ? 0 : summaryHeight)}px"
-          bind:this={dock}
-        >
+        <div class={['item-panel', { docked: docked.current }]} bind:this={dock}>
           <!-- Keyed, so that no typed text and no open "Move to…" goes over to the next item. -->
           {#key row.id}
             <ItemPanel
@@ -803,6 +835,22 @@
 </div>
 
 <style>
+  /* Pinned under the top safe area, over the boards and the docked controls. */
+  .not-saved {
+    position: sticky;
+    top: env(safe-area-inset-top, 0);
+    z-index: 2;
+    margin-block-end: var(--space-3);
+  }
+
+  .not-saved p {
+    margin: 0;
+  }
+
+  .not-saved p + p {
+    margin-block-start: var(--space-2);
+  }
+
   /* Phone order: plan, banners, pinned summary, income, setup, sort buttons, tabs, group,
      excluded, changes, docked item panel. The flow shows in place of all after the banners. */
   .workspace {
@@ -841,6 +889,11 @@
     /* The stronger border shows where the pinned summary ends and the page scrolls under it. */
     border-block-end: 1px solid var(--border);
     padding-block: var(--space-2);
+  }
+
+  /* The "not saved" message takes the place of the summary: a small screen has no room for both. */
+  .unpinned {
+    position: static;
   }
 
   .sort {
@@ -924,8 +977,8 @@
   }
 
   /* Edge to edge at the bottom of the screen. It comes last, so it covers nothing at the end of the
-     page. It takes at most half of the screen, and leaves 8rem below the pinned summary: room for
-     an item with a long name, which the panel must not cover (WCAG 2.2 SC 2.4.11). */
+     page. It takes at most half of the screen, and leaves 8rem below what is pinned to the top: room
+     for an item with a long name, which the panel must not cover (WCAG 2.2 SC 2.4.11). */
   .docked {
     position: sticky;
     inset-block-end: 0;

@@ -30,7 +30,7 @@
   } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
   import { openFlowHistory } from '../lib/state/flow-history';
-  import { FOCUS_GAP } from './dock';
+  import { scrollBelow } from './dock';
   import IncomeStep from './IncomeStep.svelte';
   import RankStep from './RankStep.svelte';
   import { trackRefusedAmount } from './refused-amount';
@@ -49,6 +49,8 @@
     monthlyIncome: Milli;
     /** The items to go through first. Read one time, when the flow opens. */
     what: FlowItems;
+    /** Gives where the part that is pinned to the top ends, in pixels from the top of the screen. */
+    pinnedEdge: () => number;
     /** Saves the income sources that the user changed. */
     onincome: (sources: IncomeSource[]) => void;
     /** Sets the text of the live region. The region is outside, because it must outlast the flow. */
@@ -57,8 +59,18 @@
     onclose: () => void;
   }
 
-  let { store, setup, rows, split, monthlyIncome, what, onincome, announce, onclose }: Props =
-    $props();
+  let {
+    store,
+    setup,
+    rows,
+    split,
+    monthlyIncome,
+    what,
+    pinnedEdge,
+    onincome,
+    announce,
+    onclose,
+  }: Props = $props();
 
   let run = $state.raw(untrack(() => startRun(rows, what)));
 
@@ -129,11 +141,11 @@
   });
 
   // Each step takes the focus, but the browser scrolls only if the heading is out of view. The bar
-  // above the heading can then still be out of view, with the position and "Back" in it.
+  // above the heading can then still be out of view, with the position and "Back" in it. Only for a new
+  // step: a "not saved" message that appears later must not move the page away from the user's item.
   $effect(() => {
     if (openKey === '' || bar === null) return;
-    const { top } = bar.getBoundingClientRect();
-    if (top < 0) window.scrollBy(0, top - FOCUS_GAP);
+    scrollBelow(bar, untrack(pinnedEdge));
   });
 
   const LABELS: Record<Step['kind'], string> = {

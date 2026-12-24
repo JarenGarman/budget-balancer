@@ -8,6 +8,7 @@ import {
   finishLater,
   HOUSEHOLD_ID,
   mockYnab,
+  openBoard,
   openItem,
   seedSetup,
   sortCard,
@@ -44,19 +45,6 @@ const step = (page: Page, name: 'Rank items' | 'Income' | 'Result'): Locator =>
   page.locator('.flow').and(page.getByRole('region', { name }));
 
 const QUESTION = /Which would you protect most\?$/;
-
-/**
- * Opens the first board from the main screen. The run of the items with no goal is the shortest way:
- * it has one card.
- */
-async function openBoard(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /with no goal$/ }).click();
-  await expect(sortCard(page)).toBeVisible();
-  while ((await sortCard(page).count()) > 0) {
-    await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
-  }
-  await expect(step(page, 'Rank items')).toBeVisible();
-}
 
 /** Ranks every item of the open board in the tier, and gives how many. */
 async function rankAll(board: Locator, tier: 'S' | 'A' | 'B' | 'C' | 'D'): Promise<number> {

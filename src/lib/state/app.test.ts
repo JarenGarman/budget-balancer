@@ -628,6 +628,40 @@ describe('saving setup and preview', () => {
       expect(store.preview.proposed).toEqual({ c1: monthly(1) });
     });
 
+    it('reports each entry with a change that is not saved until the user replaces them', async () => {
+      const store = await readyStore();
+      expect(store.paused).toEqual({ setup: false, preview: false });
+
+      store.updateSetup((s): Setup => ({ ...s, roundingUnit: 10_000 }));
+      expect(store.paused).toEqual({ setup: true, preview: false });
+      store.updatePreview((p) => withAmount(p, 'c1', 1));
+      expect(store.paused).toEqual({ setup: true, preview: true });
+      // No save failed: the app did not try to save.
+      expect(store.unsaved).toEqual({ setup: false, preview: false });
+
+      store.replaceSavedData();
+      expect(store.paused).toEqual({ setup: false, preview: false });
+    });
+
+    it('keeps reporting a change that is not saved when the save that replaces the entry fails', async () => {
+      const corrupt = storage;
+      storage = new FailingStorage((key, op) => op === 'set' && key === 'bb:setup:a');
+      for (const [key, value] of corrupt.items) storage.items.set(key, value);
+      const store = await readyStore();
+      store.updateSetup((s): Setup => ({ ...s, roundingUnit: 10_000 }));
+      store.replaceSavedData();
+      expect(store.paused).toEqual({ setup: true, preview: false });
+      expect(store.unsaved).toEqual({ setup: true, preview: false });
+    });
+
+    it('reports nothing for the next plan that opens', async () => {
+      const store = await readyStore();
+      store.updateSetup((s): Setup => ({ ...s, roundingUnit: 10_000 }));
+      expect(store.paused.setup).toBe(true);
+      await store.choosePlan('b');
+      expect(store.paused).toEqual({ setup: false, preview: false });
+    });
+
     it('still rejects an invalid setup or preview while saving is paused', async () => {
       const store = await readyStore();
       expect(() => {
