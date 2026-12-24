@@ -1,8 +1,8 @@
 /**
- * The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022), and the
- * app asks before it drops that change.
+ * The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022), the app
+ * asks before it drops that change, and the links do not drop it (ADR 0023).
  */
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, Route } from '@playwright/test';
 import {
   answerCard,
   connect,
@@ -626,3 +626,85 @@ test('"Reconnect YNAB" asks before it drops changes', async ({ page }) => {
   await expect(reconnect).toHaveCount(0);
   await expect(income).toContainText('$0.00 a month');
 });
+
+/** Answers for YNAB's website, in this tab and in new ones. `mockYnab` refuses that host. */
+async function mockYnabSite(page: Page): Promise<void> {
+  const answer = (route: Route): Promise<void> =>
+    route.fulfill({ contentType: 'text/html', body: '<h1>YNAB website</h1>' });
+  await page.route('https://www.ynab.com/**', answer);
+  await page.context().route('https://www.ynab.com/**', answer);
+}
+
+const netPay = (page: Page): Locator => page.getByRole('textbox', { name: /^Net pay/ });
+
+const addIncome = (page: Page): Promise<void> =>
+  page.getByRole('button', { name: 'Add income source' }).click();
+
+/** Opens or closes the section "Income" or "Setup". */
+const pressSection = (page: Page, name: 'Income' | 'Setup'): Promise<void> =>
+  page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+
+/** Each link of the main screen, and the heading of the page that it opens. */
+const links = [
+  { name: 'Privacy policy', place: 'the footer', heading: 'Privacy policy' },
+  { name: 'https://www.ynab.com', place: 'the footer', heading: 'YNAB website' },
+  { name: 'Privacy policy', place: 'Setup', heading: 'Privacy policy' },
+] as const;
+
+const linkOf = (page: Page, { name, place }: (typeof links)[number]): Locator =>
+  (place === 'Setup'
+    ? page.getByRole('region', { name: 'Setup' })
+    : page.getByRole('contentinfo')
+  ).getByRole('link', { name });
+
+/** Presses the link and checks that its page opens in a new tab. Gives the new tab. */
+async function expectNewTab(page: Page, link: (typeof links)[number]): Promise<Page> {
+  const popup = page.waitForEvent('popup', { timeout: 5000 });
+  await linkOf(page, link).click();
+  const tab = await popup;
+  await expect(tab.getByRole('heading', { level: 1, name: link.heading })).toBeVisible();
+  return tab;
+}
+
+for (const link of links) {
+  test(`"${link.name}" in ${link.place} keeps a change that is not saved`, async ({ page }) => {
+    await mockYnab(page);
+    await mockYnabSite(page);
+    await seedSetup(page, 0);
+    await damageSetup(page);
+    await connect(page);
+    await addIncome(page);
+    await pressSection(page, 'Setup');
+    await expectNewTab(page, link);
+    await expect(netPay(page)).toHaveCount(1);
+  });
+
+  test(`"${link.name}" in ${link.place} opens in the same tab when all changes are saved`, async ({
+    page,
+    context,
+  }) => {
+    await mockYnab(page);
+    await mockYnabSite(page);
+    // One item is sorted, so the main screen opens and not the flow.
+    await seedSetup(page, 0, { '00000000-0000-4000-8000-000000000301': need });
+    await connect(page);
+    await pressSection(page, 'Income');
+    await pressSection(page, 'Setup');
+
+    // The link opens a new tab during a failure. That must not stay so.
+    const allowWrites = await refuseWrites(page);
+    await addIncome(page);
+    await expect(failed(page)).toBeVisible();
+    await (await expectNewTab(page, link)).close();
+    await allowWrites();
+    await addIncome(page);
+    await expect(failed(page)).toHaveCount(0);
+
+    await linkOf(page, link).click();
+    await expect(page.getByRole('heading', { level: 1, name: link.heading })).toBeVisible();
+    expect(context.pages()).toHaveLength(1);
+    await page.goBack();
+    await pressSection(page, 'Income');
+    await expect(netPay(page)).toHaveCount(3);
+  });
+}
