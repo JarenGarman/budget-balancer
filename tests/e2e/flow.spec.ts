@@ -271,7 +271,8 @@ test('goes from the result to a planning amount that the user skipped, and count
   const missing = result.getByText('Savings: 1 goal with no planning amount');
   const savings = result.getByRole('listitem', { name: 'Savings' });
   await expect(missing).toBeVisible();
-  await expect(savings).toContainText('0.0%');
+  // Not the end of a larger share, such as 10.0%.
+  await expect(savings).toContainText(/(?<!\d)0\.0%/);
 
   await result.getByRole('button', { name: 'Add amount for Savings' }).click();
   await expect(board.getByText('Savings, board 1 of 1', { exact: true })).toBeVisible();
@@ -289,12 +290,11 @@ test('takes 0 as a planning amount', async ({ page }) => {
   await openBoard(page);
   const board = step(page, 'Rank items');
   const amount = board.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
-  // Keys, because the browser reports a change only if the text is not the same as before. The click
-  // waits until the step takes input.
+  // The click waits until the step takes input. The browser reports the 0 only if the field did not
+  // show a 0 before.
   await amount.click();
-  await amount.selectText();
-  await page.keyboard.type('0');
-  await page.keyboard.press('Tab');
+  await amount.fill('0');
+  await amount.press('Tab');
   await expect(board.getByText('Counted at your planning amount.')).toBeVisible();
   await expect(amount).toHaveValue('0');
 });

@@ -203,6 +203,11 @@ describe('showsBoard', () => {
     expect(showsBoard([balance('a', 'savings', 50_000)], 'savings', true)).toBe(true);
   });
 
+  it('does not count a balance goal as unranked, because it has no tier', () => {
+    const moved = set(balance('a', 'savings', 50_000), { unranked: true });
+    expect(showsBoard([moved], 'savings', false)).toBe(false);
+  });
+
   it('shows no board for a group with no item', () => {
     const others = [unranked('a', 'need'), row('b'), row('c', 'excluded')];
     expect(showsBoard(others, 'want', false)).toBe(false);

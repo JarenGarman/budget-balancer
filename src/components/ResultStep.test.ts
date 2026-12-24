@@ -116,11 +116,13 @@ describe('ResultStep', () => {
       row('a', 'savings', { unranked: true }),
       balance('b', 'savings', { unranked: true }),
       row('c', 'want', { unranked: true }),
-      row('d', 'untagged'),
+      balance('d', 'want'),
+      row('e', 'untagged'),
     ]);
     // The lines of a group are together, in the order of the boards.
     expect(todo()).toEqual([
       'Wants: 1 to rank',
+      'Wants: 1 goal with no planning amount',
       'Savings: 1 to rank',
       'Savings: 1 goal with no planning amount',
       '1 item not sorted yet',
