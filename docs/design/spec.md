@@ -298,6 +298,13 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - "Back" opens the step before, and erases nothing. It is not on the first step. "Finish later" opens
   the main screen from each step. The flow does not save its position. The main screen keeps text that
   the user did not save, with its error. The flow closes if the user accepts a shared setup.
+- The browser's Back does the same as "Back" (ADR 0021). One card is one step, and one board is one
+  step. On the first step, the browser's Back leaves the app. The browser's Forward opens the next step
+  again, until the user gives an answer. The browser's Back goes back at most 40 steps, and then leaves
+  the app. "Back" goes back to the first step. When the flow closes, and after a reload, the app goes back
+  over the steps in the browser's history. The next browser Back then leaves the app at once.
+- A share link that opens during the flow adds one entry to the browser's history. The step stays, and
+  the next Back shows it one more time. This also occurs if YNAB no longer sends any earlier item.
 - **Sort cards:** there is one card for each item, in the order that YNAB sends. A card shows the YNAB
   group, the name, the goal and the "Snoozed" badge. It shows a monthly amount only if the item has one
   and its goal is not a monthly goal.
@@ -327,8 +334,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   buttons do not change their look for that time. The main screen also ignores input for the first
   200 ms after the flow closes.
 - An amount that a step refuses does not go away without a message. If the press that leaves the step is
-  what shows the error, the step stays open. The next press drops the amount. "Switch plan" does the
-  same.
+  what shows the error, the step stays open. The next press drops the amount. "Switch plan" and the
+  browser's Back do the same.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an
@@ -361,6 +368,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - `localStorage`: setup (§5.9) and preview per plan, and the ID of the last used plan.
   `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
   Nothing else.
+- The tab's history: a number for each entry that the flow adds (§5.10), and no plan data (ADR 0021).
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.
@@ -376,7 +384,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   are told over a `BroadcastChannel`, even if the deletion did not finish, and do the same. The
   Connect screen then says the data was deleted, but not in a tab that was told of a deletion that
   did not finish. If a storage fails, because the browser refuses or because of a bug, the app says
-  the deletion did not finish and offers it again (ADR 0017).
+  the deletion did not finish and offers it again (ADR 0017). The numbers in the tab's history are
+  not deleted.
 
 ## 6. Left to the builder
 

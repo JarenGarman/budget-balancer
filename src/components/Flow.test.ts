@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryRows, currentSplit, withCategory } from '../lib/domain/categorize';
@@ -16,8 +16,16 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 
-afterEach(() => {
-  vi.useRealTimers();
+afterEach(async () => {
+  // The flow goes back over its entries in the history. The next test must not start on one of them.
+  cleanup();
+  try {
+    await wait();
+    expect(window.history.state).toBeNull();
+  } finally {
+    window.history.replaceState(null, '', '/');
+    vi.useRealTimers();
+  }
 });
 
 const withGoal = (id: string, name: string): YnabCategory => ({
@@ -130,6 +138,15 @@ const RESULT = 'Your split';
 
 async function press(name: string | RegExp): Promise<void> {
   await fireEvent.click(button(name));
+  await wait();
+  // "Back" moves in the browser's history first. The step that opens then ignores input too.
+  await wait();
+}
+
+/** The browser's own Back (-1) or Forward (1). */
+async function browser(delta: number): Promise<void> {
+  window.history.go(delta);
+  await wait();
   await wait();
 }
 
@@ -455,6 +472,204 @@ describe('Flow', () => {
       expect(screen.getByText('Savings, board 1 of 1')).toBeTruthy();
       await press('Back');
       expect(question()).toBe(RESULT);
+    });
+  });
+
+  describe("with the browser's Back and Forward", () => {
+    it('goes back one step, as "Back" does, and says nothing about the last answer', async () => {
+      const { store, announce, onclose } = await open();
+      await press(/^Need/);
+      await press(/^Want/);
+      await press(/^Want/);
+      expect(question()).toBe(RANK);
+
+      await browser(-1);
+      expect(itemName()).toBe('Phone');
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Phone' }));
+      expect(button(/^Want/).getAttribute('aria-pressed')).toBe('true');
+      expect(announce).toHaveBeenLastCalledWith('');
+      await browser(-1);
+      expect(itemName()).toBe('Water');
+      // Both ways go through the same steps.
+      await press('Back');
+      expect(itemName()).toBe('Rent');
+      expect(back()).toBeNull();
+      expect(window.history.state).toBeNull();
+      expect(Object.keys(store.setup?.categories ?? {})).toEqual(['r', 'w', 'p']);
+      expect(onclose).not.toHaveBeenCalled();
+    });
+
+    it('goes forward again, but not after another answer', async () => {
+      await open();
+      await press(/^Need/);
+      await press(/^Need/);
+      await press('Back');
+      await press('Back');
+      await browser(1);
+      expect(itemName()).toBe('Water');
+      await browser(1);
+      expect(itemName()).toBe('Phone');
+
+      await browser(-2);
+      expect(itemName()).toBe('Rent');
+      await press(/^Want/);
+      expect(itemName()).toBe('Water');
+      await browser(1);
+      expect(itemName()).toBe('Water');
+    });
+
+    it('goes back one step for a double tap on Back on the second step', async () => {
+      await open();
+      await press(/^Need/);
+      const go = vi.spyOn(window.history, 'go');
+      await fireEvent.click(button('Back'));
+      await fireEvent.click(button('Back'));
+      await wait();
+      expect(itemName()).toBe('Rent');
+      expect(go).toHaveBeenCalledOnce();
+      go.mockRestore();
+    });
+
+    it('skips a card that YNAB no longer sends', async () => {
+      const { resend } = await open();
+      await press(/^Need/);
+      await press(/^Need/);
+      await resend([ITEMS[0], ITEMS[2]].filter((c) => c !== undefined));
+      expect(itemName()).toBe('Phone');
+      await browser(-1);
+      expect(itemName()).toBe('Rent');
+      // Forward stops before the missing card.
+      const want = button(/^Want/);
+      want.focus();
+      await browser(1);
+      expect(itemName()).toBe('Rent');
+      expect(document.activeElement).toBe(want);
+    });
+
+    it('skips only the card that YNAB no longer sends', async () => {
+      const items = [...ITEMS, withGoal('g', 'Gas')];
+      const { resend } = await open('goals', undefined, items);
+      for (let i = 0; i < 3; i += 1) await press(/^Need/);
+      await resend(items.filter(({ id }) => id !== 'p'));
+      expect(itemName()).toBe('Gas');
+      await browser(-1);
+      expect(itemName()).toBe('Water');
+    });
+
+    it('opens the card after the open one if YNAB no longer sends it after a step back', async () => {
+      const { resend } = await open();
+      await press(/^Need/);
+      await press(/^Want/);
+      await browser(-2);
+      expect(itemName()).toBe('Rent');
+      await resend(ITEMS.slice(1));
+      expect(itemName()).toBe('Water');
+      expect(back()).toBeNull();
+    });
+
+    it('keeps the step when no earlier step is left, and is then on the first step', async () => {
+      const { resend } = await open();
+      await press(/^Need/);
+      await resend(ITEMS.slice(1));
+      const want = button(/^Want/);
+      want.focus();
+      await browser(-1);
+      expect(itemName()).toBe('Water');
+      expect(document.activeElement).toBe(want);
+      expect(window.history.state).toBeNull();
+      await press(/^Need/);
+      await press('Back');
+      expect(itemName()).toBe('Water');
+      expect(back()).toBeNull();
+    });
+
+    it('goes back over the cards of a run that is over', async () => {
+      await open();
+      for (let i = 0; i < 2 * ITEMS.length; i += 1) await press('Decide later');
+      await press('Skip');
+      await press('Sort 3 items');
+      await press(/^Need/);
+      expect(itemName()).toBe('Water');
+      await browser(-1);
+      expect(itemName()).toBe('Rent');
+      await browser(-1);
+      expect(question()).toBe(RESULT);
+      await browser(-1);
+      expect(question()).toBe(INCOME);
+      await browser(-1);
+      expect(question()).toBe(INCOME);
+      expect(window.history.state).toBeNull();
+    });
+
+    // The history menu of a browser can go over many entries at one time.
+    it('opens the first step that is left after a jump to the first entry', async () => {
+      await open();
+      for (let i = 0; i < 2 * ITEMS.length; i += 1) await press('Decide later');
+      await press('Skip');
+      await press('Sort 3 items');
+      await press(/^Need/);
+      expect(window.history.state).toEqual({ flow: 9 });
+      await browser(-9);
+      expect(question()).toBe(INCOME);
+      expect(back()).toBeNull();
+      await browser(1);
+      expect(question()).toBe(RESULT);
+      await browser(1);
+      expect(itemName()).toBe('Rent');
+      await press('Back');
+      await press('Back');
+      expect(question()).toBe(INCOME);
+      expect(window.history.state).toBeNull();
+    });
+
+    // The browser keeps the entries of the flow that is closed, until the new one adds its own.
+    it('keeps the step when Forward opens an entry of an earlier flow', async () => {
+      await open();
+      await press(/^Need/);
+      await press(/^Need/);
+      cleanup();
+      await wait();
+      await open();
+      await browser(2);
+      expect(itemName()).toBe('Rent');
+      expect(window.history.state).toBeNull();
+    });
+
+    it('goes back over its entries when it goes away', async () => {
+      await open();
+      await press(/^Need/);
+      await press(/^Need/);
+      expect(window.history.state).toEqual({ flow: 2 });
+      cleanup();
+      await wait();
+      expect(window.history.state).toBeNull();
+    });
+
+    // The browser's Back does not take the focus from the field, so the flow does it. jsdom does not
+    // send `change` then: a browser does (tests/e2e/flow.spec.ts).
+    it('shows a refused amount first, and drops it the next time', async () => {
+      await open('goals', undefined, [FUND]);
+      await press(/^Savings/);
+      const field = screen.getByLabelText(/^Planning amount/);
+      field.focus();
+      await fireEvent.input(field, { target: { value: 'x' } });
+      field.addEventListener('blur', () => void fireEvent.change(field), { once: true });
+      await browser(-1);
+      expect(question()).toBe(RANK);
+      expect(document.activeElement).toBe(field);
+      expect(screen.getByText('Enter an amount like 40 or 40.50.')).toBeTruthy();
+      expect(window.history.state).toEqual({ flow: 1 });
+      await browser(-1);
+      expect(itemName()).toBe('Emergency fund');
+    });
+
+    it('goes back at once if the refused amount was on the screen before', async () => {
+      await open('goals', undefined, [FUND]);
+      await press(/^Savings/);
+      await commitText(screen.getByLabelText(/^Planning amount/), 'x');
+      expect(screen.getByText('Enter an amount like 40 or 40.50.')).toBeTruthy();
+      await browser(-1);
+      expect(itemName()).toBe('Emergency fund');
     });
   });
 

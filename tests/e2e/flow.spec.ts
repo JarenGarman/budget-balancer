@@ -17,6 +17,7 @@ import {
 import { milli } from '../../src/lib/money';
 
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
+const FUND_ID = '00000000-0000-4000-8000-000000000602';
 const RENT = 'Rent (monthly, NEED)';
 const VACATION = 'Vacation (TBD)';
 
@@ -416,4 +417,273 @@ test('fits a small screen, and the controls never cover the focused item', async
   await page.getByRole('button', { name: 'Show my split' }).click();
   await expect(step(page, 'Result').getByRole('listitem', { name: 'Needs' })).toBeVisible();
   expect(await overflow()).toBeLessThanOrEqual(0);
+});
+
+test.describe("the browser's Back", () => {
+  /**
+   * Opens the app after another page, connected to YNAB, with nothing sorted. The page before the app
+   * is the privacy policy.
+   */
+  async function openAfterPrivacyPage(page: Page): Promise<void> {
+    await connect(page);
+    await page.getByRole('button', { name: 'Household' }).click();
+    await expect(sortCard(page)).toBeVisible();
+    await page.goto('/privacy.html');
+    await page.goto('/');
+    await expect(sortCard(page).getByRole('heading', { name: RENT })).toBeFocused();
+  }
+
+  /** Waits until the browser is on this entry of the flow. The first one is 0. */
+  const atEntry = (page: Page, position: number) =>
+    expect
+      .poll(() => page.evaluate((): unknown => history.state))
+      .toEqual(position === 0 ? null : { flow: position });
+
+  /** Waits until the browser keeps the scroll position again, as it does outside the flow. */
+  const keepsScroll = (page: Page) =>
+    expect.poll(() => page.evaluate(() => history.scrollRestoration)).toBe('auto');
+
+  /** Opens a share link in the tab of the app, and gives its prompt. */
+  async function openShareLink(page: Page): Promise<Locator> {
+    const fragment = await encodeShareFragment({
+      version: 1,
+      planId: HOUSEHOLD_ID,
+      categories: { [RENT_ID]: need },
+      incomeSources: [],
+      weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
+      shares: { need: 60, want: 20, savings: 20 },
+      roundingUnit: 1000,
+    });
+    await page.goto(`/#${fragment}`);
+    const prompt = page.getByRole('region', { name: 'Setup from a link' });
+    await expect(prompt).toBeVisible();
+    await expect(page).toHaveURL('/');
+    return prompt;
+  }
+
+  /** Whether the position, "Back" and the heading of the step are in view. */
+  async function expectInView(page: Page): Promise<void> {
+    await expect(page.locator('.flow .bar')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.flow').getByRole('heading', { level: 3 })).toBeInViewport();
+  }
+
+  test('goes back one card, then one board, and forward again', async ({ page }) => {
+    await mockYnab(page);
+    await seedSetup(page, 0, { [RENT_ID]: { ...need, unranked: true } });
+    await connect(page);
+    await page.getByRole('button', { name: 'Sort 12 items' }).click();
+    const heading = sortCard(page).getByRole('heading');
+    await expect(heading).toHaveText('Water (every 2 months, NEED cadence 1 frequency 2)');
+    await answerCard(page, 'Want');
+    await expect(heading).toHaveText('Phone (monthly, MF)');
+    await page.goBack();
+    await expect(heading).toHaveText('Water (every 2 months, NEED cadence 1 frequency 2)');
+    await expect(heading).toBeFocused();
+    await expect(sortCard(page).getByRole('button', { pressed: true })).toHaveText(
+      /Want.*Your answer/,
+    );
+    await finishLater(page);
+
+    await openBoard(page);
+    const board = step(page, 'Rank items');
+    await expect(board.getByText('Needs, board 1 of 2', { exact: true })).toBeVisible();
+    await board.getByRole('button', { name: 'Next: Wants' }).click();
+    await expect(board.getByText('Wants, board 2 of 2', { exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(board.getByText('Needs, board 1 of 2', { exact: true })).toBeVisible();
+    await expect(board.getByRole('heading', { name: QUESTION })).toBeFocused();
+    await page.goForward();
+    await expect(board.getByText('Wants, board 2 of 2', { exact: true })).toBeVisible();
+    // "Back" on the screen goes through the same steps.
+    await board.getByRole('button', { name: 'Back' }).click();
+    await expect(board.getByText('Needs, board 1 of 2', { exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(sortCard(page)).toBeVisible();
+  });
+
+  test('opens the step in view, not where the page was scrolled before', async ({ page }) => {
+    const ynab = await mockYnab(page);
+    const ids = Array.from(
+      { length: 40 },
+      (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
+    );
+    ids.forEach((id, i) => {
+      ynab.addCategory(id, `Item ${String(i + 1)}`);
+    });
+    await seedSetup(
+      page,
+      0,
+      Object.fromEntries(ids.map((id) => [id, { ...need, unranked: true }])),
+    );
+    await page.setViewportSize({ width: 402, height: 640 });
+    await connect(page);
+    await openBoard(page);
+    const board = step(page, 'Rank items');
+    const toEnd = () =>
+      page.evaluate(() => {
+        window.scrollTo(0, document.body.scrollHeight);
+        return window.scrollY;
+      });
+    expect(await toEnd()).toBeGreaterThan(200);
+    await board.getByRole('button', { name: 'Next: Income' }).click();
+    await expect(step(page, 'Income')).toBeVisible();
+    await page.goBack();
+    await expect(board.getByRole('heading', { name: QUESTION })).toBeFocused();
+    // The browser scrolls after the event, so wait before the check.
+    await page.waitForTimeout(300);
+    await expectInView(page);
+
+    // Also after a share link. WebKit lets the browser scroll on the entry that a link adds.
+    await (await openShareLink(page)).getByRole('button', { name: 'Cancel' }).click();
+    await toEnd();
+    await board.getByRole('button', { name: 'Next: Income' }).click();
+    await expect(step(page, 'Income')).toBeVisible();
+    await page.goBack();
+    await expect(board.getByRole('heading', { name: QUESTION })).toBeFocused();
+    await page.waitForTimeout(300);
+    await expectInView(page);
+
+    // The same when the flow closes: the browser goes back to the entry of the first step.
+    await toEnd();
+    await finishLater(page);
+    await atEntry(page, 0);
+    await page.waitForTimeout(300);
+    const plan = page.getByRole('heading', { level: 2, name: 'Household' });
+    await expect(plan).toBeFocused();
+    await expect(plan).toBeInViewport();
+    // The main screen keeps its position after a reload, as before.
+    await keepsScroll(page);
+  });
+
+  test('leaves the app at once after Finish later', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    await answerCard(page, 'Need');
+    await answerCard(page, 'Need');
+    await answerCard(page, 'Need');
+    await atEntry(page, 3);
+    await finishLater(page);
+    await atEntry(page, 0);
+    // Forward opens an entry of the flow, but the app does not stay on it.
+    await page.goForward();
+    await atEntry(page, 0);
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL('/privacy.html');
+  });
+
+  // Review Focus 5 of the build plan.
+  for (const [title, answer, opened] of [
+    ['with an item sorted', 'Need', 'Summary'],
+    ['with nothing sorted', 'Decide later', 'Sort items'],
+  ] as const) {
+    test(`leaves the app at once after a reload in the flow, ${title}`, async ({ page }) => {
+      await mockYnab(page);
+      await openAfterPrivacyPage(page);
+      for (const position of [1, 2, 3]) {
+        await sortCard(page)
+          .getByRole('button', { name: new RegExp(`^${answer}`) })
+          .click();
+        await atEntry(page, position);
+      }
+      await page.reload();
+      await expect(page.getByRole('region', { name: opened })).toBeVisible();
+      await atEntry(page, 0);
+      if (opened === 'Summary') await keepsScroll(page);
+      await page.goBack();
+      await expect(page).toHaveURL('/privacy.html');
+    });
+  }
+
+  // The plan is not open yet when the browser goes back over the entries.
+  test('leaves the app at once after a share link and a reload in the flow', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    await answerCard(page, 'Need');
+    await answerCard(page, 'Need');
+    await (await openShareLink(page)).getByRole('button', { name: 'Cancel' }).click();
+    await atEntry(page, 3);
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await atEntry(page, 0);
+    await page.goBack();
+    await expect(page).toHaveURL('/privacy.html');
+  });
+
+  test('goes back to the first card after another address was opened on it', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    const heading = sortCard(page).getByRole('heading');
+    await page.goto('/#notes');
+    await atEntry(page, 1);
+    await expect(heading).toHaveText(RENT);
+    for (let i = 0; i < 2; i += 1) {
+      await answerCard(page, 'Need');
+      await expect(heading).not.toHaveText(RENT);
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(heading).toHaveText(RENT);
+    }
+  });
+
+  test('keeps the step when a share link opens during the flow', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    await answerCard(page, 'Need');
+    await answerCard(page, 'Need');
+    await atEntry(page, 2);
+    const heading = sortCard(page).getByRole('heading');
+    const third = 'Phone (monthly, MF)';
+    await expect(heading).toHaveText(third);
+
+    const prompt = await openShareLink(page);
+    await expect(heading).toHaveText(third);
+    await prompt.getByRole('button', { name: 'Cancel' }).click();
+    await expect(heading).toHaveText(third);
+
+    // The link added an entry, so the same step shows one more time, in both directions.
+    await page.goBack();
+    await atEntry(page, 2);
+    await expect(heading).toHaveText(third);
+    await page.goForward();
+    await atEntry(page, 3);
+    await expect(heading).toHaveText(third);
+    await page.goBack();
+    await page.goBack();
+    await expect(heading).toHaveText('Water (every 2 months, NEED cadence 1 frequency 2)');
+
+    // Again, and now the flow closes: the browser leaves the app from the main screen at once.
+    await openShareLink(page);
+    await prompt.getByRole('button', { name: 'Replace setup' }).click();
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await atEntry(page, 0);
+    await page.goBack();
+    await expect(page).toHaveURL('/privacy.html');
+  });
+
+  test('saves an amount that is typed, and shows one that is refused before it goes', async ({
+    page,
+  }) => {
+    await mockYnab(page);
+    await seedSetup(page, 0, { [FUND_ID]: { ...need, tag: 'savings' } });
+    await connect(page);
+    await openBoard(page);
+    const amount = page.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
+    await amount.fill('x');
+    await page.goBack();
+    await expect(page.getByText('Enter an amount like 40 or 40.50.')).toBeVisible();
+    await expect(amount).toBeFocused();
+
+    await amount.fill('75');
+    await page.goBack();
+    await expect(sortCard(page)).toBeVisible();
+    await page.goForward();
+    await expect(amount).toHaveValue('75');
+
+    // The second Back drops a refused amount.
+    await amount.fill('x');
+    await page.goBack();
+    await expect(amount).toBeFocused();
+    await page.goBack();
+    await expect(sortCard(page)).toBeVisible();
+  });
 });

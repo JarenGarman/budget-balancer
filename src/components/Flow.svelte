@@ -1,10 +1,11 @@
 <!--
   The flow that takes the user from the cards to the split (spec §5.10): one item at a time, then the
   tier boards, the income and the result. It holds the run and the steps that the user went through;
-  each answer is saved at once. Mount a new one each time that the flow opens.
+  each answer is saved at once. The browser's history has an entry for each step (ADR 0021). Mount a
+  new one each time that the flow opens.
 -->
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { flushSync, onDestroy, untrack } from 'svelte';
   import { withCategory, type CategoryPatch, type CategoryRow } from '../lib/domain/categorize';
   import {
     answerItem,
@@ -28,6 +29,7 @@
     type Tag,
   } from '../lib/domain/types';
   import type { AppStore } from '../lib/state/app.svelte';
+  import { openFlowHistory } from '../lib/state/flow-history';
   import { FOCUS_GAP } from './dock';
   import IncomeStep from './IncomeStep.svelte';
   import RankStep from './RankStep.svelte';
@@ -61,9 +63,14 @@
   let run = $state.raw(untrack(() => startRun(rows, what)));
 
   const first = untrack(() => nextStep(run, null, rows, monthlyIncome));
-  /** The steps that the user went through, in order. The last one is open. */
-  let visited = $state.raw<readonly Step[]>(first === null ? [] : [first]);
-  let step = $derived(visited.at(-1) ?? null);
+  /**
+   * The steps that the user went through, in order. After a step back, the later ones stay until the
+   * next answer. `null` is a card of a run that is over.
+   */
+  let visited = $state.raw<readonly (Step | null)[]>(first === null ? [] : [first]);
+  /** The index of the open step. */
+  let depth = $state(0);
+  let step = $derived(visited[depth] ?? null);
 
   function rowOf(card: Step & { kind: 'sort' }): CategoryRow | undefined {
     return rows.find((r) => r.id === run.queue[card.at]);
@@ -72,10 +79,24 @@
   /** The item of the open card, if YNAB still sends it. */
   let row = $derived(step?.kind === 'sort' ? rowOf(step) : undefined);
 
-  /** The steps before the open one that "Back" can still open. */
-  let earlier = $derived(
-    visited.slice(0, -1).filter((s) => s.kind !== 'sort' || rowOf(s) !== undefined),
-  );
+  /** Whether the flow can still open the step at this index: not a card whose item is gone. */
+  function canOpen(at: number): boolean {
+    const there = visited[at] ?? null;
+    return there !== null && (there.kind !== 'sort' || rowOf(there) !== undefined);
+  }
+
+  /** The index of the last step before `at` that the flow can still open, or -1. */
+  function lastBefore(at: number): number {
+    return visited.findLastIndex((_, i) => i < at && canOpen(i));
+  }
+
+  /** The step that "Back" opens. */
+  let before = $derived(lastBefore(depth));
+
+  const flowHistory = openFlowHistory(window, onmove);
+  onDestroy(() => {
+    flowHistory.close();
+  });
 
   // YNAB can stop sending the item of the open card. The step after it opens then. This is not
   // derived, because the step must stay when the user gives it its answer: a board with its last item
@@ -89,7 +110,7 @@
       announce('YNAB no longer has the items to sort.');
       onclose();
     } else {
-      visited = [...earlier, next];
+      visited = [...visited.slice(0, depth), next];
     }
   });
 
@@ -154,8 +175,13 @@
   }
 
   function open(next: Step | null): void {
-    if (step === null || next === null) onclose();
-    else visited = [...earlier, step, next];
+    if (step === null || next === null) {
+      onclose();
+      return;
+    }
+    visited = [...visited.slice(0, depth + 1), next];
+    depth += 1;
+    flowHistory.push();
   }
 
   /** Opens the step that comes after `from`. */
@@ -163,10 +189,45 @@
     open(nextStep(run, from, rows, monthlyIncome));
   }
 
-  function goBack(): void {
-    visited = earlier;
-    // A live region says only a change, and the same answer can come again.
-    announce('');
+  /**
+   * Commits the field that has the focus, as a press on "Back" does: the browser's Back does not take
+   * the focus away. Returns whether the step can go away.
+   */
+  function commitField(): boolean {
+    refused.onpress();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // The error of the field must be in the page before `canLeave` looks for it.
+    flushSync();
+    return canLeave();
+  }
+
+  /**
+   * The browser went to the entry at `to`, for "Back" on the screen or for its own Back or Forward. If
+   * the flow cannot open that step, the browser goes on to one that it can open.
+   */
+  function onmove(to: number): void {
+    // Also after a share link: its entry has the same step.
+    if (to === depth) return;
+    const focused = document.activeElement;
+    if (!commitField()) {
+      flowHistory.go(depth);
+      return;
+    }
+    if (canOpen(to)) {
+      depth = to;
+      // A live region says only a change, and the same answer can come again.
+      announce('');
+      return;
+    }
+    // The open step can stay, and then nothing else gives the focus back (WCAG 2.2 SC 2.4.3).
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (to > 0) {
+      flowHistory.go(Math.max(lastBefore(to), 0));
+    } else {
+      // The browser is on the first entry. The first step that can still open takes it.
+      visited = visited.slice(visited.findIndex((_, i) => canOpen(i)));
+      depth = 0;
+    }
   }
 
   function answer(at: number, { id, name }: CategoryRow, tag: Tag): void {
@@ -184,7 +245,7 @@
   /** Starts a new run from the result. "Back" skips the cards of the run before: they are not in it. */
   function sortMore(items: FlowItems): void {
     run = startRun(rows, items);
-    visited = visited.filter((s) => s.kind !== 'sort');
+    visited = visited.slice(0, depth + 1).map((s) => (s?.kind === 'sort' ? null : s));
     goOn(null);
   }
 </script>
@@ -197,12 +258,14 @@
   onchange={refused.onchange}
 >
   <div class="bar" bind:this={bar}>
-    {#if earlier.length > 0}
+    {#if before !== -1}
       <button
         type="button"
         class="back"
         onclick={() => {
-          leave(goBack);
+          leave(() => {
+            flowHistory.go(before);
+          });
         }}
       >
         Back
