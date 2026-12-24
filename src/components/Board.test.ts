@@ -143,6 +143,14 @@ describe('Board', () => {
     expect(onupdate.mock.calls).toEqual([['f', { planningMonthly: 50_000 }]]);
   });
 
+  it.each([
+    ['nothing until a planning amount is entered', {}, ''],
+    ['a planning amount of 0', { planningMonthly: milli(0) }, '0'],
+  ])('shows %s', (_, setup, text) => {
+    renderBoard([fund('target-balance', setup)]);
+    expect(screen.getByRole('textbox', { name: /^Planning amount/ })).toHaveProperty('value', text);
+  });
+
   it('stops asking for a planning amount once one is entered', () => {
     renderBoard([fund('target-balance', { planningMonthly: milli(50_000) })]);
     expect(

@@ -14,7 +14,6 @@
     type Milli,
     type TierWeights,
   } from '../lib/domain/types';
-  import { milli } from '../lib/money';
   import ItemButton from './ItemButton.svelte';
   import LockIcon from './LockIcon.svelte';
   import MoneyField from './MoneyField.svelte';
@@ -114,7 +113,7 @@
                 label="Planning amount"
                 context="for {row.name}"
                 suffix="per month"
-                value={row.setup.planningMonthly ?? milli(0)}
+                value={row.setup.planningMonthly ?? null}
                 onchange={(planningMonthly: Milli) => {
                   onupdate(row.id, { planningMonthly });
                 }}

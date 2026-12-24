@@ -76,10 +76,17 @@ export function sortPosition(run: FlowRun, at: number): string {
     : `Decide later: ${String(item)} of ${String(total)}`;
 }
 
+/**
+ * Whether the item counts as $0 only because the user gave it no planning amount. An amount of $0 that
+ * the user entered is an answer.
+ */
+export function needsAmount({ goal, setup }: CategoryRow): boolean {
+  return goal.kind === 'balance' && setup.planningMonthly === undefined;
+}
+
 /** Whether the item still needs an answer on its board: a tier, or a planning amount. */
-function needsBoard({ goal, setup }: CategoryRow): boolean {
-  if (goal.kind === 'balance') return setup.planningMonthly === undefined;
-  return isChangeable(goal) && laneOf(setup) === 'unranked';
+function needsBoard(row: CategoryRow): boolean {
+  return needsAmount(row) || (isChangeable(row.goal) && laneOf(row.setup) === 'unranked');
 }
 
 /** The group's items with a goal. An item with none never makes a board show. */

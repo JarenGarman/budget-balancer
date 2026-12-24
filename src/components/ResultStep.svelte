@@ -5,7 +5,7 @@
 <script lang="ts">
   import { boardOf } from '../lib/domain/board';
   import type { CategoryRow } from '../lib/domain/categorize';
-  import { startRun } from '../lib/domain/flow';
+  import { needsAmount, startRun } from '../lib/domain/flow';
   import type { Split } from '../lib/domain/split';
   import { GROUP_LABELS, GROUPS, type Group, type TargetShares } from '../lib/domain/types';
   import { SPLIT_TOO_LARGE } from '../lib/state/messages';
@@ -18,6 +18,7 @@
     shares: TargetShares;
     /** All rows of the plan. */
     rows: readonly CategoryRow[];
+    /** Opens the board of the group, for its items to rank and its missing planning amounts. */
     onrank: (group: Group) => void;
     onsort: (what: 'goals' | 'no-goals') => void;
     onincome: () => void;
@@ -26,16 +27,18 @@
 
   let { split, shares, rows, onrank, onsort, onincome, onclose }: Props = $props();
 
-  let toRank = $derived(
-    GROUPS.map((group) => ({ group, count: boardOf(rows, group).lanes.unranked.length })).filter(
-      ({ count }) => count > 0,
-    ),
+  let boards = $derived(
+    GROUPS.map((group) => ({
+      group,
+      toRank: boardOf(rows, group).lanes.unranked.length,
+      noAmount: rows.filter((row) => row.place === group && needsAmount(row)).length,
+    })).filter(({ toRank, noAmount }) => toRank > 0 || noAmount > 0),
   );
   let goals = $derived(startRun(rows, 'goals').firstPass);
   let noGoals = $derived(startRun(rows, 'no-goals').firstPass);
 
-  function countOf(items: number): string {
-    return items === 1 ? '1 item' : `${String(items)} items`;
+  function countOf(count: number, noun: 'item' | 'goal' = 'item'): string {
+    return count === 1 ? `1 ${noun}` : `${String(count)} ${noun}s`;
   }
 
   // The second tap of a double tap on the step before must not press anything here.
@@ -71,22 +74,40 @@
       </div>
     {/if}
 
-    {#if toRank.length > 0 || goals > 0 || noGoals > 0}
+    {#if boards.length > 0 || goals > 0 || noGoals > 0}
       <div class="panel">
         <p id="{uid}-todo" class="title">Not finished</p>
         <ul aria-labelledby="{uid}-todo">
-          {#each toRank as { group, count } (group)}
-            <li>
-              <span>{GROUP_LABELS[group]}: {count} to rank</span>
-              <button
-                type="button"
-                onclick={() => {
-                  onrank(group);
-                }}
-              >
-                Rank <span class="visually-hidden">{GROUP_LABELS[group]}</span>
-              </button>
-            </li>
+          {#each boards as { group, toRank, noAmount } (group)}
+            {#if toRank > 0}
+              <li>
+                <span>{GROUP_LABELS[group]}: {toRank} to rank</span>
+                <button
+                  type="button"
+                  onclick={() => {
+                    onrank(group);
+                  }}
+                >
+                  Rank <span class="visually-hidden">{GROUP_LABELS[group]}</span>
+                </button>
+              </li>
+            {/if}
+            {#if noAmount > 0}
+              <li>
+                <span>
+                  {GROUP_LABELS[group]}: {countOf(noAmount, 'goal')} with no planning amount
+                </span>
+                <button
+                  type="button"
+                  onclick={() => {
+                    onrank(group);
+                  }}
+                >
+                  {noAmount === 1 ? 'Add amount' : 'Add amounts'}
+                  <span class="visually-hidden">for {GROUP_LABELS[group]}</span>
+                </button>
+              </li>
+            {/if}
           {/each}
           {#if goals > 0}
             <li>
@@ -170,5 +191,10 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2);
+  }
+
+  /* On a narrow screen the text wraps, and not the button. */
+  li > button {
+    flex: none;
   }
 </style>

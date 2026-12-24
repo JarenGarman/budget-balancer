@@ -257,6 +257,48 @@ test('a double tap acts on one step, up to the main screen', async ({ page, hasT
   await expect(page.locator('body')).toHaveAttribute('data-presses', 'Open main screen');
 });
 
+test('goes from the result to a planning amount that the user skipped, and counts it', async ({
+  page,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 5_000_000, { [FUND_ID]: { ...need, tag: 'savings' } });
+  await connect(page);
+  await openBoard(page);
+  const board = step(page, 'Rank items');
+  const result = step(page, 'Result');
+  await board.getByRole('button', { name: 'Next: Your split' }).click();
+
+  const missing = result.getByText('Savings: 1 goal with no planning amount');
+  const savings = result.getByRole('listitem', { name: 'Savings' });
+  await expect(missing).toBeVisible();
+  // Not the end of a larger share, such as 10.0%.
+  await expect(savings).toContainText(/(?<!\d)0\.0%/);
+
+  await result.getByRole('button', { name: 'Add amount for Savings' }).click();
+  await expect(board.getByText('Savings, board 1 of 1', { exact: true })).toBeVisible();
+  const amount = board.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
+  await amount.fill('500');
+  await board.getByRole('button', { name: 'Next: Your split' }).click();
+  await expect(savings).toContainText('10.0%');
+  await expect(missing).toHaveCount(0);
+});
+
+test('takes 0 as a planning amount', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 5_000_000, { [FUND_ID]: { ...need, tag: 'savings' } });
+  await connect(page);
+  await openBoard(page);
+  const board = step(page, 'Rank items');
+  const amount = board.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
+  // The click waits until the step takes input. The browser reports the 0 only if the field did not
+  // show a 0 before.
+  await amount.click();
+  await amount.fill('0');
+  await amount.press('Tab');
+  await expect(board.getByText('Counted at your planning amount.')).toBeVisible();
+  await expect(amount).toHaveValue('0');
+});
+
 test('a double tap on "Move to…" or "Cancel" moves nothing and stays on the board', async ({
   page,
   hasTouch,

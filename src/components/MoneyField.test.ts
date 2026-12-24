@@ -5,7 +5,7 @@ import { commitText } from './test-fixtures';
 import { milli } from '../lib/money';
 import type { Milli } from '../lib/domain/types';
 
-function field(value: Milli = milli(0), validate?: (value: number) => string | null) {
+function field(value: Milli | null = milli(0), validate?: (value: number) => string | null) {
   const onchange = vi.fn();
   // `props:` because `context` is also a Svelte mount option.
   const { rerender } = render(MoneyField, {
@@ -36,6 +36,30 @@ describe('MoneyField', () => {
     await commitText(input, '$1,200');
     expect(onchange).toHaveBeenCalledWith(1_200_000);
     expect(input.getAttribute('aria-invalid')).toBe('false');
+  });
+
+  it('is empty while there is no amount, so that 0 is a change that the browser reports', async () => {
+    const { input, onchange } = field(null);
+    expect(input).toHaveProperty('value', '');
+    await commitText(input, '0');
+    expect(onchange.mock.calls).toEqual([[0]]);
+  });
+
+  it('shows 0 for an amount of 0', () => {
+    expect(field(milli(0)).input).toHaveProperty('value', '0');
+  });
+
+  it('takes empty text as no amount only while there is none', async () => {
+    const { input, onchange, rerender } = field(null);
+    await commitText(input, 'abc');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    await commitText(input, ' ');
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+
+    await rerender({ value: milli(5_000) });
+    await commitText(input, '');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(onchange).not.toHaveBeenCalled();
   });
 
   it('flags an invalid amount inline and reports nothing', async () => {
