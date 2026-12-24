@@ -318,6 +318,13 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - The message does not cover a control with keyboard focus, also when the message appears. The summary
   does not cover it when it comes back. The page does not scroll for a press on a button, so the message
   can cover that button. The docked controls leave room for the message and an item.
+- **Question before a change is lost:** if a change is not saved, "Switch plan" and "Reconnect YNAB" ask
+  the user to confirm first. The question says if the setup, the preview or both are not saved. It is
+  below the plan name and the message about the expired connection, in the flow and on the main screen.
+  "Stay" keeps the plan and its changes. If all changes are saved, the app does not ask.
+- When the question opens, the focus moves to "Stay". "Stay" and Escape move the focus back to the button
+  that opened the question. The question ignores its buttons for the first 200 ms, and ignores an Enter key
+  that is held down. It goes away when all changes are saved.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
@@ -419,6 +426,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   Nothing else.
 - If the browser does not save a change, the change stays on screen. A message says that a reload loses
   it, and stays in view (§5.10).
+- "Switch plan" and "Reconnect YNAB" drop a change that is not saved, because the app then reads the saved
+  data again. They do this only after the user confirms (§5.10). A reload of the page does not ask.
 - If the saved setup or preview could not be read, the app does not save over it until the user chooses
   "Replace saved data". An import that the user confirms also replaces the setup. From the first change
   until then, the same message says that the changes are not saved.

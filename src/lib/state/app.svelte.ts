@@ -109,6 +109,9 @@ export interface Unsaved {
   preview: boolean;
 }
 
+/** What the user chose to do that drops the changes that are not saved. */
+export type Leave = 'switch-plan' | 'reconnect';
+
 /** What the store needs from the browser; tests pass fakes. */
 export interface AppDeps {
   /** Where setup, preview and the last plan are kept: `localStorage` in the app. */
@@ -179,6 +182,12 @@ export class AppStore {
    * is next saved.
    */
   paused = $state.raw<Unsaved>(ALL_SAVED);
+  /**
+   * What the app asks the user to confirm, because it drops the changes in {@link unsaved} and
+   * {@link paused}; `null` when it does not ask. The user answers with {@link confirmLeave} or
+   * {@link stay}. It also clears when all changes are saved, or the plan closes.
+   */
+  leaving = $state<Leave | null>(null);
   /** A setup from a link or file, waiting for {@link confirmImport} or {@link dismissImport}. */
   pendingImport = $state.raw<PendingImport | null>(null);
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
@@ -238,9 +247,14 @@ export class AppStore {
 
   /**
    * Starts the YNAB login, which leaves the page. Does nothing when {@link canConnect} is false.
-   * If the login state cannot be saved, the app shows a storage error instead.
+   * If a change is not saved, the app asks first ({@link leaving}). If the login state cannot be
+   * saved, the app shows a storage error instead.
    */
   connect(): void {
+    if (this.canConnect) this.#leave('reconnect');
+  }
+
+  #connect(): void {
     const begin = this.#deps.beginLogin;
     if (begin === null) return;
     this.#forgotten = false;
@@ -380,11 +394,50 @@ export class AppStore {
     }
   }
 
-  /** Goes back to the plan picker, keeping the plan list already loaded. */
+  /**
+   * Goes back to the plan picker, keeping the plan list already loaded. If a change is not saved, the
+   * app asks first ({@link leaving}): the plan that opens next, also the same one, drops the change.
+   */
   switchPlan(): void {
+    this.#leave('switch-plan');
+  }
+
+  #switchPlan(): void {
     this.#cancel();
     this.error = null;
     this.phase = 'choosing-plan';
+  }
+
+  /** Does what {@link leaving} asks about. Does nothing when the app does not ask. */
+  confirmLeave(): void {
+    const { leaving } = this;
+    if (leaving !== null) this.#leaveNow(leaving);
+  }
+
+  /** Answers {@link leaving} with no: the plan and its changes stay. */
+  stay(): void {
+    this.leaving = null;
+  }
+
+  /** Whether a change of the open plan is in memory only. */
+  #changesNotSaved(): boolean {
+    return [this.unsaved, this.paused].some(({ setup, preview }) => setup || preview);
+  }
+
+  #leave(leave: Leave): void {
+    if (this.#changesNotSaved()) this.leaving = leave;
+    else this.#leaveNow(leave);
+  }
+
+  #leaveNow(leave: Leave): void {
+    this.leaving = null;
+    switch (leave) {
+      case 'switch-plan':
+        this.#switchPlan();
+        return;
+      case 'reconnect':
+        this.#connect();
+    }
   }
 
   /** Loads the open plan's categories again. */
@@ -644,6 +697,7 @@ export class AppStore {
     this.loadProblems = NO_PROBLEMS;
     this.unsaved = ALL_SAVED;
     this.paused = ALL_SAVED;
+    this.leaving = null;
   }
 
   /**
@@ -730,7 +784,8 @@ export class AppStore {
 
   /**
    * Runs the save of one entry and records in {@link unsaved} whether that worked. A save that worked
-   * also clears the entry in {@link paused}. Only a `DOMException` (quota, or storage blocked) is a
+   * also clears the entry in {@link paused}. When all changes are saved, the app does not ask about
+   * them any more ({@link leaving}). Only a `DOMException` (quota, or storage blocked) is a
    * storage failure; anything else is a bug and propagates.
    *
    * @returns whether the save succeeded.
@@ -747,6 +802,7 @@ export class AppStore {
     }
     this.unsaved = { ...this.unsaved, [entry]: !saved };
     if (saved) this.paused = { ...this.paused, [entry]: false };
+    if (!this.#changesNotSaved()) this.leaving = null;
     return saved;
   }
 }

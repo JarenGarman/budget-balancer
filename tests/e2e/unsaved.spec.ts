@@ -1,4 +1,7 @@
-/** The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022). */
+/**
+ * The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022), and the
+ * app asks before it drops that change.
+ */
 import type { Locator, Page } from '@playwright/test';
 import {
   answerCard,
@@ -46,6 +49,13 @@ async function refuseWrites(page: Page): Promise<() => Promise<void>> {
 async function damagePreview(page: Page): Promise<void> {
   await page.evaluate((planId) => {
     localStorage.setItem(`bb:preview:${planId}`, '{not json');
+  }, HOUSEHOLD_ID);
+}
+
+/** Makes the saved setup of the plan unreadable. Call before `connect`. */
+async function damageSetup(page: Page): Promise<void> {
+  await page.evaluate((planId) => {
+    localStorage.setItem(`bb:setup:${planId}`, '{not json');
   }, HOUSEHOLD_ID);
 }
 
@@ -388,4 +398,125 @@ test('a new step shows its position and "Back" below the message', async ({ page
   const planName = page.getByRole('heading', { level: 2, name: 'Household' });
   await expect(planName).toBeFocused();
   await expectBelow(planName, failed(page));
+});
+
+/** The question that the app asks before it drops changes. */
+const question = (page: Page, name: string): Locator => page.getByRole('group', { name });
+
+const SWITCH = 'Switch plan and lose your changes?';
+const RECONNECT = 'Reconnect and lose your changes?';
+
+/** Checks that the question is in view below the message, with the focus on "Stay". */
+async function expectAsked(page: Page, name: string, message: Locator): Promise<void> {
+  const asked = question(page, name);
+  await expect(asked.getByRole('button', { name: 'Stay' })).toBeFocused();
+  await expect(asked).toBeInViewport({ ratio: 1 });
+  await expectBelow(asked, message);
+}
+
+test('"Switch plan" asks before it drops a change that could not be saved', async ({ page }) => {
+  await openLongBoard(page);
+  await refuseWrites(page);
+  await openItem(page, 'Item 40');
+  const tier = page.getByRole('button', { name: 'Tier D for Item 40' });
+  await tier.click();
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+
+  const switchPlan = page.getByRole('button', { name: 'Switch plan' });
+  await switchPlan.click();
+  await expectAsked(page, SWITCH, failed(page));
+  await page.getByRole('button', { name: 'Stay' }).click();
+  await expect(question(page, SWITCH)).toHaveCount(0);
+  await expect(switchPlan).toBeFocused();
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+  await expectInView(failed(page));
+
+  await switchPlan.click();
+  await page.getByRole('button', { name: 'Switch and lose changes' }).click();
+  await page.getByRole('button', { name: 'Household' }).click();
+  await expect(page.getByRole('button', { name: 'Item 40', exact: true })).toBeVisible();
+  await expect(failed(page)).toHaveCount(0);
+  await openItem(page, 'Item 40');
+  await expect(page.getByRole('button', { name: 'Tier B for Item 40' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('"Switch plan" asks before it drops a change that waits for "Replace saved data"', async ({
+  page,
+}) => {
+  await openLongBoard(page, need, damagePreview);
+  await openItem(page, 'Item 40');
+  await changeGoal(page);
+  const switchPlan = page.getByRole('button', { name: 'Switch plan' });
+  await switchPlan.click();
+  await expectAsked(page, SWITCH, paused(page));
+  await page.keyboard.press('Escape');
+  await expect(switchPlan).toBeFocused();
+  await expect(page.getByRole('textbox', { name: /^New goal/ })).toHaveValue('1200');
+
+  // The question goes away when there is nothing to lose.
+  await switchPlan.click();
+  await expect(question(page, SWITCH)).toBeVisible();
+  await page.getByRole('button', { name: 'Replace saved data' }).click();
+  await expect(question(page, SWITCH)).toHaveCount(0);
+  await switchPlan.click();
+  await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
+});
+
+test('"Switch plan" asks in the flow too, and the step stays', async ({ page }) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await refuseWrites(page);
+  await answerCard(page, 'Need');
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+  await page.getByRole('button', { name: 'Switch plan' }).click();
+  await expectAsked(page, SWITCH, failed(page));
+  await page.getByRole('button', { name: 'Stay' }).click();
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+});
+
+test('"Switch plan" does not ask when all changes are saved', async ({ page }) => {
+  await openLongBoard(page);
+  await openItem(page, 'Item 40');
+  const tier = page.getByRole('button', { name: 'Tier D for Item 40' });
+  await tier.click();
+  await page.getByRole('button', { name: 'Switch plan' }).click();
+  await expect(page.getByRole('heading', { name: 'Choose a plan' })).toBeVisible();
+  await page.getByRole('button', { name: 'Household' }).click();
+  await openItem(page, 'Item 40');
+  await expect(tier).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('"Reconnect YNAB" asks before it drops changes', async ({ page }) => {
+  const ynab = await mockYnab(page);
+  await seedSetup(page, 0);
+  await damageSetup(page);
+  ynab.setExpired(true);
+  // The login works, but the categories do not load, so the plan opens with an expired connection.
+  await connect(page);
+  const reconnect = page.getByRole('button', { name: 'Reconnect YNAB' });
+  await page.getByRole('button', { name: 'Add income source' }).click();
+  const pay = page.getByRole('textbox', { name: /^Net pay/ });
+  await pay.fill('4000');
+  await pay.press('Enter');
+  const message = page.getByRole('alert').filter({ hasText: 'Your setup changes are not saved.' });
+  await expect(message).toBeVisible();
+
+  // The second tap of a double tap does not answer the question.
+  await reconnect.dblclick();
+  await expectAsked(page, RECONNECT, message);
+  await page.getByRole('button', { name: 'Stay' }).click();
+  await expect(reconnect).toBeFocused();
+  await expect(pay).toHaveValue('4000');
+  const income = page.getByRole('button', { name: /^Income/ });
+  await expect(income).not.toContainText('$0.00 a month');
+
+  ynab.setExpired(false);
+  await reconnect.click();
+  await page.getByRole('button', { name: 'Reconnect and lose changes' }).click();
+  await expect(reconnect).toHaveCount(0);
+  await expect(income).toContainText('$0.00 a month');
 });

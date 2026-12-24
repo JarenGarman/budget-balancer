@@ -38,6 +38,7 @@
   import ImportPrompt from './ImportPrompt.svelte';
   import ItemButton from './ItemButton.svelte';
   import ItemPanel from './ItemPanel.svelte';
+  import LeaveQuestion from './LeaveQuestion.svelte';
   import Settings from './Settings.svelte';
   import ShareSetup from './ShareSetup.svelte';
   import type { SettingsPatch } from '../lib/domain/settings';
@@ -45,6 +46,7 @@
   import { createTapGuard } from './tap-guard.svelte';
   import {
     appErrorMessage,
+    leaveQuestion,
     loadProblemMessage,
     notSavedMessages,
     skippedCategoriesMessage,
@@ -367,6 +369,24 @@
   }
 
   let planName = $state<HTMLElement | null>(null);
+  let switchButton = $state<HTMLElement | null>(null);
+  let reconnectButton = $state<HTMLElement | null>(null);
+  let question = $state<{ focusStay: () => void }>();
+
+  /** Leaves the plan or the page. If the store asks first, the focus moves to the question. */
+  async function leave(action: () => void): Promise<void> {
+    action();
+    await tick();
+    question?.focusStay();
+  }
+
+  /** Closes the question, with the focus on the button that opened it. */
+  async function stay(): Promise<void> {
+    const opener = store.leaving === 'reconnect' ? reconnectButton : switchButton;
+    store.stay();
+    await tick();
+    opener?.focus();
+  }
 
   // The main screen opens where the flow was, so the second tap of a double tap would press what is
   // there now.
@@ -449,9 +469,12 @@
     {#if store.plans.length > 1}
       <button
         type="button"
+        bind:this={switchButton}
         onclick={() => {
           if (itemPanel?.canLeave() === false || flowView?.canLeave() === false) return;
-          store.switchPlan();
+          void leave(() => {
+            store.switchPlan();
+          });
         }}
       >
         Switch plan
@@ -470,13 +493,30 @@
           type="button"
           class="primary"
           disabled={!store.canConnect}
+          bind:this={reconnectButton}
           onclick={() => {
-            store.connect();
+            void leave(() => {
+              store.connect();
+            });
           }}
         >
           Reconnect YNAB
         </button>
       </div>
+    {/if}
+
+    {#if store.leaving !== null}
+      <!-- After "Reconnect YNAB", so that this button does not move away from the finger. -->
+      <LeaveQuestion
+        bind:this={question}
+        question={leaveQuestion(store.leaving, store.unsaved, store.paused)}
+        onconfirm={() => {
+          store.confirmLeave();
+        }}
+        onstay={() => {
+          void stay();
+        }}
+      />
     {/if}
 
     {#if store.phase === 'error' && store.error !== null}

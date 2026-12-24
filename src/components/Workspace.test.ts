@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   category,
   deferred,
@@ -314,6 +314,98 @@ describe('Workspace', () => {
     await store.start('');
     render(Workspace, { store });
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toHaveProperty('disabled', true);
+  });
+
+  describe('leaving with changes that are not saved', () => {
+    /** Waits until the question takes input: it ignores all input for a moment after it opens. */
+    async function questionReady(name: string): Promise<void> {
+      const question = await screen.findByRole('group', { name });
+      await vi.waitFor(() => {
+        expect(within(question).getByRole('button', { name: 'Stay' }).ariaDisabled).toBe('false');
+      });
+    }
+
+    /** Two plans, with a change to the open one that the browser did not save. */
+    async function withChange(expired = false): Promise<StoreRig> {
+      stubViewport(true);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      onTestFinished(() => {
+        warn.mockRestore();
+      });
+      const full = new FailingStorage((key, op) => op === 'set' && key.startsWith('bb:setup:'));
+      const rig = await ready(['Household', 'Side job'], full);
+      if (expired) {
+        rig.ynab.categories.set('p1', { ok: false, error: { kind: 'unauthorized' } });
+        await rig.store.reload();
+      }
+      render(Workspace, { store: rig.store });
+      rig.store.updateSetup((s) => ({ ...s, roundingUnit: 10_000 }));
+      await tick();
+      return rig;
+    }
+
+    it('asks before it switches the plan, and stays with the change', async () => {
+      const { store } = await withChange();
+      await fireEvent.click(item('Switch plan'));
+      await questionReady('Switch plan and lose your changes?');
+      expect(store.phase).toBe('ready');
+      expect(document.activeElement).toBe(item('Stay'));
+
+      await fireEvent.click(item('Stay'));
+      await tick();
+      expect(item('Switch plan')).toBe(document.activeElement);
+      expect(screen.queryByRole('button', { name: 'Stay' })).toBeNull();
+      expect(store.phase).toBe('ready');
+      expect(store.setup?.roundingUnit).toBe(10_000);
+    });
+
+    it('switches the plan after the user confirms', async () => {
+      const { store } = await withChange();
+      await fireEvent.click(item('Switch plan'));
+      await questionReady('Switch plan and lose your changes?');
+      await fireEvent.click(item('Switch and lose changes'));
+      expect(store.phase).toBe('choosing-plan');
+    });
+
+    it('puts the focus on "Stay" again when the user presses "Switch plan" again', async () => {
+      await withChange();
+      await fireEvent.click(item('Switch plan'));
+      await questionReady('Switch plan and lose your changes?');
+      item('Switch plan').focus();
+      await fireEvent.click(item('Switch plan'));
+      await tick();
+      expect(document.activeElement).toBe(item('Stay'));
+    });
+
+    it('asks before it reconnects, and stays with the change', async () => {
+      const { store, beginLogin } = await withChange(true);
+      await fireEvent.click(item('Reconnect YNAB'));
+      await questionReady('Reconnect and lose your changes?');
+      expect(document.activeElement).toBe(item('Stay'));
+
+      await fireEvent.click(item('Stay'));
+      await tick();
+      expect(document.activeElement).toBe(item('Reconnect YNAB'));
+      expect(beginLogin).not.toHaveBeenCalled();
+      expect(store.setup?.roundingUnit).toBe(10_000);
+    });
+
+    it('reconnects after the user confirms', async () => {
+      const { beginLogin } = await withChange(true);
+      await fireEvent.click(item('Reconnect YNAB'));
+      await questionReady('Reconnect and lose your changes?');
+      await fireEvent.click(item('Reconnect and lose changes'));
+      expect(beginLogin).toHaveBeenCalledOnce();
+    });
+
+    it('does not move "Reconnect YNAB" when it asks', async () => {
+      // The question would come under the finger, where a second tap could confirm it.
+      await withChange(true);
+      await fireEvent.click(item('Reconnect YNAB'));
+      await questionReady('Reconnect and lose your changes?');
+      const order = item('Reconnect YNAB').compareDocumentPosition(item('Stay'));
+      expect(order & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    });
   });
 
   describe('categorizing', () => {
