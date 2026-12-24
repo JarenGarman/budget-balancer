@@ -216,7 +216,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
   goal has no monthly amount. Its field is empty until the user enters an amount, and $0 is an amount.
   A board with no item says so.
 - A letter or a lock icon names each lane. The label of a tier has the colour of its group, strongest
-  at S and weakest at D. The colour only supports the letter.
+  at S and weakest at D. The colour only supports the letter. A screen reader reads the label as text,
+  "Tier S" or "Locked", before the items of the lane.
 - The board says how many of the items in its lanes and in "To rank" can change. An item cannot change
   if it is locked or its tier has weight 0.
 - The tier and lock buttons are in the item panel, and below the board in the flow (§5.10). A tier

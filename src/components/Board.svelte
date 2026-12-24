@@ -70,10 +70,15 @@
     <div class="lanes">
       {#each ['locked', ...TIERS] as const as lane (lane)}
         <div class="lane" data-lane={lane}>
-          <span class="label" aria-hidden="true">
-            {#if lane === 'locked'}<LockIcon />{:else}{lane}{/if}
+          <!-- The name is text and not only the name of the list, which VoiceOver on iOS often does not
+               read. It is in one element, so that VoiceOver reads "Tier S" in one step. -->
+          <span class="label">
+            <span id="{uid}-lane-{lane}" class="visually-hidden">
+              {lane === 'locked' ? 'Locked' : `Tier ${lane}`}
+            </span>
+            {#if lane === 'locked'}<LockIcon />{:else}<span aria-hidden="true">{lane}</span>{/if}
           </span>
-          <ul aria-label={lane === 'locked' ? 'Locked' : `Tier ${lane}`}>
+          <ul aria-labelledby="{uid}-lane-{lane}">
             {#each board.lanes[lane] as row (row.id)}
               <li>{@render item(row)}</li>
             {/each}
