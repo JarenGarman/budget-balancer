@@ -5,6 +5,7 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import {
   answerCard,
+  categoriesLoaded,
   connect,
   expect,
   finishLater,
@@ -623,6 +624,7 @@ test('"Reconnect YNAB" asks before it drops changes', async ({ page }) => {
   ynab.setExpired(false);
   await reconnect.click();
   await page.getByRole('button', { name: 'Reconnect and lose changes' }).click();
+  await categoriesLoaded(page);
   await expect(reconnect).toHaveCount(0);
   await expect(income).toContainText('$0.00 a month');
 });

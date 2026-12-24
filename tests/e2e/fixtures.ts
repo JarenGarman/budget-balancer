@@ -184,6 +184,14 @@ export async function connect(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
 }
 
+/**
+ * Waits until the main screen shows with the plan's categories. Its headings show before that, and
+ * it says "0 categories loaded" when the connection has expired.
+ */
+export async function categoriesLoaded(page: Page): Promise<void> {
+  await expect(page.getByText(/[1-9]\d* categories loaded/)).toBeVisible();
+}
+
 /** Opens the panel of an item on a board or in the Excluded row, and gives the panel. */
 export async function openItem(page: Page, name: string): Promise<Locator> {
   await page.getByRole('button', { name, exact: true }).click();

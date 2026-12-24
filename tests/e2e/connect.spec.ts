@@ -1,4 +1,5 @@
 import {
+  categoriesLoaded,
   connect,
   expect,
   finishLater,
@@ -20,7 +21,7 @@ test('connects, picks a plan and opens its workspace', async ({ page }) => {
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
   await finishLater(page);
-  await expect(page.getByText(/\d+ categories loaded/)).toBeVisible();
+  await categoriesLoaded(page);
 
   for (const request of ynab.apiRequests.filter((r) => r.method() !== 'OPTIONS')) {
     expect(request.method()).toBe('GET');
