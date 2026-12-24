@@ -25,7 +25,7 @@ export const DEFAULT_CATEGORY_SETUP: Readonly<CategorySetup> = Object.freeze({
   minimumPerPeriod: milli(0),
 });
 
-/** Where a category shows: its group, or the Untagged or Excluded list. */
+/** Where a category shows: its group, the Excluded row, or `untagged` until the user sorts it. */
 export type Place = Tag | 'untagged';
 
 /** Whether a category shows in one of the groups. */
@@ -94,9 +94,10 @@ export function currentSplit(rows: readonly CategoryRow[], setup: Setup): Split 
   return computeSplit(splitRows, excluded, planningIncome(setup.incomeSources), setup.shares);
 }
 
-/** A change to one category's settings. `null` removes the tag or planning amount. */
+/** A change to one category's settings. `null` removes the planning amount. */
 export interface CategoryPatch {
-  tag?: Tag | null;
+  /** A category cannot go back to untagged. */
+  tag?: Tag;
   tier?: Tier;
   locked?: boolean;
   /** In the goal's own period (see {@link goalPeriod}), not per month. */
@@ -116,9 +117,7 @@ export function withCategory(setup: Setup, id: string, patch: CategoryPatch): Se
   const { tag, tier, locked, minimumPerPeriod, planningMonthly } = patch;
   const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before };
   // Each key is copied only when given: a spread would write `undefined` into a required field.
-  if (tag === null) {
-    delete next.tag;
-  } else if (tag !== undefined && tag !== next.tag) {
+  if (tag !== undefined && tag !== next.tag) {
     next.tag = tag;
     next.tier = 'B';
     next.unranked = true;

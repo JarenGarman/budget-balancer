@@ -4,7 +4,7 @@
  * selections and focus visible, and nothing scrolls sideways.
  */
 import type { Locator, Page } from '@playwright/test';
-import { connect, expect, mockYnab, openItem, seedSetup, test } from './fixtures';
+import { connect, expect, mockYnab, openItem, seedSetup, sortCard, test } from './fixtures';
 
 /** One computed style property of the element. */
 async function styleOf(locator: Locator, property: string): Promise<string> {
@@ -220,6 +220,35 @@ test('each lane label has the colours of its tier', async ({ page }) => {
   expect(new Set(labels.map(({ tokens }) => tokens[0])).size).toBe(6);
 });
 
+test('on a desktop, the summary makes no gap in the column next to it', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'The summary is in a side panel only from 1024 px');
+  await mockYnab(page);
+  // Two boards of different heights: next to the summary only, and also next to the changes.
+  for (const tag of ['excluded', 'need']) {
+    await seedSetup(page, 2_000_000, { [RENT_ID]: { ...settings, tag } });
+    await (tag === 'excluded' ? connect(page) : page.reload());
+    const box = async (selector: string) => {
+      const found = await page.locator(selector).boundingBox();
+      if (found === null) throw new Error(`${selector} is not on the page`);
+      return { top: found.y, bottom: found.y + found.height };
+    };
+    await expect(page.getByRole('button', { name: 'Sort 12 items' })).toBeVisible();
+    const [setup, sort, groups] = [
+      await box('.setup'),
+      await box('.sort'),
+      await box('div.groups'),
+    ];
+    const [summary, changes] = [await box('.summary'), await box('.changes')];
+    // The gap of the grid, 1rem.
+    expect(sort.top - setup.bottom).toBeCloseTo(16, 0);
+    expect(groups.top - sort.bottom).toBeCloseTo(16, 0);
+    expect(changes.top - summary.bottom).toBeCloseTo(16, 0);
+  }
+});
+
 test('the pinned phone summary has a visible bottom edge', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'The summary is pinned on phones only');
   await mockYnab(page);
@@ -384,6 +413,26 @@ test('nothing scrolls sideways at 320 px wide or at 200% text', async ({ page })
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
   expect(await overflow()).toBeLessThanOrEqual(0);
+
+  // A card, while it moves in and after a step, which adds "Back" to the bar.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: /^Sort \d+ items$/ }).click();
+  await expect(sortCard(page)).toBeVisible();
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
+  await expect(sortCard(page).getByRole('button', { name: 'Back' })).toBeVisible();
+  await transitionsEnd(page);
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '200%';
+  });
+  // WCAG 1.4.10 asks for 320 px at the normal text size, and 1.4.4 for 200% text at a usual width.
+  await page.setViewportSize({ width: 640, height: 800 });
+  expect(await overflow()).toBeLessThanOrEqual(0);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = '';
+  });
+  await sortCard(page).getByRole('button', { name: 'Finish later' }).click();
 
   await page.setViewportSize({ width: 1280, height: 800 });
   // The wide layout has group headings; wait for it before measuring.

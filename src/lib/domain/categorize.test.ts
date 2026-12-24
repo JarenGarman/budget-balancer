@@ -197,13 +197,13 @@ describe('withCategory', () => {
     expect(before.categories.c1?.locked).toBe(false);
   });
 
-  it('removes the tag or planning amount when given null', () => {
+  it('removes the planning amount when given null', () => {
     const before = setupWith({
       c1: { ...DEFAULT_CATEGORY_SETUP, tag: 'need', planningMonthly: milli(5) },
     });
-    const next = withCategory(before, 'c1', { tag: null, planningMonthly: null });
-    expect(next.categories.c1).toEqual(DEFAULT_CATEGORY_SETUP);
-    expect(Object.hasOwn(next.categories.c1 ?? {}, 'tag')).toBe(false);
+    const next = withCategory(before, 'c1', { planningMonthly: null });
+    expect(next.categories.c1).toEqual({ ...DEFAULT_CATEGORY_SETUP, tag: 'need' });
+    expect(Object.hasOwn(next.categories.c1 ?? {}, 'planningMonthly')).toBe(false);
   });
 
   it('removes the unranked mark when a tier is set, even to the tier it has', () => {

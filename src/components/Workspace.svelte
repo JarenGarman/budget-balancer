@@ -10,6 +10,7 @@
     type Place,
   } from '../lib/domain/categorize';
   import { buildChangeList, toggleDone } from '../lib/domain/changes';
+  import { startRun, type FlowItems } from '../lib/domain/flow';
   import { isChangeable } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
   import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
@@ -29,6 +30,7 @@
   import type { AppStore } from '../lib/state/app.svelte';
   import Board from './Board.svelte';
   import ChangeList from './ChangeList.svelte';
+  import Flow from './Flow.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
   import ForgetDevice from './ForgetDevice.svelte';
@@ -39,7 +41,6 @@
   import ShareSetup from './ShareSetup.svelte';
   import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
-  import UntaggedList from './UntaggedList.svelte';
   import {
     appErrorMessage,
     loadProblemMessage,
@@ -80,7 +81,9 @@
   let dock = $state<HTMLElement | null>(null);
   $effect(() => {
     const root = document.documentElement.style;
-    root.scrollPaddingTop = wide.current ? '' : `${String(summaryHeight)}px`;
+    // The flow replaces the summary, whose last height stays in `summaryHeight`.
+    const pinned = !wide.current && summary !== null;
+    root.scrollPaddingTop = pinned ? `${String(summaryHeight)}px` : '';
     return () => {
       root.scrollPaddingTop = '';
     };
@@ -255,14 +258,17 @@
     if (selectedRow === null) selectedId = null;
   });
 
-  let untaggedGoals = $derived(
-    rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
-  );
+  /** How many items a run of the flow would ask for now. */
+  let unsorted = $derived({
+    goals: startRun(rows, 'goals').firstPass,
+    noGoals: startRun(rows, 'no-goals').firstPass,
+  });
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
-  const PLACE_LABELS: Record<Place, string> = { ...TAG_LABELS, untagged: 'Untagged' };
-
-  /** Read out when an item moves or is placed: the change shows on a board, away from the focus. */
+  /**
+   * Read out when an item is sorted, moves or is placed: the change shows on a board, away from the
+   * focus.
+   */
   let announcement = $state('');
 
   /** Saves a change to an item, says what occurred, and opens the tab that a moved item is in. */
@@ -271,9 +277,8 @@
     if (row === undefined) throw new RangeError(`no category ${id}`);
     store.updateSetup((s) => withCategory(s, id, patch));
     if (patch.tag !== undefined) {
-      const place: Place = patch.tag ?? 'untagged';
-      announcement = `${row.name} moved to ${PLACE_LABELS[place]}.`;
-      if (isGroup(place)) selected = place;
+      announcement = `${row.name} moved to ${TAG_LABELS[patch.tag]}.`;
+      if (isGroup(patch.tag)) selected = patch.tag;
     } else if (patch.tier !== undefined) {
       announcement = `${row.name} placed in ${patch.tier}.`;
     } else if (patch.locked === true) {
@@ -297,12 +302,6 @@
     uncover(item);
   }
 
-  /** Sorts an item of the Untagged list. Its row goes away, so the focus follows the item. */
-  function sort(id: string, patch: CategoryPatch): void {
-    update(id, patch);
-    void focusItem(id);
-  }
-
   /**
    * Opens the item panel, with the focus on the item's name. If the panel of another item has a
    * refused amount, the first press shows that error instead (see `canLeave`).
@@ -318,6 +317,27 @@
   function closePanel(id: string): void {
     selectedId = null;
     void focusItem(id);
+  }
+
+  /** The items that the flow goes through, or `null` while the main screen shows. */
+  let flow = $state<FlowItems | null>(null);
+  let planName: HTMLHeadingElement;
+
+  /** Opens the flow in place of the main screen. The item panel closes, as with "Close". */
+  function openFlow(what: FlowItems): void {
+    if (itemPanel?.canLeave() === false) return;
+    selectedId = null;
+    flow = what;
+  }
+
+  /**
+   * Opens the main screen again, with the focus on its first heading. Not on a "Sort" button: an
+   * Enter key that is held down on "Finish later" would open the flow again.
+   */
+  async function closeFlow(): Promise<void> {
+    flow = null;
+    await tick();
+    planName.focus();
   }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
@@ -337,9 +357,9 @@
   }
 </script>
 
-<div class="workspace" onfocusin={onFocusIn}>
+<div class={['workspace', { main: flow === null }]} onfocusin={onFocusIn}>
   <header class="plan-bar">
-    <h2>{store.plan?.name ?? 'Plan'}</h2>
+    <h2 tabindex="-1" bind:this={planName}>{store.plan?.name ?? 'Plan'}</h2>
     {#if store.plans.length > 1}
       <button
         type="button"
@@ -434,260 +454,297 @@
     {/if}
   </div>
 
-  <section
-    class="summary"
-    aria-labelledby="summary-heading"
-    bind:this={summary}
-    bind:offsetHeight={summaryHeight}
-  >
-    <h3 id="summary-heading" class="visually-hidden">Summary</h3>
-    {#if store.phase === 'loading'}
-      <p role="status">Loading categories…</p>
-    {:else}
-      <p class="count">{store.categories.length} categories loaded</p>
-    {/if}
-    {#if split === 'too-large'}
-      <p role="alert" class="banner">
-        These goals are too large to add up, so the split cannot be shown. Check the goal amounts in
-        YNAB.
-      </p>
-    {:else if split !== null && store.setup !== null}
-      <SummaryBar
-        {split}
-        preview={previewSplit === 'too-large' ? undefined : previewSplit}
-        shares={store.setup.shares}
-        {untaggedGoals}
-      />
-      {#if previewSplit === 'too-large'}
-        <p role="alert" class="banner">
-          The proposed goals are too large to add up, so the preview split cannot be shown.
-        </p>
-      {/if}
-    {/if}
-  </section>
-
+  <!-- Outside the flow and the main screen, so that the last answer is still read out. -->
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
-  {#if store.setup !== null}
-    <!-- A heading that holds a disclosure button (WAI-ARIA accordion pattern), so the heading
-         stays in screen readers' heading lists, which a <summary> may hide. -->
-    <section class="income" aria-labelledby="income-title">
-      <h3>
-        <button
-          type="button"
-          class="disclosure"
-          aria-expanded={incomeOpen}
-          aria-controls="income-body"
-          onclick={() => {
-            incomeOpen = !incomeOpen;
-          }}
-        >
-          <span class="marker" aria-hidden="true"></span>
-          <span id="income-title">Income</span>
-          <span class="total">{formatMoney(monthlyIncome)} a month</span>
-        </button>
-      </h3>
-      <div id="income-body" hidden={!incomeOpen}>
-        <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
-      </div>
-    </section>
-  {/if}
-
-  {#if store.setup !== null}
-    <section class="setup" aria-labelledby="setup-title">
-      <h3>
-        <button
-          type="button"
-          class="disclosure"
-          aria-expanded={setupOpen}
-          aria-controls="setup-body"
-          onclick={() => {
-            setupOpen = !setupOpen;
-          }}
-        >
-          <span class="marker" aria-hidden="true"></span>
-          <span id="setup-title">Setup</span>
-          <span class="total">settings and sharing</span>
-        </button>
-      </h3>
-      <div id="setup-body" hidden={!setupOpen}>
-        <Settings
-          weights={store.setup.weights}
-          shares={store.setup.shares}
-          roundingUnit={store.setup.roundingUnit}
-          onchange={updateSettings}
-        />
-        <h4>Share with another device</h4>
-        <ShareSetup
-          setup={store.setup}
-          canImport={store.canImport}
-          onimport={(text: string) => {
-            store.importFileText(text);
-          }}
-        />
-        <h4>Your data</h4>
-        <p><a href="/privacy.html">Privacy policy</a></p>
-        <ForgetDevice
-          forget={() => {
-            store.forgetDevice();
-          }}
-        />
-      </div>
-    </section>
-  {/if}
-
-  {#if store.categories.length > 0}
-    <div class="untagged">
-      <UntaggedList rows={inPlace('untagged')} onupdate={sort} />
-    </div>
-  {/if}
-
-  {#if !wide.current}
-    <div class="tabs" role="tablist" aria-label="Groups">
-      {#each GROUPS as group, index (group)}
-        <button
-          type="button"
-          role="tab"
-          id="tab-{group}"
-          data-group={group}
-          aria-selected={selected === group}
-          aria-controls="panel-{group}"
-          tabindex={selected === group ? 0 : -1}
-          bind:this={tabs[group]}
-          onclick={() => {
-            selected = group;
-          }}
-          onkeydown={(event) => {
-            onTabKey(event, index);
-          }}
-        >
-          {GROUP_LABELS[group]}
-        </button>
-      {/each}
-    </div>
-  {/if}
-
-  {#snippet board(group: Group)}
-    <Board
-      {group}
+  {#if flow !== null}
+    <Flow
+      {store}
       {rows}
-      weights={store.setup?.weights ?? DEFAULT_WEIGHTS}
-      {selectedId}
-      {changedIds}
-      onselect={(id: string) => {
-        void select(id);
+      what={flow}
+      announce={(text: string) => {
+        announcement = text;
       }}
-      onupdate={update}
+      onclose={() => {
+        void closeFlow();
+      }}
     />
-  {/snippet}
-
-  <div class="groups">
-    {#each GROUPS as group (group)}
-      {#if wide.current}
-        <section
-          class="group"
-          id="panel-{group}"
-          aria-labelledby="heading-{group}"
-          data-group={group}
-        >
-          <h3 id="heading-{group}">{GROUP_LABELS[group]}</h3>
-          {@render board(group)}
-        </section>
+  {:else}
+    <section
+      class="summary"
+      aria-labelledby="summary-heading"
+      bind:this={summary}
+      bind:offsetHeight={summaryHeight}
+    >
+      <h3 id="summary-heading" class="visually-hidden">Summary</h3>
+      {#if store.phase === 'loading'}
+        <p role="status">Loading categories…</p>
       {:else}
-        <div
-          class="group"
-          id="panel-{group}"
-          data-group={group}
-          role="tabpanel"
-          aria-labelledby="tab-{group}"
-          hidden={selected !== group}
-          tabindex="0"
-        >
-          {@render board(group)}
-        </div>
+        <p class="count">{store.categories.length} categories loaded</p>
       {/if}
-    {/each}
-  </div>
-
-  {#if inPlace('excluded').length > 0}
-    <section class="excluded" aria-labelledby="excluded-heading">
-      <h3 id="excluded-heading">Excluded</h3>
-      <p>Listed here, but left out of the percentages.</p>
-      <ul>
-        {#each inPlace('excluded') as row (row.id)}
-          <li>
-            <ItemButton
-              {row}
-              selected={row.id === selectedId}
-              onselect={() => {
-                void select(row.id);
-              }}
-            />
-          </li>
-        {/each}
-      </ul>
+      {#if split === 'too-large'}
+        <p role="alert" class="banner">
+          These goals are too large to add up, so the split cannot be shown. Check the goal amounts
+          in YNAB.
+        </p>
+      {:else if split !== null && store.setup !== null}
+        <SummaryBar
+          {split}
+          preview={previewSplit === 'too-large' ? undefined : previewSplit}
+          shares={store.setup.shares}
+          untaggedGoals={unsorted.goals}
+        />
+        {#if previewSplit === 'too-large'}
+          <p role="alert" class="banner">
+            The proposed goals are too large to add up, so the preview split cannot be shown.
+          </p>
+        {/if}
+      {/if}
     </section>
-  {/if}
 
-  <div class="side">
-    {#if selectedRow !== null}
-      {@const row = selectedRow}
-      <div
-        class={['item-panel', { docked: docked.current }]}
-        style:--pinned="{String(wide.current ? 0 : summaryHeight)}px"
-        bind:this={dock}
-      >
-        <!-- Keyed, so that no typed text and no open "Move to…" goes over to the next item. -->
-        {#key row.id}
-          <ItemPanel
-            bind:this={itemPanel}
-            {row}
-            preview={{
-              proposal: Object.hasOwn(store.preview.proposed, row.id)
-                ? store.preview.proposed[row.id]
-                : undefined,
-              unit,
-              onchange: (value: Milli) => {
-                editPreview(row.id, value);
-              },
+    {#if store.setup !== null}
+      <!-- A heading that holds a disclosure button (WAI-ARIA accordion pattern), so the heading
+           stays in screen readers' heading lists, which a <summary> may hide. -->
+      <section class="income" aria-labelledby="income-title">
+        <h3>
+          <button
+            type="button"
+            class="disclosure"
+            aria-expanded={incomeOpen}
+            aria-controls="income-body"
+            onclick={() => {
+              incomeOpen = !incomeOpen;
             }}
-            onupdate={(patch: CategoryPatch) => {
-              update(row.id, patch);
-            }}
-            onclose={() => {
-              closePanel(row.id);
-            }}
-          />
-        {/key}
-      </div>
+          >
+            <span class="marker" aria-hidden="true"></span>
+            <span id="income-title">Income</span>
+            <span class="total">{formatMoney(monthlyIncome)} a month</span>
+          </button>
+        </h3>
+        <div id="income-body" hidden={!incomeOpen}>
+          <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+        </div>
+      </section>
     {/if}
 
-    <section class="changes" aria-labelledby="changes-heading">
-      <h3 id="changes-heading">Changes</h3>
-      {#if store.setup !== null}
-        <PreviewControls
-          {blocked}
-          {hasPreview}
-          status={previewStatus}
-          messages={shortfalls}
-          onapply={applySuggestions}
-          onreset={resetPreview}
-        />
+    {#if store.setup !== null}
+      <section class="setup" aria-labelledby="setup-title">
+        <h3>
+          <button
+            type="button"
+            class="disclosure"
+            aria-expanded={setupOpen}
+            aria-controls="setup-body"
+            onclick={() => {
+              setupOpen = !setupOpen;
+            }}
+          >
+            <span class="marker" aria-hidden="true"></span>
+            <span id="setup-title">Setup</span>
+            <span class="total">settings and sharing</span>
+          </button>
+        </h3>
+        <div id="setup-body" hidden={!setupOpen}>
+          <Settings
+            weights={store.setup.weights}
+            shares={store.setup.shares}
+            roundingUnit={store.setup.roundingUnit}
+            onchange={updateSettings}
+          />
+          <h4>Share with another device</h4>
+          <ShareSetup
+            setup={store.setup}
+            canImport={store.canImport}
+            onimport={(text: string) => {
+              store.importFileText(text);
+            }}
+          />
+          <h4>Your data</h4>
+          <p><a href="/privacy.html">Privacy policy</a></p>
+          <ForgetDevice
+            forget={() => {
+              store.forgetDevice();
+            }}
+          />
+        </div>
+      </section>
+    {/if}
+
+    <div class="boards">
+      {#if unsorted.goals + unsorted.noGoals > 0}
+        <div class="sort">
+          {#if unsorted.goals > 0}
+            <button
+              type="button"
+              class="primary"
+              onclick={() => {
+                openFlow('goals');
+              }}
+            >
+              Sort {unsorted.goals === 1 ? '1 item' : `${String(unsorted.goals)} items`}
+            </button>
+          {/if}
+          {#if unsorted.noGoals > 0}
+            <button
+              type="button"
+              onclick={() => {
+                openFlow('no-goals');
+              }}
+            >
+              Sort {unsorted.noGoals === 1 ? '1 item' : `${String(unsorted.noGoals)} items`} with no goal
+            </button>
+          {/if}
+        </div>
       {/if}
-      <ChangeList
-        {changes}
-        ontoggle={onToggle}
-        onedit={(id: string) => {
-          void select(id);
-        }}
-      />
-    </section>
-  </div>
+
+      {#if !wide.current}
+        <div class="tabs" role="tablist" aria-label="Groups">
+          {#each GROUPS as group, index (group)}
+            <button
+              type="button"
+              role="tab"
+              id="tab-{group}"
+              data-group={group}
+              aria-selected={selected === group}
+              aria-controls="panel-{group}"
+              tabindex={selected === group ? 0 : -1}
+              bind:this={tabs[group]}
+              onclick={() => {
+                selected = group;
+              }}
+              onkeydown={(event) => {
+                onTabKey(event, index);
+              }}
+            >
+              {GROUP_LABELS[group]}
+            </button>
+          {/each}
+        </div>
+      {/if}
+
+      {#snippet board(group: Group)}
+        <Board
+          {group}
+          {rows}
+          weights={store.setup?.weights ?? DEFAULT_WEIGHTS}
+          {selectedId}
+          {changedIds}
+          onselect={(id: string) => {
+            void select(id);
+          }}
+          onupdate={update}
+        />
+      {/snippet}
+
+      <div class="groups">
+        {#each GROUPS as group (group)}
+          {#if wide.current}
+            <section
+              class="group"
+              id="panel-{group}"
+              aria-labelledby="heading-{group}"
+              data-group={group}
+            >
+              <h3 id="heading-{group}">{GROUP_LABELS[group]}</h3>
+              {@render board(group)}
+            </section>
+          {:else}
+            <div
+              class="group"
+              id="panel-{group}"
+              data-group={group}
+              role="tabpanel"
+              aria-labelledby="tab-{group}"
+              hidden={selected !== group}
+              tabindex="0"
+            >
+              {@render board(group)}
+            </div>
+          {/if}
+        {/each}
+      </div>
+
+      {#if inPlace('excluded').length > 0}
+        <section class="excluded" aria-labelledby="excluded-heading">
+          <h3 id="excluded-heading">Excluded</h3>
+          <p>Listed here, but left out of the percentages.</p>
+          <ul>
+            {#each inPlace('excluded') as row (row.id)}
+              <li>
+                <ItemButton
+                  {row}
+                  selected={row.id === selectedId}
+                  onselect={() => {
+                    void select(row.id);
+                  }}
+                />
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+    </div>
+
+    <div class="side">
+      {#if selectedRow !== null}
+        {@const row = selectedRow}
+        <div
+          class={['item-panel', { docked: docked.current }]}
+          style:--pinned="{String(wide.current ? 0 : summaryHeight)}px"
+          bind:this={dock}
+        >
+          <!-- Keyed, so that no typed text and no open "Move to…" goes over to the next item. -->
+          {#key row.id}
+            <ItemPanel
+              bind:this={itemPanel}
+              {row}
+              preview={{
+                proposal: Object.hasOwn(store.preview.proposed, row.id)
+                  ? store.preview.proposed[row.id]
+                  : undefined,
+                unit,
+                onchange: (value: Milli) => {
+                  editPreview(row.id, value);
+                },
+              }}
+              onupdate={(patch: CategoryPatch) => {
+                update(row.id, patch);
+              }}
+              onclose={() => {
+                closePanel(row.id);
+              }}
+            />
+          {/key}
+        </div>
+      {/if}
+
+      <section class="changes" aria-labelledby="changes-heading">
+        <h3 id="changes-heading">Changes</h3>
+        {#if store.setup !== null}
+          <PreviewControls
+            {blocked}
+            {hasPreview}
+            status={previewStatus}
+            messages={shortfalls}
+            onapply={applySuggestions}
+            onreset={resetPreview}
+          />
+        {/if}
+        <ChangeList
+          {changes}
+          ontoggle={onToggle}
+          onedit={(id: string) => {
+            void select(id);
+          }}
+        />
+      </section>
+    </div>
+  {/if}
 </div>
 
 <style>
-  /* Phone order: plan, banners, pinned summary, income, setup, untagged, tabs, group,
-     excluded, changes, docked item panel. */
+  /* Phone order: plan, banners, pinned summary, income, setup, sort buttons, tabs, group,
+     excluded, changes, docked item panel. The flow replaces all of them after the banners. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -724,6 +781,12 @@
     /* The stronger border shows where the pinned summary ends and the page scrolls under it. */
     border-block-end: 1px solid var(--border);
     padding-block: var(--space-2);
+  }
+
+  .sort {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
 
   .tabs {
@@ -792,8 +855,9 @@
     max-inline-size: 100%;
   }
 
-  /* No box of its own below 1024 px, so that the docked panel can come last and stay in view for
+  /* No boxes of their own below 1024 px, so that the docked panel can come last and stay in view for
      the whole page. */
+  .boards,
   .side {
     display: contents;
   }
@@ -883,9 +947,12 @@
 
   /* Desktop: groups in the main column; summary and changes in a side panel (spec §5.10). */
   @media (min-width: 1024px) {
-    .workspace {
+    /* The boards go next to the end of the summary and to the changes. The summary ends in row 5,
+       which has no other item of its own. The first four rows cannot grow past their content, so a
+       tall summary makes only row 5 taller, and leaves no gap between the sections next to it. */
+    .main {
       grid-template-columns: minmax(0, 1fr) 20rem;
-      grid-template-rows: auto auto auto auto auto auto 1fr;
+      grid-template-rows: repeat(4, minmax(min-content, 0)) auto 1fr;
       align-content: start;
       align-items: start;
     }
@@ -906,20 +973,10 @@
       grid-area: 4 / 1;
     }
 
-    .untagged {
-      grid-area: 5 / 1;
+    .boards {
+      grid-area: 5 / 1 / 7 / 2;
     }
 
-    .groups {
-      grid-area: 6 / 1;
-    }
-
-    .excluded {
-      grid-area: 7 / 1;
-    }
-
-    /* Spanning the Income, Setup and Untagged rows too, so a tall summary never stretches the
-       plan bar. */
     .summary {
       grid-area: 1 / 2 / 6 / 3;
       background: var(--surface);
@@ -929,11 +986,16 @@
     }
 
     .side {
-      grid-area: 6 / 2 / 8 / 3;
+      grid-area: 6 / 2 / 7 / 3;
+    }
+
+    .boards,
+    .side {
       display: grid;
       gap: var(--space-3);
     }
   }
+
   /* Forced colours (Windows High Contrast) drop the Mauve fill, so the selection would look like
      the rest. Fill it with the user's own Highlight colours instead. An outline would hide the
      focus ring, which sits on the selected tab. */

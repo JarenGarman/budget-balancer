@@ -1,0 +1,142 @@
+/** Sorting items one at a time on cards (spec §5.10). */
+import type { Page } from '@playwright/test';
+import { answerCard, connect, expect, mockYnab, seedSetup, sortCard, test } from './fixtures';
+
+const HOUSEHOLD_SETUP = 'bb:setup:11111111-1111-4111-8111-111111111111';
+const RENT = 'Rent (monthly, NEED)';
+const WATER = 'Water (every 2 months, NEED cadence 1 frequency 2)';
+const PHONE = 'Phone (monthly, MF)';
+const CAR_LOAN = 'Car loan (monthly, DEBT)';
+
+/** The saved answers, by the last three digits of the item ID. */
+async function savedTags(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate((key) => {
+    const { categories } = JSON.parse(localStorage.getItem(key) ?? '{}') as {
+      categories: Record<string, { tag?: string }>;
+    };
+    return Object.fromEntries(Object.entries(categories).map(([id, c]) => [id.slice(-3), c.tag]));
+  }, HOUSEHOLD_SETUP);
+}
+
+async function openCards(page: Page): Promise<void> {
+  await mockYnab(page);
+  await seedSetup(page, 10_000_000);
+  await connect(page);
+  await page.getByRole('button', { name: 'Sort 13 items' }).click();
+  await expect(sortCard(page).getByRole('heading', { name: RENT })).toBeFocused();
+}
+
+test('sorts items one at a time, changes an answer after a step back, and keeps all of them', async ({
+  page,
+}) => {
+  await openCards(page);
+  const card = sortCard(page);
+  const back = card.getByRole('button', { name: 'Back' });
+  await expect(card.getByText('Item 1 of 13')).toBeVisible();
+  await expect(card.getByText('Bills')).toBeVisible();
+  await expect(back).toHaveCount(0);
+
+  await answerCard(page, 'Need');
+  await expect(card.getByRole('heading', { name: WATER })).toBeFocused();
+  await answerCard(page, 'Want');
+  await expect(card.getByRole('heading', { name: PHONE })).toBeFocused();
+  await answerCard(page, 'Savings');
+  await expect(card.getByRole('heading', { name: CAR_LOAN })).toBeFocused();
+
+  await back.click();
+  await back.click();
+  await expect(card.getByRole('heading', { name: WATER })).toBeFocused();
+  await expect(card.getByRole('button', { pressed: true })).toHaveText(/Want.*Your answer/);
+  await answerCard(page, 'Excluded');
+  // The next item keeps its answer.
+  await expect(card.getByRole('heading', { name: PHONE })).toBeFocused();
+  await expect(card.getByRole('button', { pressed: true })).toHaveText(/Savings.*Your answer/);
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sort 10 items' })).toBeVisible();
+  const rank = page.getByRole('list', { name: 'To rank (1)' });
+  for (const [group, item] of [
+    ['Needs', RENT],
+    ['Savings', PHONE],
+  ] as const) {
+    const tab = page.getByRole('tab', { name: group });
+    if ((await tab.count()) > 0) await tab.click();
+    await expect(
+      page.locator(`#panel-${group === 'Needs' ? 'need' : 'savings'}`).locator(rank),
+    ).toContainText(item);
+  }
+  await expect(page.getByRole('region', { name: 'Excluded' }).getByRole('button')).toHaveText(
+    WATER,
+  );
+});
+
+// Review Focus 1 of the build plan.
+test('a double tap answers one item', async ({ page, hasTouch }) => {
+  await openCards(page);
+  const savings = sortCard(page).getByRole('button', { name: /^Savings/ });
+  await expect(savings).toHaveAttribute('aria-disabled', 'false');
+  const box = await savings.boundingBox();
+  if (box === null) throw new Error('the answer is not on the page');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  if (hasTouch) {
+    await page.touchscreen.tap(x, y);
+    await page.touchscreen.tap(x, y);
+  } else {
+    await page.mouse.dblclick(x, y);
+  }
+  await expect(sortCard(page).getByRole('heading', { name: WATER })).toBeVisible();
+  await expect(savings).toHaveAttribute('aria-disabled', 'false');
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+  expect(await savedTags(page)).toEqual({ '301': 'savings' });
+  // The second tap was on an answer of the second card, so the card did ignore it.
+  const under = await page.evaluate(
+    ([left = 0, top = 0]) =>
+      document.elementFromPoint(left, top)?.closest('button')?.hasAttribute('aria-pressed'),
+    [x, y],
+  );
+  expect(under).toBe(true);
+});
+
+test('a key that is held down answers one item', async ({ page }) => {
+  await openCards(page);
+  const need = sortCard(page).getByRole('button', { name: /^Need/ });
+  await expect(need).toHaveAttribute('aria-disabled', 'false');
+  await need.focus();
+  // Each `down` after the first is a repeat, until the key goes up. Longer than the 200 ms wait.
+  for (let press = 0; press < 12; press += 1) {
+    await page.keyboard.down('Enter');
+    await page.waitForTimeout(33);
+  }
+  // Also if the focus comes back to an answer while the key is still down.
+  await need.focus();
+  await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(sortCard(page).getByText('Item 2 of 13')).toBeVisible();
+  expect(await savedTags(page)).toEqual({ '301': 'need' });
+});
+
+test('each card opens with its position and its item in view on a small screen', async ({
+  page,
+}) => {
+  await openCards(page);
+  await page.setViewportSize({ width: 320, height: 480 });
+  const card = sortCard(page);
+  // "Decide later" is the last button, so the click scrolls the page down.
+  await card.getByRole('button', { name: 'Decide later' }).click();
+  await expect(card.getByRole('heading', { name: WATER })).toBeFocused();
+  await expect(card.getByRole('heading', { name: WATER })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText('Item 2 of 13')).toBeInViewport({ ratio: 1 });
+  await card.getByRole('button', { name: 'Decide later' }).scrollIntoViewIfNeeded();
+  await answerCard(page, 'Excluded');
+  await expect(card.getByRole('heading', { name: PHONE })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByText('Item 3 of 13')).toBeInViewport({ ratio: 1 });
+});
+
+test('a card moves in only when motion is welcome', async ({ page }) => {
+  await openCards(page);
+  const card = sortCard(page).locator('.card');
+  await expect(card).not.toHaveCSS('animation-name', 'none');
+  await expect(card).toHaveCSS('animation-duration', '0.2s');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(card).toHaveCSS('animation-name', 'none');
+});
