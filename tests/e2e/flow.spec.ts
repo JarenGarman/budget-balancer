@@ -62,7 +62,7 @@ async function rankAll(board: Locator, tier: 'S' | 'A' | 'B' | 'C' | 'D'): Promi
   const button = board.getByRole('button', { name: new RegExp(`^Tier ${tier} for `) });
   let placed = 0;
   while ((await button.count()) > 0) {
-    const name = (await button.getAttribute('aria-label')) ?? '';
+    const name = ((await button.textContent()) ?? '').replace(/\s+/g, ' ').trim();
     await button.click();
     await expect(board.getByRole('button', { name, exact: true })).toHaveCount(0);
     placed += 1;

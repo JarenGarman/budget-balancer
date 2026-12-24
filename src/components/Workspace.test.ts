@@ -938,6 +938,19 @@ describe('Workspace', () => {
         expect(item('Sort 2 items with no goal')).toBeTruthy();
       });
 
+      it('stays closed while a share link is held, also before the question shows', async () => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        // The question about the file holds back the question about the link.
+        store.importFileText(JSON.stringify(store.setup));
+        await store.openShareLink('#setup=v1.abc');
+        store.dismissImport();
+        expect(store.pendingImport).toBeNull();
+        render(Workspace, { store });
+        await tick();
+        expect(cards()).toBeNull();
+      });
+
       it('asks about a shared setup first, and opens the flow only after Cancel', async () => {
         stubViewport(true);
         const { store } = await unsorted();

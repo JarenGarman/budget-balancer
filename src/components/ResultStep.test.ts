@@ -82,6 +82,11 @@ describe('ResultStep', () => {
     expect(onsort.mock.calls).toEqual([['goals'], ['no-goals']]);
   });
 
+  it('says how many items with a goal are in no group', () => {
+    open([row('a', 'untagged'), row('b', 'untagged'), noGoal('c')]);
+    expect(screen.getByText(/^Untagged: .* across 2 categories with goals/)).toBeTruthy();
+  });
+
   it('uses the right number for one item with no goal and more items to sort', () => {
     open([row('a', 'untagged'), row('b', 'untagged'), noGoal('c')]);
     expect(todo()).toEqual(['2 items not sorted yet', '1 item has no goal in YNAB']);
