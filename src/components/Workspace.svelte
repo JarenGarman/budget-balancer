@@ -66,10 +66,14 @@
   let selected = $state<Group>('need');
 
   /**
-   * Below 1024 px the item panel is docked to the bottom of the screen, if the screen is high
-   * enough to leave room for the page. The height is in rem, so large text counts too.
+   * A screen that is high enough to leave room for the page next to a part that stays in view. The
+   * height is in rem, so large text counts too.
    */
-  const docked = new MediaQuery('(max-width: 1023.98px) and (min-height: 37.5rem)');
+  const HIGH_SCREEN = '(min-height: 37.5rem)';
+  const high = new MediaQuery(HIGH_SCREEN);
+
+  /** Below 1024 px the item panel is docked to the bottom of a high screen. */
+  const docked = new MediaQuery(`(max-width: 1023.98px) and ${HIGH_SCREEN}`);
 
   /** The items that the flow goes through, or `null` while the main screen shows. */
   let flow = $state<FlowItems | null>(null);
@@ -78,8 +82,13 @@
 
   let summaryHeight = $state(0);
   let messageHeight = $state(0);
-  /** On phones the summary is pinned to the top, but the "not saved" message takes its place. */
-  let summaryPinned = $derived(!wide.current && flow === null && notSaved.length === 0);
+  /**
+   * On phones the summary is pinned to the top of a high screen, but the "not saved" message takes its
+   * place. On a low screen, for example at 400% zoom, it would cover the page (WCAG 2.2 SC 1.4.10).
+   */
+  let summaryPinned = $derived(
+    !wide.current && high.current && flow === null && notSaved.length === 0,
+  );
   /** The height of what is pinned to the top of the screen, in pixels. */
   let pinnedHeight = $derived(
     notSaved.length > 0 ? messageHeight : summaryPinned ? summaryHeight : 0,
@@ -557,7 +566,7 @@
        and the reason why. -->
   <div class="sections" hidden={flow !== null} inert={!mainGuard.ready} bind:this={sections}>
     <section
-      class={['summary', { unpinned: notSaved.length > 0 }]}
+      class={['summary', { pinned: summaryPinned }]}
       aria-labelledby="summary-heading"
       bind:this={summary}
       bind:offsetHeight={summaryHeight}
@@ -880,11 +889,7 @@
     display: none;
   }
 
-  /* Pinned under the top safe area on phones, so the split stays in view while scrolling. */
   .summary {
-    position: sticky;
-    top: env(safe-area-inset-top, 0);
-    z-index: 1;
     /* Panel colour, not the page's: the group labels' colours reach 4.5:1 only on panels. */
     background: var(--surface);
     /* The stronger border shows where the pinned summary ends and the page scrolls under it. */
@@ -892,9 +897,11 @@
     padding-block: var(--space-2);
   }
 
-  /* The "not saved" message takes the place of the summary: a small screen has no room for both. */
-  .unpinned {
-    position: static;
+  /* Under the top safe area, so the split stays in view while scrolling. */
+  .pinned {
+    position: sticky;
+    top: env(safe-area-inset-top, 0);
+    z-index: 1;
   }
 
   .sort {
@@ -1049,7 +1056,6 @@
 
   @media (min-width: 768px) {
     .summary {
-      position: static;
       border-block-end-color: var(--surface-raised);
     }
 
