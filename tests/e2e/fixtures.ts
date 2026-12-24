@@ -11,7 +11,8 @@ export { expect };
 /**
  * Waits until the browser has drawn a frame. The app corrects its layout in that frame: a
  * `ResizeObserver` gives it the height of the pinned summary. On a slow machine a test can act and
- * measure many times between two frames, and get a position that no user sees.
+ * measure many times between two frames, and get a position that no user sees. WebKit can also scroll to
+ * a focused control after `focus()` returns.
  */
 export async function nextFrame(page: Page): Promise<void> {
   await page.evaluate(

@@ -280,17 +280,15 @@ test('a full board wraps at 320 px and the controls never cover the focused item
     .locator('.item-panel')
     .evaluate((panel) => panel.scrollWidth - panel.clientWidth);
   expect(panelOverflow).toBeLessThanOrEqual(0);
-  const scrolled = await page.evaluate(() => {
-    const before = window.scrollY;
-    return [...document.querySelectorAll<HTMLElement>('.item-panel :is(button, input)')].map(
-      (control) => {
-        control.focus();
-        return window.scrollY - before;
-      },
-    );
-  });
-  expect(scrolled.length).toBeGreaterThan(8);
-  expect(new Set(scrolled)).toEqual(new Set([0]));
+  const scrollY = () => page.evaluate(() => window.scrollY);
+  const before = await scrollY();
+  const controls = await page.locator('.item-panel :is(button, input)').all();
+  expect(controls.length).toBeGreaterThan(8);
+  for (const control of controls) {
+    await control.focus();
+    await nextFrame(page);
+    expect(await scrollY()).toBe(before);
+  }
 });
 
 test('an item that the docked panel or the pinned summary covers in part takes a press', async ({
