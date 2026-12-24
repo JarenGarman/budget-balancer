@@ -59,6 +59,22 @@
     onclose();
   });
 
+  let bar = $state<HTMLElement | null>(null);
+
+  /** The index of the open card. A number, so that the effect below hears only of another card. */
+  let openAt = $derived(step?.kind === 'sort' ? step.at : null);
+
+  /** Gap kept above the bar when the page scrolls to it. */
+  const BAR_GAP = 8;
+
+  // Each card takes the focus, but the browser scrolls only if the item's name is out of view. The bar
+  // above the name can then still be out of view, with the position and "Back" in it.
+  $effect(() => {
+    if (openAt === null || bar === null) return;
+    const { top } = bar.getBoundingClientRect();
+    if (top < 0) window.scrollBy(0, top - BAR_GAP);
+  });
+
   function goOn(): void {
     const next = nextStep(run, step, rows);
     if (step === null || next === null) onclose();
@@ -79,7 +95,7 @@
 </script>
 
 <section class="flow" aria-label="Sort items">
-  <div class="bar">
+  <div class="bar" bind:this={bar}>
     {#if earlier.length > 0}
       <button
         type="button"

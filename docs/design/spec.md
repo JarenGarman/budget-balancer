@@ -290,7 +290,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   The main screen keeps text that the user did not save, with its error. The flow does not save its
   position. An item that YNAB no longer sends is skipped. If no item is left, the main screen opens.
   It also opens if the user accepts a shared setup.
-- When a card opens, the focus moves to the item's name. A live region says each answer, and says when
+- When a card opens, the focus moves to the item's name, and the page scrolls so that the position and
+  "Back" are in view. A live region says each answer, and says when
   YNAB no longer has the items. When the flow closes, the focus moves to the plan name.
 - A card ignores its answers and "Decide later" for the first 200 ms, and ignores an Enter key that is
   held down. Thus a double tap answers for one item only. The buttons have `aria-disabled="true"` for

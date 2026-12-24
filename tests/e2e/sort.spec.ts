@@ -179,13 +179,32 @@ test('each card opens with its position and its item in view on a small screen',
   await openCards(page);
   await page.setViewportSize({ width: 320, height: 480 });
   const card = sortCard(page);
-  // "Decide later" is the last button, so the click scrolls the page down.
-  await card.getByRole('button', { name: 'Decide later' }).click();
-  await expect(card.getByRole('heading', { name: WATER })).toBeFocused();
+  const later = card.getByRole('button', { name: 'Decide later' });
+  const scrolled = () => page.evaluate(() => window.scrollY);
+
+  // The name is 40 px from the top of the screen. The next name is then in view, so the focus does not
+  // scroll the page, but the position above the name is out of view.
+  await expect(later).toHaveAttribute('aria-disabled', 'false');
+  await card.getByRole('heading', { name: RENT }).evaluate((heading) => {
+    window.scrollBy(0, heading.getBoundingClientRect().top - 40);
+  });
+  const before = await scrolled();
+  await expect(card.getByText('Item 1 of 13')).not.toBeInViewport();
+  await later.hover();
+  // If the button was out of view, Playwright scrolled the page and this is not the case to test.
+  expect(await scrolled()).toBe(before);
+  await later.click();
   await expect(card.getByRole('heading', { name: WATER })).toBeInViewport({ ratio: 1 });
   await expect(card.getByText('Item 2 of 13')).toBeInViewport({ ratio: 1 });
-  await card.getByRole('button', { name: 'Decide later' }).scrollIntoViewIfNeeded();
-  await answerCard(page, 'Excluded');
+  await expect(card.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+
+  // The page is at its end, so the next name is out of view too.
+  await expect(later).toHaveAttribute('aria-disabled', 'false');
+  await page.evaluate(() => {
+    window.scrollTo(0, document.body.scrollHeight);
+  });
+  await expect(card.getByRole('heading', { name: WATER })).not.toBeInViewport();
+  await later.click();
   await expect(card.getByRole('heading', { name: PHONE })).toBeInViewport({ ratio: 1 });
   await expect(card.getByText('Item 3 of 13')).toBeInViewport({ ratio: 1 });
 });
