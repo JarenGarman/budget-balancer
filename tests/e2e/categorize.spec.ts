@@ -390,12 +390,13 @@ test('the item panel is docked only below 1024 px and from 600 px high', async (
 test('the summary is pinned only below 768 px and from 600 px high', async ({ page }) => {
   await openLongBoard(page);
   const summary = page.getByRole('region', { name: 'Summary' });
+  // Each size changes the position. If not, a check could pass before the page reacts to the new size.
   for (const [width, height, position] of [
     [402, 874, 'sticky'],
-    [402, 600, 'sticky'],
     [402, 599, 'static'],
-    [767, 900, 'sticky'],
+    [402, 600, 'sticky'],
     [768, 900, 'static'],
+    [767, 900, 'sticky'],
   ] as const) {
     await page.setViewportSize({ width, height });
     const size = `${String(width)} × ${String(height)}`;
@@ -404,7 +405,7 @@ test('the summary is pinned only below 768 px and from 600 px high', async ({ pa
     const padding =
       position === 'static'
         ? 'auto'
-        : await summary.evaluate((element) => `${String((element as HTMLElement).offsetHeight)}px`);
+        : await summary.evaluate((element: HTMLElement) => `${String(element.offsetHeight)}px`);
     await expect(page.locator('html'), size).toHaveCSS('scroll-padding-top', padding);
   }
 });
@@ -443,9 +444,16 @@ test('the summary does not cover the focused item when the screen gets higher', 
   // At the top of the screen, where the summary will be.
   const item = page.getByRole('button', { name: 'Item 20', exact: true });
   await item.focus();
-  await item.evaluate((element) => {
+  const start = await item.evaluate((element) => {
     window.scrollBy(0, element.getBoundingClientRect().top - 4);
+    return {
+      top: element.getBoundingClientRect().top,
+      // How much more a screen of 874 px could scroll. Below 0, the higher screen would move the item.
+      room: document.documentElement.scrollHeight - 874 - window.scrollY,
+    };
   });
+  expect(start.top).toBeCloseTo(4, 0);
+  expect(start.room).toBeGreaterThanOrEqual(0);
 
   await page.setViewportSize({ width: 402, height: 874 });
   await expect(summary).toHaveCSS('position', 'sticky');

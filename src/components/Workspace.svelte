@@ -84,7 +84,8 @@
   let messageHeight = $state(0);
   /**
    * On phones the summary is pinned to the top of a high screen, but the "not saved" message takes its
-   * place. On a low screen, for example at 400% zoom, it would cover the page (WCAG 2.2 SC 1.4.10).
+   * place. On a low screen, for example at 400% zoom, a pinned summary would cover the page (WCAG 2.2
+   * SC 1.4.10).
    */
   let summaryPinned = $derived(
     !wide.current && high.current && flow === null && notSaved.length === 0,
@@ -137,7 +138,7 @@
   }
 
   // What is pinned can change while a control has the focus: the message appears, the higher summary
-  // comes back in its place, or one of them grows.
+  // comes back in its place or on a higher screen, or one of them grows.
   $effect(() => {
     if (pinnedHeight === 0) return;
     const focused = document.activeElement;
