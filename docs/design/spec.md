@@ -172,6 +172,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
   never drop out of the math), or the overcommitment.
 - The calculator is in the Income section of the main screen, and is a step of the flow (§5.10) if the
   planning income is 0. Each valid edit is saved at once. The user can skip the step.
+- If the user changes the income in the flow, the Income section drops an amount that it refused before.
+  If it did not, it could save that amount later, when the new income allows it.
 
 ### 5.5 Split and targets
 
@@ -322,7 +324,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   buttons do not change their look for that time. The main screen also ignores input for the first
   200 ms after the flow closes.
 - An amount that a step refuses does not go away without a message. If the press that leaves the step is
-  what shows the error, the step stays open. The next press drops the amount.
+  what shows the error, the step stays open. The next press drops the amount. "Switch plan" does the
+  same.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an
@@ -336,7 +339,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - When the panel opens, the focus moves to the item's name. "Close" moves the focus back to the item. A
   live region says each move, tier and lock.
 - An amount that the panel refuses does not go away without a message. If a press on "Close" or on
-  another item is what shows the error, the panel stays open. The next press drops the amount.
+  another item is what shows the error, the panel stays open. The next press drops the amount. "Switch
+  plan" does the same.
 - WCAG 2.2 AA: colour is never the only signal (bars carry labels and percentages),
   focus visible, 24×24 px minimum targets, works with VoiceOver. When a message gives the
   result of a deletion (§5.11), the focus moves to that message.

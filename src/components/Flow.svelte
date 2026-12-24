@@ -47,13 +47,16 @@
     monthlyIncome: Milli;
     /** The items to go through first. Read one time, when the flow opens. */
     what: FlowItems;
+    /** Saves the income sources that the user changed. */
+    onincome: (sources: IncomeSource[]) => void;
     /** Sets the text of the live region. The region is outside, because it must outlast the flow. */
     announce: (text: string) => void;
     /** Called at the end, and for "Finish later". */
     onclose: () => void;
   }
 
-  let { store, setup, rows, split, monthlyIncome, what, announce, onclose }: Props = $props();
+  let { store, setup, rows, split, monthlyIncome, what, onincome, announce, onclose }: Props =
+    $props();
 
   let run = $state.raw(untrack(() => startRun(rows, what)));
 
@@ -140,9 +143,14 @@
 
   const refused = trackRefusedAmount();
 
+  /** Whether the flow can go away; if not, the focus moves to an amount that was refused just now. */
+  export function canLeave(): boolean {
+    return refused.canLeave();
+  }
+
   /** Leaves the open step, but not while it has a refused amount that the user has not seen. */
   function leave(action: () => void): void {
-    if (refused.canLeave()) action();
+    if (canLeave()) action();
   }
 
   function open(next: Step | null): void {
@@ -246,9 +254,7 @@
     {:else if step?.kind === 'income'}
       <IncomeStep
         sources={setup.incomeSources}
-        onchange={(incomeSources: IncomeSource[]) => {
-          store.updateSetup((s) => ({ ...s, incomeSources }));
-        }}
+        onchange={onincome}
         onnext={() => {
           leave(goOn);
         }}

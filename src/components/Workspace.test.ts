@@ -36,7 +36,7 @@ function panel(name: string): HTMLElement {
 }
 
 /** The button of an item on a board or in the Excluded row. */
-function item(name: string): HTMLElement {
+function item(name: string | RegExp): HTMLElement {
   return screen.getByRole('button', { name });
 }
 
@@ -53,7 +53,7 @@ async function cardReady(): Promise<void> {
 }
 
 /** Opens the sort cards with one of the "Sort" buttons. */
-async function openCards(name: string): Promise<void> {
+async function openCards(name: string | RegExp): Promise<void> {
   await fireEvent.click(item(name));
   await cardReady();
 }
@@ -736,6 +736,88 @@ describe('Workspace', () => {
       await fireEvent.click(item('Finish later'));
       expect(item('Rent')).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Rent' })).toBeNull();
+    });
+
+    it('shows a refused amount before "Switch plan" drops it', async () => {
+      stubViewport(true);
+      const { store } = await sortable();
+      store.updateSetup((s) => withCategory(s, 'r', { tag: 'need' }));
+      await tick();
+      await fireEvent.click(item('Rent'));
+      const minimum = screen.getByRole('textbox', { name: /^Minimum for Rent/ });
+      await commitText(minimum, 'abc');
+      await fireEvent.click(item('Switch plan'));
+      expect(document.activeElement).toBe(minimum);
+      expect(store.phase).toBe('ready');
+      await fireEvent.click(item('Switch plan'));
+      expect(store.phase).toBe('choosing-plan');
+    });
+
+    it('shows a refused amount in the flow before "Switch plan" drops it', async () => {
+      stubViewport(true);
+      const { store } = await sortable();
+      for (const id of ['r', 'w']) {
+        store.updateSetup((s) => withCategory(s, id, { tag: 'excluded' }));
+      }
+      await tick();
+      await openCards(/with no goal$/);
+      while (cards() !== null) {
+        await cardReady();
+        await answer('Excluded');
+      }
+      await fireEvent.click(item('Add income source'));
+      const pay = within(panel('Income')).getByRole('textbox', { name: /^Net pay/ });
+      await commitText(pay, 'abc');
+      await fireEvent.click(item('Switch plan'));
+      expect(document.activeElement).toBe(pay);
+      expect(store.phase).toBe('ready');
+      await fireEvent.click(item('Switch plan'));
+      expect(store.phase).toBe('choosing-plan');
+    });
+
+    describe('with a set-aside that Income refused', () => {
+      const setAside = (within_: HTMLElement) =>
+        within(within_).getByRole('textbox', { name: /^Summer set-aside/, hidden: true });
+
+      /** Opens the income step of the flow, and gives it. */
+      async function incomeStep(): Promise<{ store: StoreRig['store']; income: HTMLElement }> {
+        stubViewport(true);
+        const { store } = await sortable();
+        await fireEvent.click(item('Add income source'));
+        const income = panel('Income');
+        await commitText(setAside(income), '500');
+        expect(setAside(income).getAttribute('aria-invalid')).toBe('true');
+        for (const id of ['r', 'w']) {
+          store.updateSetup((s) => withCategory(s, id, { tag: 'excluded' }));
+        }
+        await tick();
+        await openCards(/with no goal$/);
+        while (cards() !== null) {
+          await cardReady();
+          await answer('Excluded');
+        }
+        return { store, income };
+      }
+
+      it('does not save it when the flow changes the net pay', async () => {
+        const { store, income } = await incomeStep();
+        await commitText(
+          within(panel('Income')).getByRole('textbox', { name: /^Net pay/ }),
+          '1000',
+        );
+        expect(store.setup?.incomeSources).toMatchObject([
+          { netPerPaycheck: 1_000_000, smoothingSetAsidePerPaycheck: 0 },
+        ]);
+        expect(setAside(income)).toHaveProperty('value', '0');
+      });
+
+      it('keeps it on the main screen when the user skips the income', async () => {
+        const { income } = await incomeStep();
+        await fireEvent.click(item('Skip'));
+        await fireEvent.click(item('Open main screen'));
+        expect(setAside(income)).toHaveProperty('value', '500');
+        expect(setAside(income).getAttribute('aria-invalid')).toBe('true');
+      });
     });
 
     it('keeps text that was not saved, and its error, in Income and Setup', async () => {

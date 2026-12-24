@@ -160,6 +160,12 @@
     store.updateSetup((s) => ({ ...s, incomeSources }));
   }
 
+  /**
+   * How many times the flow changed the income. The hidden calculator of the main screen is new each
+   * time. If not, it would save an amount that it refused before, when the new income allows it.
+   */
+  let flowIncomes = $state(0);
+
   let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
   /**
    * The current split, or `too-large` when YNAB's goal amounts total past the safe integer range
@@ -250,6 +256,7 @@
     rows.find((r) => r.id === selectedId && r.place !== 'untagged') ?? null,
   );
   let itemPanel = $state<{ focusName: () => void; canLeave: () => boolean }>();
+  let flowView = $state<{ canLeave: () => boolean }>();
 
   // A reload or an import can take the selected item away. Forget it then, so that the panel does
   // not open by itself if the item comes back.
@@ -391,6 +398,7 @@
       <button
         type="button"
         onclick={() => {
+          if (itemPanel?.canLeave() === false || flowView?.canLeave() === false) return;
           store.switchPlan();
         }}
       >
@@ -488,12 +496,17 @@
 
   {#if flow !== null && store.setup !== null && split !== null}
     <Flow
+      bind:this={flowView}
       {store}
       setup={store.setup}
       {rows}
       {split}
       {monthlyIncome}
       what={flow}
+      onincome={(sources: IncomeSource[]) => {
+        flowIncomes += 1;
+        updateIncome(sources);
+      }}
       announce={(text: string) => {
         announcement = text;
       }}
@@ -555,7 +568,9 @@
           </button>
         </h3>
         <div id="income-body" hidden={!incomeOpen}>
-          <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+          {#key flowIncomes}
+            <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+          {/key}
         </div>
       </section>
     {/if}

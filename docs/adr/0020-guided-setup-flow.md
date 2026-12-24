@@ -31,8 +31,9 @@ The owner approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-ra
   because "Replace setup" would remove the new answers. This includes a link that the app still reads,
   and a link that it holds only in memory.
 - **The main screen stays in the page, hidden, while the flow is open.** It then keeps text that was not
-  saved. Thus two boards or two income calculators can be in the page, and their ids have a prefix from
-  `$props.id()`.
+  saved. But if the user changes the income in the flow, the hidden calculator starts again: it could
+  save an old amount that the new income allows. Thus two boards or two income calculators can be in
+  the page, and their ids have a prefix from `$props.id()`.
 
 ## Alternatives
 

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { categoryRows, currentSplit, withCategory } from '../lib/domain/categorize';
 import type { FlowItems } from '../lib/domain/flow';
 import { planningIncome } from '../lib/domain/income';
-import type { Setup } from '../lib/domain/types';
+import type { IncomeSource, Setup } from '../lib/domain/types';
 import { milli } from '../lib/money';
 import type { AppStore } from '../lib/state/app.svelte';
 import { category, type FakeStorage } from '../lib/state/test-fixtures';
@@ -82,6 +82,9 @@ async function open(
     what,
     onclose,
     announce,
+    onincome: (incomeSources: IncomeSource[]) => {
+      store.updateSetup((s) => ({ ...s, incomeSources }));
+    },
     get setup() {
       return setup();
     },
@@ -470,6 +473,36 @@ describe('Flow', () => {
     await press('Next: Income');
     expect(question()).toBe(INCOME);
     expect(store.setup?.categories.f).not.toHaveProperty('planningMonthly');
+  });
+
+  it('shows a refused amount of the income step before the step goes away', async () => {
+    const { store } = await open('goals', undefined, [FUND]);
+    await press(/^Excluded/);
+    await press('Add income source');
+    await fireEvent.pointerDown(button('Show my split'));
+    const pay = screen.getByRole('textbox', { name: /^Net pay/ });
+    await commitText(pay, 'x');
+    await press('Show my split');
+    expect(question()).toBe(INCOME);
+    expect(document.activeElement).toBe(pay);
+    await press('Show my split');
+    expect(question()).toBe(RESULT);
+    expect(store.setup?.incomeSources).toMatchObject([{ netPerPaycheck: 0 }]);
+  });
+
+  it('uses the weights and the target shares of the setup', async () => {
+    await open('goals', (store) => {
+      store.updateSetup((s) => ({
+        ...withIncome(s),
+        weights: { ...s.weights, B: 0 },
+        shares: { need: 60, want: 20, savings: 20 },
+      }));
+    });
+    for (let at = 0; at < 3; at += 1) await press(/^Need/);
+    // A weight of 0 means that suggestions cannot change the item.
+    expect(screen.getByText('0 of 3 can change.')).toBeTruthy();
+    await press('Next: Your split');
+    expect(screen.getByRole('listitem', { name: 'Needs' }).textContent).toContain('target 60%');
   });
 
   it('closes with Finish later and keeps the answers', async () => {
