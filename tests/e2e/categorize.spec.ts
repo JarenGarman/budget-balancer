@@ -186,6 +186,8 @@ test('ranks an item, moves it to another group and finds it there after a reload
 
   await page.reload();
   const wants = page.getByRole('tab', { name: 'Wants' });
+  // `count()` does not wait, and the boards show only after the plan loads again.
+  await expect(wants.or(item)).toBeVisible();
   if ((await wants.count()) > 0) await wants.click();
   await expect(list('To rank (1)').getByRole('button')).toHaveText(GROCERIES);
 });
