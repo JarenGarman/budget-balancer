@@ -19,6 +19,7 @@
   import { formatMoney } from '../lib/money';
   import MoneyField from './MoneyField.svelte';
   import MoveTo from './MoveTo.svelte';
+  import { trackRefusedAmount } from './refused-amount';
   import TierButtons from './TierButtons.svelte';
 
   interface Props {
@@ -55,26 +56,11 @@
     heading.focus();
   }
 
-  /** The field that the current press or key committed. */
-  let committed: HTMLInputElement | null = null;
+  const refused = trackRefusedAmount();
 
-  /** A press or a key starts before a field commits, so errors that show now are not from it. */
-  function forgetCommitted(): void {
-    committed = null;
-  }
-
-  /**
-   * Whether the panel can go away. A refused amount goes away with it, and the press that closes
-   * the panel can be what commits the amount. Then the user has not seen the error, so this moves
-   * the focus to that field and answers `false`. The next try answers `true`: the user does not
-   * have to correct an amount that they do not want.
-   */
+  /** Whether the panel can go away (see {@link trackRefusedAmount}). */
   export function canLeave(): boolean {
-    const field = committed;
-    committed = null;
-    if (field?.getAttribute('aria-invalid') !== 'true') return true;
-    field.focus();
-    return false;
+    return refused.canLeave();
   }
 
   function move(tag: Tag): void {
@@ -92,14 +78,9 @@
   const uid = $props.id();
 </script>
 
-<svelte:document onpointerdown={forgetCommitted} onkeydown={forgetCommitted} />
+<svelte:document onpointerdown={refused.onpress} onkeydown={refused.onpress} />
 
-<section
-  aria-labelledby="{uid}-name"
-  onchange={({ target }: Event) => {
-    if (target instanceof HTMLInputElement) committed = target;
-  }}
->
+<section aria-labelledby="{uid}-name" onchange={refused.onchange}>
   <div class="heading">
     <h3 id="{uid}-name" tabindex="-1" bind:this={heading}>{row.name}</h3>
     {#if snoozed}

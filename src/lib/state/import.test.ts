@@ -510,6 +510,50 @@ describe('review fixes', () => {
   });
 });
 
+describe('a setup that waits for an answer', () => {
+  it('waits from the start of a page load with a link until the user answers', async () => {
+    saveToken(session, { token: 't', expiresAt: NOW + 3_600_000 });
+    const held = deferred<Result<YnabCategory[], YnabError>>();
+    ynab.categories.set('p1', held.promise);
+    const store = newStore();
+    expect(store.setupWaiting).toBe(false);
+    const started = store.start(await link(shared()));
+    expect(store.setupWaiting).toBe(true);
+    held.resolve({ ok: true, value: [category('rent')] });
+    await started;
+    expect(store.pendingImport).not.toBeNull();
+    expect(store.setupWaiting).toBe(true);
+    store.dismissImport();
+    expect(store.setupWaiting).toBe(false);
+  });
+
+  it('waits for a link that was held before the page loaded', async () => {
+    session.setItem(PENDING_SHARE_KEY, await link(shared()));
+    const store = newStore();
+    await store.start('');
+    expect(store.setupWaiting).toBe(true);
+  });
+
+  // `app.test.ts` checks that the getter is reactive: this file runs with Svelte's server build.
+  it('waits for a link that sessionStorage refused', async () => {
+    session = new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set');
+    const store = newStore();
+    await store.start(await link(shared()));
+    expect(store.linkWaiting).toBe(false);
+    expect(store.setupWaiting).toBe(true);
+  });
+
+  it('waits for a file, and for the link behind it after the file is answered', async () => {
+    const store = await openStore();
+    store.importFileText(JSON.stringify(shared()));
+    expect(store.setupWaiting).toBe(true);
+    await store.openShareLink(await link(shared()));
+    store.dismissImport();
+    expect(store.pendingImport).toBeNull();
+    expect(store.setupWaiting).toBe(true);
+  });
+});
+
 describe('a link waiting while signed out', () => {
   it('is waiting once a link is opened before connecting', async () => {
     const store = newStore();

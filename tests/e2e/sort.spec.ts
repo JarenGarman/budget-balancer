@@ -1,6 +1,15 @@
 /** Sorting items one at a time on cards (spec §5.10). */
 import type { Page } from '@playwright/test';
-import { answerCard, connect, expect, mockYnab, seedSetup, sortCard, test } from './fixtures';
+import {
+  answerCard,
+  connect,
+  expect,
+  finishLater,
+  mockYnab,
+  seedSetup,
+  sortCard,
+  test,
+} from './fixtures';
 
 const HOUSEHOLD_SETUP = 'bb:setup:11111111-1111-4111-8111-111111111111';
 const RENT = 'Rent (monthly, NEED)';
@@ -22,6 +31,7 @@ async function openCards(page: Page): Promise<void> {
   await mockYnab(page);
   await seedSetup(page, 10_000_000);
   await connect(page);
+  await finishLater(page);
   await page.getByRole('button', { name: 'Sort 13 items' }).click();
   await expect(sortCard(page).getByRole('heading', { name: RENT })).toBeFocused();
 }
@@ -97,12 +107,12 @@ test('a double tap answers one item', async ({ page, hasTouch }) => {
   expect(under).toBe(true);
 });
 
-test('a double tap on the last answer presses nothing on the main screen', async ({
+test('a double tap on the last answer presses nothing on the next step', async ({
   page,
   hasTouch,
 }) => {
   await openCards(page);
-  await sortCard(page).getByRole('button', { name: 'Finish later' }).click();
+  await finishLater(page);
   await page.getByRole('button', { name: /with no goal$/ }).click();
   const card = sortCard(page);
   await expect(card).toBeVisible();
@@ -130,6 +140,7 @@ test('a double tap on the last answer presses nothing on the main screen', async
     await page.mouse.dblclick(x, y);
   }
   await expect(card).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Result' })).toBeVisible();
   await expect(page.locator('[inert]')).toHaveCount(0);
   // One press: the answer.
   await expect(page.locator('body')).toHaveAttribute('data-presses', '|');
@@ -139,6 +150,7 @@ test('a refused amount is still in Income after the cards close', async ({ page 
   await mockYnab(page);
   await seedSetup(page, 10_000_000);
   await connect(page);
+  await finishLater(page);
   await page.getByRole('button', { name: /^Income/ }).click();
   const pay = page.getByRole('textbox', { name: /^Net pay/ });
   await pay.fill('2,5x0');

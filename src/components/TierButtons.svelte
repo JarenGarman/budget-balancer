@@ -7,16 +7,23 @@
   import type { Lane } from '../lib/domain/categorize';
   import { TIERS, type Tier } from '../lib/domain/types';
   import LockIcon from './LockIcon.svelte';
+  import { ignoreHeldEnter } from './tap-guard.svelte';
 
   interface Props {
     /** The item's name, for screen readers. */
     name: string;
     /** Where the item is now. */
     lane: Lane;
+    /** `false` to ignore presses. The buttons keep the focus and their look for that time. */
+    ready?: boolean;
     onplace: (lane: 'locked' | Tier) => void;
   }
 
-  let { name, lane, onplace }: Props = $props();
+  let { name, lane, ready = true, onplace }: Props = $props();
+
+  function place(to: 'locked' | Tier): void {
+    if (ready) onplace(to);
+  }
 </script>
 
 <div class="tiers">
@@ -24,8 +31,10 @@
     <button
       type="button"
       aria-pressed={lane === tier}
+      aria-disabled={!ready}
+      onkeydown={ignoreHeldEnter}
       onclick={() => {
-        onplace(tier);
+        place(tier);
       }}
     >
       <span class="visually-hidden">Tier</span>
@@ -36,8 +45,10 @@
   <button
     type="button"
     aria-pressed={lane === 'locked'}
+    aria-disabled={!ready}
+    onkeydown={ignoreHeldEnter}
     onclick={() => {
-      onplace('locked');
+      place('locked');
     }}
   >
     <LockIcon />
@@ -60,6 +71,23 @@
     place-items: center;
     max-inline-size: 4.5rem;
     padding-inline: 0;
+    /* No double-tap zoom, so that the browser does not hold back a tap to wait for a second one. */
+    touch-action: manipulation;
+  }
+
+  /* Also while presses are ignored: the look of a button must not change for that moment. */
+  .tiers [aria-pressed='false']:hover {
+    background: var(--surface-raised);
+    border-color: var(--hover-border);
+  }
+
+  /* A touch screen keeps :hover on the last button that was tapped. In the flow, that button would
+     look selected for the next item. */
+  @media (hover: none) {
+    .tiers [aria-pressed='false']:hover {
+      background: var(--surface);
+      border-color: var(--border);
+    }
   }
 
   /* With the class, these rules win over the hover colours of all buttons in app.css. */

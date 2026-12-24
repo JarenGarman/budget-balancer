@@ -4,7 +4,16 @@
  * selections and focus visible, and nothing scrolls sideways.
  */
 import type { Locator, Page } from '@playwright/test';
-import { connect, expect, mockYnab, openItem, seedSetup, sortCard, test } from './fixtures';
+import {
+  connect,
+  expect,
+  finishLater,
+  mockYnab,
+  openItem,
+  seedSetup,
+  sortCard,
+  test,
+} from './fixtures';
 
 /** One computed style property of the element. */
 async function styleOf(locator: Locator, property: string): Promise<string> {
@@ -69,6 +78,7 @@ test.describe('with a mouse', () => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);
     await connect(page);
+    await finishLater(page);
     const button = page.getByRole('button', { name: 'Switch plan' });
     const before = await styleOf(button, 'background-color');
     const border = await styleOf(button, 'border-color');
@@ -99,6 +109,7 @@ test.describe('with a mouse', () => {
     // Tabs show below 768 px, in a narrow desktop window too.
     await page.setViewportSize({ width: 600, height: 900 });
     await connect(page);
+    await finishLater(page);
     const tab = page.getByRole('tab', { name: 'Wants' });
     await expect(tab).toHaveAttribute('aria-selected', 'false');
     const before = await styleOf(tab, 'background-color');
@@ -134,6 +145,7 @@ test.describe('with a mouse', () => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);
     await connect(page);
+    await finishLater(page);
     const reset = page.getByRole('button', { name: 'Reset preview' });
     await expect(reset).toHaveAttribute('aria-disabled', 'true');
     const look = async (): Promise<string[]> =>
@@ -153,6 +165,7 @@ test.describe('with a mouse', () => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);
     await connect(page);
+    await finishLater(page);
     const sort = page.getByRole('button', { name: /^Sort \d+ items$/ });
     await expect(sort).toBeVisible();
     // The time of the page stops, so the card does not start to take input.
@@ -174,6 +187,7 @@ test.describe('with a mouse', () => {
     await mockYnab(page);
     await seedSetup(page, 2_000_000);
     await connect(page);
+    await finishLater(page);
     for (const name of ['Income', 'Setup'] as const) {
       const button = sectionToggle(page, name);
       await expect(button).toBeVisible();
@@ -275,6 +289,7 @@ test('the pinned phone summary has a visible bottom edge', async ({ page, isMobi
   await mockYnab(page);
   await seedSetup(page, 2_000_000);
   await connect(page);
+  await finishLater(page);
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toBeVisible();
   // theme.test.ts checks that --border is at least 3:1 on the panel and on the page.
@@ -560,6 +575,7 @@ test.describe('forced colours', () => {
     await seedSetup(page, 2_000_000);
     await page.setViewportSize({ width: 600, height: 900 });
     await connect(page);
+    await finishLater(page);
     const tab = page.getByRole('tab', { name: 'Needs' });
     await expect(tab).toHaveAttribute('aria-selected', 'true');
     await page.getByRole('tab', { name: 'Wants' }).focus();

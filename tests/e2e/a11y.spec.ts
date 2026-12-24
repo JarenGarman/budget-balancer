@@ -11,8 +11,10 @@ import {
   answerCard,
   connect,
   expect,
+  finishLater,
   HOUSEHOLD_ID,
   mockYnab,
+  openCard,
   openItem,
   seedSetup,
   sortCard,
@@ -154,6 +156,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await mockYnab(page);
       await seedSetup(page, 1_000_000);
       await connect(page);
+      await finishLater(page);
       await page.getByRole('button', { name: 'Sort 13 items' }).click();
       await answerCard(page, 'Want');
       const back = sortCard(page).getByRole('button', { name: 'Back' });
@@ -165,6 +168,48 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await back.click();
       await expect(sortCard(page).getByRole('button', { pressed: true })).toContainText('Want');
       await expect(later).toHaveAttribute('aria-disabled', 'false');
+      await expectAccessible(page);
+    });
+
+    test('the board, the income and the result of the flow', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 0, {
+        [RENT_ID]: { ...need, unranked: true },
+        [GROCERIES_ID]: { ...need, tier: 'S' },
+      });
+      await connect(page);
+      await openCard(page, 'Water (every 2 months, NEED cadence 1 frequency 2)');
+      // The cards of the other items can wait. Each asks two times.
+      while ((await sortCard(page).count()) > 0) {
+        await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
+      }
+      const board = page.getByRole('region', { name: 'Rank items' });
+      const next = board.getByRole('button', { name: 'Next: Income' });
+      await expect(next).toBeVisible();
+      await expect(page.locator('.flow [inert]')).toHaveCount(0);
+      await expectAccessible(page);
+      await board.getByRole('button', { name: 'Move to…' }).click();
+      await expect(board.getByRole('group', { name: /^Move Rent/ })).toBeFocused();
+      await expectAccessible(page);
+      await board.getByRole('button', { name: 'Cancel' }).click();
+      await next.click();
+
+      const income = page.locator('.flow').getByRole('button', { name: 'Add income source' });
+      await income.click();
+      await expect(page.locator('.flow [inert]')).toHaveCount(0);
+      await expectAccessible(page);
+      await page.getByRole('button', { name: 'Skip' }).click();
+
+      const result = page.getByRole('region', { name: 'Result' });
+      await expect(result).toContainText('Add your income to see the split.');
+      await expect(page.locator('.flow [inert]')).toHaveCount(0);
+      await expectAccessible(page);
+      await result.getByRole('button', { name: 'Add income' }).click();
+      const pay = page.locator('.flow').getByRole('textbox', { name: /^Net pay/ });
+      await pay.last().fill('4000');
+      await page.getByRole('button', { name: 'Show my split' }).click();
+      await expect(result.getByRole('listitem', { name: 'Needs' })).toBeVisible();
+      await expect(page.locator('.flow [inert]')).toHaveCount(0);
       await expectAccessible(page);
     });
 

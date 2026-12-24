@@ -170,12 +170,17 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Planning income is the 100% for the split. The summary also shows the unplanned
   remainder (income − all goals except Excluded ones; Untagged goals count, so they
   never drop out of the math), or the overcommitment.
+- The calculator is in the Income section of the main screen, and is a step of the flow (§5.10) if the
+  planning income is 0. Each valid edit is saved at once. The user can skip the step.
 
 ### 5.5 Split and targets
 
 - Target shares default to 50/30/20 and are editable: whole percentages that must total 100%.
 - For each group: current monthly total, % of planning income, target amount, and the
-  gap.
+  gap. A mark on each bar shows the target. It is hidden from screen readers, because the text gives the
+  target too.
+- The flow (§5.10) shows the split only on its last step. If the user could see it while they sort, it
+  could push them to give answers that reach the targets.
 
 ### 5.6 Tiers, locks, minimums
 
@@ -259,7 +264,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
   (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
   "Replace this device's setup?"; either answer, or dismissing a link that cannot be read,
-  forgets the link. A link opened while an earlier link's question is showing replaces it. While
+  forgets the link. The flow (§5.10) does not open by itself before that. A link opened while an earlier link's question is showing replaces it. While
   the device is signed out, or its connection has expired, the Connect screen says that a
   shared setup is waiting and will be shown after connecting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
@@ -275,28 +280,46 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   focused control scrolls clear of it; thumb-sized controls; respects safe areas.
 - **Desktop:** three group columns side by side; summary and change list in a side
   panel; full keyboard operation (tab through items and controls, type amounts).
-- **Sort cards:** the main screen has the button "Sort 12 items" for the untagged items with a goal, and
-  "Sort 5 items with no goal" for the others. Each button shows only if it has items. It opens a flow
-  in place of the main screen, with one card for each item, in the order that YNAB sends. The plan name
-  and the messages stay above the card.
-- A card shows the YNAB group, the name, the goal and the "Snoozed" badge. It shows a monthly amount
-  only if the item has one and its goal is not a monthly goal.
+- **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
+  are the sort cards, a board for each group, the income and the result. The plan name and the messages
+  stay above the step.
+- The flow opens by itself if the categories have loaded, an item has a goal and no item is sorted. It
+  does so at most one time each time that a plan opens. It stays closed if the saved setup could not be
+  read, and while a shared setup waits for an answer.
+- The user can also open the flow. The main screen has the button "Sort 12 items" for the untagged items
+  with a goal, and "Sort 5 items with no goal" for the others. Each button shows only if it has items.
+  "Review all items", in Setup, goes through each item with a goal again, and through each board that has
+  one.
+- "Back" opens the step before, and erases nothing. It is not on the first step. "Finish later" opens
+  the main screen from each step. The flow does not save its position. The main screen keeps text that
+  the user did not save, with its error. The flow closes if the user accepts a shared setup.
+- **Sort cards:** there is one card for each item, in the order that YNAB sends. A card shows the YNAB
+  group, the name, the goal and the "Snoozed" badge. It shows a monthly amount only if the item has one
+  and its goal is not a monthly goal.
 - The answers are Need, Want, Savings and Excluded. An answer saves the tag at once and opens the next
   card. "Decide later" saves nothing and puts the item at the end, one time. If the user chooses it
   again for the same item, the item stays untagged.
-- "Back" opens the card before, with the saved answer marked. It erases nothing. It is not on the first
-  card. The answer that an item already has changes neither its tier nor its lock.
-- "Finish later" opens the main screen, and so does the last card after an answer or "Decide later".
-  The main screen keeps text that the user did not save, with its error. The flow does not save its
-  position. An item that YNAB no longer sends is skipped. If no item is left, the main screen opens.
-  It also opens if the user accepts a shared setup.
-- When a card opens, the focus moves to the item's name, and the page scrolls so that the position and
-  "Back" are in view. A live region says each answer, and says when
-  YNAB no longer has the items. When the flow closes, the focus moves to the plan name.
-- A card ignores its answers and "Decide later" for the first 200 ms, and ignores an Enter key that is
-  held down. Thus a double tap answers for one item only. The buttons have `aria-disabled="true"` for
-  that time and do not change their look. The main screen also ignores input for the first 200 ms after
-  the flow closes.
+- "Back" shows the saved answer of a card. The answer that an item already has changes neither its tier
+  nor its lock. An item that YNAB no longer sends is skipped. If no item of the run is left, the main
+  screen opens.
+- **Rank step:** the flow shows the board of a group (§5.6) if it has an unranked item, or a balance goal
+  with no planning amount. The controls below the board are for the selected item: the tier and lock
+  buttons and "Move to…". A placement or a move selects the next unranked item. The user can also select
+  an item and place it again. "Next" always works, and the step says how many items are not ranked.
+- The controls are docked to the bottom of the screen if the viewport is at least 600 px high, and take
+  at most half of it. An item with keyboard focus scrolls clear of them.
+- **Income step:** the calculator of §5.4. The flow shows it only if the planning income is 0.
+- **Result step:** the split, or "Add income" if there is no income. Below it is a list of what is not
+  finished, each with a button: the unranked items of each group, the items not sorted, and the items
+  with no goal. "Open main screen" closes the flow.
+- When a step opens, the focus moves to its heading, and the page scrolls so that the position and
+  "Back" are in view. A live region says each answer, placement and move, and says when YNAB no longer
+  has the items. When the flow closes, the focus moves to the plan name.
+- Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A card and a
+  tier button ignore an Enter key that is held down. Thus a double tap acts on one item only. The buttons do not change their look for
+  that time. The main screen also ignores input for the first 200 ms after the flow closes.
+- An amount that a step refuses does not go away without a message. If the press that leaves the step is
+  what shows the error, the step stays open. The next press drops the amount.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an

@@ -46,6 +46,7 @@
   let board = $derived(boardOf(rows, group));
   let count = $derived(changeable(rows, group, weights));
 
+  // The flow and the main screen can both have this board in the page, so the ids need a prefix.
   const uid = $props.id();
 </script>
 
@@ -109,7 +110,7 @@
                   : 'Counted at your planning amount.'}
               </p>
               <MoneyField
-                id="plan-{row.id}"
+                id="{uid}-plan-{row.id}"
                 label="Planning amount"
                 context="for {row.name}"
                 suffix="per month"

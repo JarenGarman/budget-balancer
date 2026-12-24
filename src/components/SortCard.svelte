@@ -7,7 +7,7 @@
   import { describeGoal } from '../lib/domain/goals';
   import type { Tag } from '../lib/domain/types';
   import { formatMoney } from '../lib/money';
-  import { createTapGuard } from './tap-guard.svelte';
+  import { createTapGuard, ignoreHeldEnter } from './tap-guard.svelte';
 
   interface Props {
     row: CategoryRow;
@@ -47,11 +47,6 @@
 
   function press(action: () => void): void {
     if (guard.ready) action();
-  }
-
-  /** The browser clicks a button on each repeated keydown of Enter. Space clicks on release. */
-  function ignoreHeldEnter(event: KeyboardEvent): void {
-    if (event.repeat && event.key === 'Enter') event.preventDefault();
   }
 
   const uid = $props.id();

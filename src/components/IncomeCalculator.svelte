@@ -24,6 +24,9 @@
 
   let addButton = $state<HTMLButtonElement>();
 
+  // The flow and the main screen can both have a calculator in the page, so the ids need a prefix.
+  const uid = $props.id();
+
   const DEFAULT_PAYCHECKS_PER_YEAR = 26;
 
   /** An edit to one source. Never its id, which keys the source's row. */
@@ -89,7 +92,7 @@
     const index = sources.findIndex((s) => s.id === focusId);
     if (index === -1) return;
     focusId = null;
-    document.getElementById(`income-${String(index)}-name`)?.focus();
+    document.getElementById(`${uid}-${String(index)}-name`)?.focus();
   });
 
   function add(): void {
@@ -122,7 +125,7 @@
 
   {#each sources as source, index (source.id)}
     {@const name = names[index] ?? ''}
-    {@const id = `income-${String(index)}`}
+    {@const id = `${uid}-${String(index)}`}
     <fieldset class="source">
       <legend>{name}</legend>
       <div class="fields">
@@ -257,9 +260,11 @@
     margin: 0;
   }
 
+  /* The columns do not follow the amounts. If a longer amount made a label wrap, the button below would
+     move away from under the press that commits the amount, and the press would do nothing. */
   .totals {
     display: grid;
-    grid-template-columns: auto auto;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
     gap: var(--space-1) var(--space-3);
     margin: 0;
   }

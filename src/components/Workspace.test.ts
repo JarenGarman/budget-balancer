@@ -11,7 +11,7 @@ import {
 import type { Result } from '../lib/result';
 import type { YnabError } from '../lib/ynab/client';
 import type { YnabCategory } from '../lib/ynab/schemas';
-import { commitText, storeRig, stubViewport, type StoreRig } from './test-fixtures';
+import { commitText, isInert, storeRig, stubViewport, type StoreRig } from './test-fixtures';
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
 import { loadPreview } from '../lib/setup/storage';
@@ -56,6 +56,11 @@ async function cardReady(): Promise<void> {
 async function openCards(name: string): Promise<void> {
   await fireEvent.click(item(name));
   await cardReady();
+}
+
+/** Leaves the flow, for example the one that opens by itself while no item is sorted. */
+async function finishLater(): Promise<void> {
+  await fireEvent.click(item('Finish later'));
 }
 
 /** Chooses an answer on the open card, for example `Need`. */
@@ -322,20 +327,23 @@ describe('Workspace', () => {
       return rig;
     }
 
-    /** Sorts Rent, the only item with a goal, on its card. The flow then closes. */
+    /** Sorts Rent, the only item with a goal, on its card, and leaves the flow at the next step. */
     async function sortRent(name: string): Promise<void> {
-      await openCards('Sort 1 item');
+      await cardReady();
       await answer(name);
+      await finishLater();
     }
 
     it('moves a sorted item to its board and updates the summary', async () => {
       stubViewport(true);
       const { store, storage } = await categorized();
       render(Workspace, { store });
+      await finishLater();
 
       expect(item('Sort 1 item')).toBeTruthy();
       expect(panel('Summary').textContent).toContain('Untagged: $500.00/month');
 
+      await openCards('Sort 1 item');
       await sortRent('Need');
 
       const tray = within(panel('Needs')).getByRole('list', { name: 'To rank (1)' });
@@ -347,15 +355,20 @@ describe('Workspace', () => {
       expect(storage.getItem('bb:setup:p1')).toContain('"tag":"need"');
     });
 
-    it('opens the main screen after the last item, with the focus on the plan name', async () => {
+    it('opens the main screen from the result, with the focus on the plan name', async () => {
       stubViewport(false);
       const { store } = await categorized();
       render(Workspace, { store });
-      await sortRent('Savings');
+      await cardReady();
+      await answer('Excluded');
+      // The split of the main screen, with its income.
+      const needs = within(panel('Result')).getByRole('listitem', { name: 'Needs' });
+      expect(needs.textContent).toContain('target 50% ($500.00)');
+      await fireEvent.click(item('Open main screen'));
       await vi.waitFor(() => {
         expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Household' }));
       });
-      expect(screen.queryByRole('region', { name: 'Sort items' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Result' })).toBeNull();
       expect(panel('Summary')).toBeTruthy();
     });
 
@@ -551,6 +564,7 @@ describe('Workspace', () => {
       });
       await rig.store.start('');
       render(Workspace, { store: rig.store });
+      await finishLater();
       expect(panel('Summary').textContent).toContain('too large to add up');
       await openCards('Sort 1 item');
       expect(screen.getByRole('heading', { name: 'Huge' })).toBeTruthy();
@@ -574,13 +588,20 @@ describe('Workspace', () => {
     });
     const ITEMS = [withGoal('r', 'Rent'), category('c', 'Coffee'), withGoal('w', 'Water')];
 
-    /** A plan with two items with a goal and one with none, on screen. */
-    async function sortable(storage?: FakeStorage): Promise<StoreRig> {
+    /** A plan with two items with a goal and one with none, open and not on screen yet. */
+    async function unsorted(storage?: FakeStorage): Promise<StoreRig> {
       const rig = storeRig(['Household', 'Side job'], storage);
       rig.ynab.categories.set('p1', { ok: true, value: ITEMS });
       await rig.store.start('');
       await rig.store.choosePlan('p1');
+      return rig;
+    }
+
+    /** The main screen of that plan. */
+    async function sortable(storage?: FakeStorage): Promise<StoreRig> {
+      const rig = await unsorted(storage);
       render(Workspace, { store: rig.store });
+      await finishLater();
       return rig;
     }
 
@@ -606,9 +627,9 @@ describe('Workspace', () => {
       expect(screen.queryByRole('button', { name: /^Sort/ })).toBeNull();
       reply.resolve({ ok: true, value: ITEMS });
       await starting;
-      await vi.waitFor(() => {
-        expect(item('Sort 2 items').classList.contains('primary')).toBe(true);
-      });
+      // The flow opens by itself, as soon as there is an item to sort.
+      await vi.waitFor(finishLater);
+      expect(item('Sort 2 items').classList.contains('primary')).toBe(true);
       expect(item('Sort 1 item with no goal').classList.contains('primary')).toBe(false);
     });
 
@@ -739,16 +760,12 @@ describe('Workspace', () => {
       expect(store.setup?.categories.r).toMatchObject({ tag: 'need' });
     });
 
-    it('ignores input on the main screen for a moment after the last answer', async () => {
+    it('ignores input on the main screen for a moment after the flow closes', async () => {
       stubViewport(true);
       await sortable();
-      await openCards('Sort 1 item with no goal');
-      await answer('Want');
-      // The property: jsdom has no `inert` attribute that follows it.
-      const inert = () => item('Sort 2 items').closest<HTMLElement>('.sections')?.inert;
-      expect(inert()).toBe(true);
+      expect(isInert(item('Sort 2 items'))).toBe(true);
       await vi.waitFor(() => {
-        expect(inert()).toBe(false);
+        expect(isInert(item('Sort 2 items'))).toBe(false);
       });
     });
 
@@ -801,6 +818,157 @@ describe('Workspace', () => {
       });
       expect(store.setup.categories.r).toMatchObject({ tag: 'want', tier: 'S' });
       expect(item('Sort 1 item')).toBeTruthy();
+    });
+
+    // Design, section 5.5.
+    describe('when the flow opens', () => {
+      it('opens the flow for a plan with nothing sorted, and not again after Finish later', async () => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        render(Workspace, { store });
+        await tick();
+        expect(itemOnCard()).toBe('Rent');
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rent' }));
+        await finishLater();
+        await store.reload();
+        await tick();
+        expect(cards()).toBeNull();
+      });
+
+      it('does not open the flow while an item is sorted, or when that item goes back', async () => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        store.updateSetup((s) => withCategory(s, 'w', { tag: 'need' }));
+        render(Workspace, { store });
+        await tick();
+        expect(cards()).toBeNull();
+        store.updateSetup((s) => ({ ...s, categories: {} }));
+        await tick();
+        expect(cards()).toBeNull();
+      });
+
+      it('does not open the flow for items with no goal', async () => {
+        stubViewport(true);
+        const { store } = await ready();
+        render(Workspace, { store });
+        await tick();
+        expect(cards()).toBeNull();
+        expect(item('Sort 2 items with no goal')).toBeTruthy();
+      });
+
+      it('asks about a shared setup first, and opens the flow only after Cancel', async () => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        store.importFileText(JSON.stringify(store.setup));
+        render(Workspace, { store });
+        await tick();
+        expect(panel('Setup from a file')).toBeTruthy();
+        expect(cards()).toBeNull();
+        await fireEvent.click(item('Cancel'));
+        await tick();
+        expect(itemOnCard()).toBe('Rent');
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rent' }));
+      });
+
+      it.each<[string, Partial<CategorySetup>, boolean]>([
+        ['does not open the flow after a shared setup with an item sorted', { tag: 'want' }, false],
+        ['opens the flow after a shared setup with no item sorted', {}, true],
+      ])('%s', async (_, rent, opens) => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        if (store.setup === null) throw new Error('no setup');
+        store.importFileText(JSON.stringify(withCategory(store.setup, 'r', rent)));
+        render(Workspace, { store });
+        await tick();
+        await fireEvent.click(item('Replace setup'));
+        await tick();
+        expect(cards() !== null).toBe(opens);
+      });
+
+      it('does not open the flow when the saved setup could not be read', async () => {
+        stubViewport(true);
+        const storage = new FakeStorage();
+        storage.setItem('bb:setup:p1', '{not json');
+        const { store } = await unsorted(storage);
+        render(Workspace, { store });
+        await tick();
+        expect(cards()).toBeNull();
+        expect(item('Sort 2 items')).toBeTruthy();
+
+        // The app can save new answers from now on.
+        await fireEvent.click(item('Replace saved data'));
+        await tick();
+        expect(itemOnCard()).toBe('Rent');
+      });
+
+      it('reviews all items from Setup', async () => {
+        stubViewport(true);
+        const { store } = await unsorted();
+        store.updateSetup((s) => withCategory(s, 'r', { tag: 'need', tier: 'A' }));
+        store.updateSetup((s) => withCategory(s, 'w', { tag: 'need', tier: 'C' }));
+        render(Workspace, { store });
+        await fireEvent.click(within(panel('Setup')).getByRole('button', { name: /^Setup/ }));
+        await openCards('Review all items');
+        expect(itemOnCard()).toBe('Rent');
+        expect(screen.getByText('Item 1 of 2')).toBeTruthy();
+        expect(screen.getByRole('button', { pressed: true }).textContent).toContain('Need');
+        await answer('Need');
+        await cardReady();
+        await answer('Need');
+        // The board shows, with nothing left to rank.
+        expect(screen.getByRole('heading', { name: 'All ranked' })).toBeTruthy();
+        expect(store.setup?.categories.r).toMatchObject({ tag: 'need', tier: 'A' });
+      });
+
+      it('does not offer a review with no item to go through', async () => {
+        stubViewport(true);
+        const { store } = await ready();
+        render(Workspace, { store });
+        await fireEvent.click(within(panel('Setup')).getByRole('button', { name: /^Setup/ }));
+        expect(screen.queryByRole('button', { name: 'Review all items' })).toBeNull();
+      });
+
+      // The main screen stays in the page behind the flow, with the same items and fields.
+      it('uses each id one time in the page, on every step', async () => {
+        stubViewport(true);
+        const rig = await unsorted();
+        const fund: YnabCategory = {
+          ...category('f', 'Fund'),
+          goal_type: 'TB',
+          goal_target: milli(9_000_000),
+        };
+        rig.ynab.categories.set('p1', { ok: true, value: [fund] });
+        await rig.store.reload();
+        rig.store.updateSetup((s) => ({
+          ...s,
+          incomeSources: [
+            {
+              id: 's1',
+              name: 'Pay',
+              netPerPaycheck: milli(0),
+              paychecksPerYear: 12,
+              smoothingSetAsidePerPaycheck: milli(0),
+              retirementPerPaycheck: milli(0),
+            },
+          ],
+        }));
+        render(Workspace, { store: rig.store });
+        const twice = () => {
+          const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+          return ids.filter((id, i) => ids.indexOf(id) !== i);
+        };
+        await cardReady();
+        await answer('Savings');
+        expect(panel('Rank items')).toBeTruthy();
+        expect(screen.getByRole('textbox', { name: /^Planning amount for Fund/ })).toBeTruthy();
+        expect(twice()).toEqual([]);
+        await fireEvent.click(item('Next: Income'));
+        await commitText(screen.getByRole('textbox', { name: /^Net pay for Pay/ }), '1000');
+        expect(twice()).toEqual([]);
+        await fireEvent.click(item('Show my split'));
+        expect(within(panel('Result')).getByRole('listitem', { name: 'Needs' })).toBeTruthy();
+        expect(twice()).toEqual([]);
+      });
     });
   });
 
