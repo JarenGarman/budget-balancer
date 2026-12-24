@@ -204,8 +204,8 @@ export function sortCard(page: Page): Locator {
 }
 
 /**
- * Opens the sort cards of the items with a goal from the main screen, and goes to the card of the item `name` with
- * "Decide later". The click waits while the card ignores input (`aria-disabled`).
+ * Opens the sort cards of the items with a goal from the main screen, and goes to the card of the item
+ * `name` with "Decide later". The click waits while the card ignores input (`aria-disabled`).
  */
 export async function openCard(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: /^Sort \d+ items?$/ }).click();

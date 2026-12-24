@@ -253,7 +253,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   whose YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox, even
   when suggestions run again (see ADR 0006). Each other item has an "Edit" button, which opens
   the item panel (§5.10).
-- On a board, an item in the change list that YNAB does not have yet has the word "changed".
+- On a board of the main screen, an item in the change list that YNAB does not have yet has the word
+  "changed".
 - The preview and change list persist locally per plan, so the user can finish applying
   changes later.
 
@@ -266,9 +267,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   URL at once and holds the link in `sessionStorage`, so it survives connecting to YNAB
   (see ADR 0007). Once a plan's categories have loaded, the app shows a summary and asks
   "Replace this device's setup?"; either answer, or dismissing a link that cannot be read,
-  forgets the link. The flow (§5.10) does not open by itself before that. A link opened while an earlier link's question is showing replaces it. While
-  the device is signed out, or its connection has expired, the Connect screen says that a
-  shared setup is waiting and will be shown after connecting.
+  forgets the link. The flow (§5.10) does not open by itself before that. A link opened
+  while an earlier link's question is showing replaces it. While the device is signed out,
+  or its connection has expired, the Connect screen says that a shared setup is waiting and
+  will be shown after connecting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
   and question as a link.

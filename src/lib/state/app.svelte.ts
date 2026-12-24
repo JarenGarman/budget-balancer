@@ -212,9 +212,9 @@ export class AppStore {
   }
 
   /**
-   * Whether a shared setup waits for the user's answer now: its prompt shows, or a share link is held
-   * and its prompt comes next. A link that is held for this page only counts too, unlike for
-   * {@link linkWaiting}.
+   * Whether a shared setup waits for the user's answer now: its prompt shows, or a share link is
+   * held. The prompt of a held link shows the next time that a plan's categories load. A link that is
+   * held for this page only counts too, unlike for {@link linkWaiting}.
    */
   get setupWaiting(): boolean {
     return this.pendingImport !== null || this.#linkHeld || this.#heldInMemory !== null;

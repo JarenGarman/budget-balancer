@@ -1,7 +1,7 @@
 <!--
   The flow that takes the user from the cards to the split (spec §5.10): one item at a time, then the
   tier boards, the income and the result. It holds the run and the steps that the user went through;
-  each answer is saved at once. Mount a new one for each run.
+  each answer is saved at once. Mount a new one each time that the flow opens.
 -->
 <script lang="ts">
   import { untrack } from 'svelte';

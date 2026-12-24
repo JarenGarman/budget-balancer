@@ -87,7 +87,10 @@ function onBoard(rows: readonly CategoryRow[], group: Group): CategoryRow[] {
   return rows.filter((row) => row.place === group && row.goal.kind !== 'none');
 }
 
-/** Whether the flow shows the group's board: in a review always, if not only to get an answer. */
+/**
+ * Whether the flow shows the group's board. A review shows it if the group has an item with a goal.
+ * Another run shows it only if such an item still needs an answer.
+ */
 export function showsBoard(rows: readonly CategoryRow[], group: Group, review: boolean): boolean {
   const items = onBoard(rows, group);
   return review ? items.length > 0 : items.some(needsBoard);

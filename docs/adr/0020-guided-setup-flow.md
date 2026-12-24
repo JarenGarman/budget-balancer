@@ -40,7 +40,8 @@ The owner approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-ra
 - **Open the main screen and point to the next step:** this needs less change. But the user sees all
   controls at once, and the split shows before the answers.
 - **Save the position in `localStorage`:** a user who comes back continues at the same card. But it is
-  more stored data, with its own version and errors, and the setup already gives almost the same result.
+  more stored data, with its own version and errors. Without it, the main screen has a button for the
+  items that remain.
 - **Show a small split on each step:** the user sees their progress. But this is the pressure that the
   flow must prevent.
 - **Open the flow each time that an item is not sorted:** a new category in YNAB would then take the user
@@ -48,7 +49,7 @@ The owner approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-ra
 
 ## Consequences
 
-- After a reload, the user is at the first item with no answer, not at the same step. "Decide later" is
-  forgotten.
+- After a reload, the flow does not open at the same step. If no item is sorted, it starts again at the
+  first item. If one is sorted, the main screen opens. "Decide later" is forgotten.
 - If the user chose "Decide later" for each item, the flow opens again the next time that the plan opens.
 - The browser's Back button leaves the app during the flow. Task 5 of the build plan changes this.

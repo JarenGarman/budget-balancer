@@ -120,6 +120,7 @@
     <p>S gets the smallest cut and the largest raise. Locked items never change.</p>
   </div>
 
+  <!-- No item is marked as changed: the change list is on the main screen. -->
   <div inert={!guard.ready} onfocusin={onBoardFocus}>
     <Board
       {group}
