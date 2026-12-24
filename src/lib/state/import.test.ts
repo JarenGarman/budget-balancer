@@ -300,9 +300,12 @@ describe('deciding on an import', () => {
     storage.setItem('bb:setup:p1', 'not json');
     const store = await openStore();
     expect(store.loadProblems.setup).toBe('corrupt');
+    store.updateSetup((setup) => ({ ...setup, roundingUnit: 5_000 }));
+    expect(store.paused.setup).toBe(true);
     store.importFileText(JSON.stringify(shared()));
     store.confirmImport();
     expect(store.loadProblems.setup).toBeNull();
+    expect(store.paused.setup).toBe(false);
     expect(loadSetup(storage, 'p1').problem).toBeNull();
   });
 

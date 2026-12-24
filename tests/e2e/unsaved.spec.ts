@@ -99,23 +99,28 @@ async function expectInViewAtEachPosition(page: Page, message: Locator): Promise
   }
 }
 
-/** How far the top of `target` is below the message, in pixels. Negative if the message covers it. */
-async function roomBelow(message: Locator, target: Locator): Promise<number> {
-  const bottom = await message.evaluate((element) => element.getBoundingClientRect().bottom);
+/** How far the top of `target` is below `upper`, in pixels. Negative if `upper` covers it. */
+async function roomBelow(upper: Locator, target: Locator): Promise<number> {
+  const bottom = await upper.evaluate((element) => element.getBoundingClientRect().bottom);
   return (await target.evaluate((element) => element.getBoundingClientRect().top)) - bottom;
+}
+
+/** Checks that `upper` does not cover `target`. It waits, because the page can scroll in a later frame. */
+async function expectBelow(target: Locator, upper: Locator, what?: string): Promise<void> {
+  await expect.poll(() => roomBelow(upper, target), what).toBeGreaterThanOrEqual(0);
 }
 
 /** Puts half of a control under the message, then gives it the focus. */
 async function expectClearWhenHalfCovered(page: Page, control: Locator): Promise<void> {
   const bottom = await failed(page).evaluate((e) => e.getBoundingClientRect().bottom);
   await control.evaluate((element, edge) => {
-    (document.activeElement as HTMLElement | null)?.blur();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     const { top, height } = element.getBoundingClientRect();
     window.scrollBy(0, top + height / 2 - edge);
   }, bottom);
   expect(await roomBelow(failed(page), control)).toBeLessThan(0);
   await control.focus();
-  expect(await roomBelow(failed(page), control)).toBeGreaterThanOrEqual(0);
+  await expectBelow(control, failed(page));
 }
 
 test('a placement on a long board of the flow shows the message in view', async ({ page }) => {
@@ -198,9 +203,35 @@ test('both messages at one time leave room for the focused item on a small scree
   await move.press('Enter');
   await expect(step.getByRole('group', { name: /^Move Household/ })).toBeVisible();
   await longest.focus();
-  expect(await roomBelow(both, longest), 'below the messages').toBeGreaterThanOrEqual(0);
+  await expectBelow(longest, both, 'below the messages');
   const controls = step.locator('.controls');
-  expect(await roomBelow(longest, controls), 'above the controls').toBeGreaterThanOrEqual(0);
+  await expectBelow(controls, longest, 'above the controls');
+});
+
+test('both messages at one time leave room for the focused item above the docked panel', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await openLongBoard(page, need, damagePreview);
+  // Not an exact name: it gets the new amount.
+  const item = page.locator('.board').getByRole('button', { name: LONG_NAME });
+  await item.press('Enter');
+  await changeGoal(page);
+  await refuseWrites(page);
+  await page.getByRole('button', { name: /^Tier A for/ }).press('Enter');
+  const both = failed(page).and(paused(page));
+  await expectInView(both);
+
+  // The panel is highest with a long name and with "Move to…" open.
+  const panel = page.locator('.item-panel');
+  await expect(panel).toHaveCSS('position', 'sticky');
+  await panel.getByRole('button', { name: 'Move to…' }).press('Enter');
+  await expect(panel.getByRole('group', { name: /^Move Household/ })).toBeVisible();
+  await item.focus();
+  await expectBelow(item, both, 'below the messages');
+  await expectBelow(panel, item, 'above the panel');
+  // The 8rem that the panel leaves for an item (ADR 0022). This item needs less.
+  expect(await roomBelow(both, panel)).toBeGreaterThanOrEqual(128);
 });
 
 for (const place of ['flow', 'main screen'] as const) {
@@ -233,13 +264,8 @@ for (const place of ['flow', 'main screen'] as const) {
         const item = items.nth(at);
         await item.focus();
         const where = `item ${String(at)}, going ${direction}`;
-        expect(
-          await roomBelow(failed(page), item),
-          `${where}, below the message`,
-        ).toBeGreaterThanOrEqual(0);
-        expect(await roomBelow(item, dock), `${where}, above the controls`).toBeGreaterThanOrEqual(
-          0,
-        );
+        await expectBelow(item, failed(page), `${where}, below the message`);
+        await expectBelow(dock, item, `${where}, above the controls`);
       }
     }
 
@@ -260,7 +286,7 @@ async function commitAtTop(page: Page, field: Locator, amount: string): Promise<
   await page.keyboard.press('Enter');
   await expectInView(failed(page));
   await expect(field).toBeFocused();
-  expect(await roomBelow(failed(page), field)).toBeGreaterThanOrEqual(0);
+  await expectBelow(field, failed(page));
 }
 
 test('a field that has the focus when the message appears stays in view: income step', async ({
@@ -291,6 +317,49 @@ test('a field that has the focus when the message appears stays in view: item pa
   await commitAtTop(page, page.getByRole('textbox', { name: /^Minimum/ }), '100');
 });
 
+test('the page does not move for a pressed button that the message covers', async ({ page }) => {
+  // A scroll between the press and the release would move the button away from the pointer.
+  await page.setViewportSize({ width: 1100, height: 500 });
+  await openLongBoard(page);
+  await openItem(page, 'Item 40');
+  await refuseWrites(page);
+  const tier = page.getByRole('button', { name: 'Tier D for Item 40' });
+  const top = (): Promise<number> => tier.evaluate((e) => e.getBoundingClientRect().top);
+  await tier.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().top - 4);
+  });
+  const before = await top();
+  await tier.click();
+  await expectInView(failed(page));
+  // The height of the message arrives in a later frame.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
+  expect(await top()).toBeCloseTo(before, 0);
+});
+
+test('the marks of the summary scroll under the message', async ({ page }) => {
+  await openLongBoard(page);
+  await refuseWrites(page);
+  await openItem(page, 'Item 40');
+  await page.getByRole('button', { name: 'Tier D for Item 40' }).click();
+  await expectInView(failed(page));
+  const middle = await failed(page).evaluate((element) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    return (top + bottom) / 2;
+  });
+  const mark = page.getByRole('region', { name: 'Summary' }).locator('.target').first();
+  await mark.evaluate((element, to) => {
+    const { top, bottom } = element.getBoundingClientRect();
+    window.scrollBy(0, (top + bottom) / 2 - to);
+  }, middle);
+  const onTop = await mark.evaluateHandle((element) => {
+    const { left, right, top, bottom } = element.getBoundingClientRect();
+    return document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+  });
+  expect(await failed(page).evaluate((message, part) => message.contains(part), onTop)).toBe(true);
+});
+
 test('the summary does not cover the field that has the focus when a save works again', async ({
   page,
 }) => {
@@ -317,7 +386,7 @@ test('the summary does not cover the field that has the focus when a save works 
   await expect(pay).toBeFocused();
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toHaveCSS('position', 'sticky');
-  expect(await roomBelow(summary, pay)).toBeGreaterThanOrEqual(0);
+  await expectBelow(pay, summary);
 });
 
 test('a new step shows its position and "Back" below the message', async ({ page }) => {
@@ -332,11 +401,11 @@ test('a new step shows its position and "Back" below the message', async ({ page
     await expect(sortCard(page).getByText(position)).toBeVisible();
     await expectInView(failed(page));
     const back = sortCard(page).getByRole('button', { name: 'Back' });
-    expect(await roomBelow(failed(page), back)).toBeGreaterThanOrEqual(0);
+    await expectBelow(back, failed(page));
   }
 
   await finishLater(page);
   const planName = page.getByRole('heading', { level: 2, name: 'Household' });
   await expect(planName).toBeFocused();
-  expect(await roomBelow(failed(page), planName)).toBeGreaterThanOrEqual(0);
+  await expectBelow(planName, failed(page));
 });
