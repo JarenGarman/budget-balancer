@@ -5,6 +5,7 @@
 -->
 <script lang="ts">
   import { GROUPS, TAG_LABELS, type Tag } from '../lib/domain/types';
+  import { createTapGuard } from './tap-guard.svelte';
 
   interface Props {
     /** The item's name, for screen readers. */
@@ -19,6 +20,10 @@
 
   let places = $derived(([...GROUPS, 'excluded'] as const).filter((tag) => tag !== from));
 
+  // It opens where the button "Move to…" was, so the second tap of a double tap would choose a place.
+  const guard = createTapGuard();
+  guard.start();
+
   const uid = $props.id();
 </script>
 
@@ -32,7 +37,8 @@
   }}
 >
   <p id="{uid}-label">Move <span class="visually-hidden">{name}</span> to</p>
-  <div class="places">
+  <!-- Not the group, which takes the focus when it opens. -->
+  <div class="places" inert={!guard.ready}>
     {#each places as tag (tag)}
       <button
         type="button"

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { TOKEN_KEY } from '../../src/lib/auth/oauth';
 import { encodeShareFragment } from '../../src/lib/setup/share';
 import type { Setup } from '../../src/lib/domain/types';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
+import { connect, expect, finishLater, HOUSEHOLD_ID, mockYnab, seedSetup, test } from './fixtures';
 import { milli } from '../../src/lib/money';
 
 const RENT = '00000000-0000-4000-8000-000000000301';
@@ -129,6 +129,7 @@ test('cancelling a share link leaves this device’s setup unchanged', async ({ 
   await prompt.getByRole('button', { name: 'Cancel' }).click();
   await expect(prompt).toBeHidden();
 
+  await finishLater(page);
   await openSetup(page);
   await expect(share(page, 'Needs')).toHaveValue('50');
   await page.reload();
@@ -149,6 +150,7 @@ test('a setup file imports after confirming, and exports again', async ({ page }
   await mockYnab(page);
   await seedSetup(page, 5_000_000);
   await connect(page);
+  await finishLater(page);
   await openSetup(page);
 
   await page.getByLabel('Import file').setInputFiles({
@@ -170,6 +172,7 @@ test('shares that do not total 100 are not saved', async ({ page }) => {
   await mockYnab(page);
   await seedSetup(page, 5_000_000);
   await connect(page);
+  await finishLater(page);
   await openSetup(page);
   await share(page, 'Needs').fill('60');
   await page.getByRole('button', { name: 'Save shares' }).click();
@@ -178,6 +181,7 @@ test('shares that do not total 100 are not saved', async ({ page }) => {
   await expectAccessible(page);
 
   await page.reload();
+  await finishLater(page);
   await openSetup(page);
   await expect(share(page, 'Needs')).toHaveValue('50');
 });

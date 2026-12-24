@@ -43,6 +43,34 @@ describe('SummaryBar', () => {
     expect(group('Savings').textContent).toContain('on target');
   });
 
+  it('marks the target on each bar, hidden from screen readers', () => {
+    render(SummaryBar, {
+      split: split([], 1_000_000),
+      shares: { need: 60, want: 25, savings: 15 },
+      untaggedGoals: 0,
+    });
+    const marks = ['Needs', 'Wants', 'Savings'].map((name) =>
+      group(name).querySelector<HTMLElement>('.target'),
+    );
+    expect(marks.map((mark) => mark?.style.getPropertyValue('--target'))).toEqual([
+      '60%',
+      '25%',
+      '15%',
+    ]);
+    expect(marks.map((mark) => mark?.getAttribute('aria-hidden'))).toEqual(Array(3).fill('true'));
+  });
+
+  // Phones hide the long line, and the mark is hidden from screen readers.
+  it('says the target in the short line too', () => {
+    render(SummaryBar, {
+      split: split([{ group: 'need', monthly: 400_000 }], 1_000_000),
+      shares: DEFAULT_SHARES,
+      untaggedGoals: 0,
+    });
+    const brief = group('Needs').querySelector('.brief');
+    expect(brief?.textContent).toBe('Target 50%, $100.00 under target');
+  });
+
   it('says how much is overcommitted', () => {
     render(SummaryBar, {
       split: split([{ group: 'need', monthly: 1_100_000 }], 1_000_000),

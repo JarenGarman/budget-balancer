@@ -22,26 +22,37 @@
       ? `${formatMoney(gap)} under target`
       : `${formatMoney(milli(gap * -1))} over target`;
   }
+
+  // The flow and the main screen can both have a summary in the page, so the ids need a prefix.
+  const uid = $props.id();
 </script>
 
-<!-- Every figure is in text; the meters only repeat the percent for sighted users (spec §5.10). -->
+<!-- Every figure is in text; the bars only repeat the percent and the target for sighted users (spec
+     §5.10). -->
 {#if !hasIncome}
   <p class="notice">Enter your income to compare your goals with your target shares.</p>
 {/if}
 <ul class="groups">
   {#each GROUPS as group (group)}
     {@const summary = split.groups[group]}
-    <li aria-labelledby="summary-{group}" data-group={group}>
+    <li aria-labelledby="{uid}-{group}" data-group={group}>
       <div class="line">
-        <span id="summary-{group}" class="name">{GROUP_LABELS[group]}</span>
+        <span id="{uid}-{group}" class="name">{GROUP_LABELS[group]}</span>
         {#if summary.percent !== null}
           <span class="percent">{summary.percent.toFixed(1)}%</span>
         {/if}
       </div>
       {#if summary.percent !== null}
-        <meter aria-hidden="true" min="0" max="100" value={summary.percent}></meter>
-        <!-- Phones show the percent and gap only, so the pinned summary stays short. -->
-        <p class="brief">{gapText(summary.gap)}</p>
+        <div class="bar">
+          <meter aria-hidden="true" min="0" max="100" value={summary.percent}></meter>
+          <span class="target" aria-hidden="true" style:--target="{String(shares[group])}%"></span>
+        </div>
+        <!-- Phones show the percent and gap only, so the pinned summary stays short. Screen readers
+             also get the target there, because the mark is hidden from them. -->
+        <p class="brief">
+          <span class="visually-hidden">Target {shares[group]}%,</span>
+          {gapText(summary.gap)}
+        </p>
         <p class="detail">
           {formatMoney(summary.monthly)}/month · target {shares[group]}% ({formatMoney(
             summary.target,
@@ -117,6 +128,20 @@
 
   .name {
     color: var(--group);
+  }
+
+  .bar {
+    position: relative;
+  }
+
+  /* The target, as a line that is higher than the bar. It is a border, because forced colours keep
+     a border and drop a background. */
+  .target {
+    position: absolute;
+    inset-block: -0.1875rem;
+    inset-inline-start: var(--target);
+    margin-inline-start: -1px;
+    border-inline-start: 2px solid var(--text);
   }
 
   /* The bar in the group's colour on a raised track. The -webkit- rules draw it in WebKit and

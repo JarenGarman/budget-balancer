@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, test } from './fixtures';
+import { connect, expect, finishLater, HOUSEHOLD_ID, mockYnab, test } from './fixtures';
 
 /** Opens the Household plan on connect, with no saved setup. */
 async function openHousehold(page: Page): Promise<void> {
@@ -31,6 +31,7 @@ async function enter(page: Page, name: string, text: string): Promise<void> {
 test('entering income sources updates the planning income and the split', async ({ page }) => {
   const ynab = await mockYnab(page);
   await openHousehold(page);
+  await finishLater(page);
   const income = page.getByRole('region', { name: 'Income' });
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('Enter your income');
@@ -61,6 +62,7 @@ test('entering income sources updates the planning income and the split', async 
 
   // The sources survive a reload; the section then starts closed, showing the total.
   await page.reload();
+  await finishLater(page);
   const toggle = income.getByRole('heading', { level: 3 }).getByRole('button');
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(toggle).toContainText('$8,283.33 a month');

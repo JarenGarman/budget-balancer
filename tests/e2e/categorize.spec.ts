@@ -4,6 +4,7 @@ import {
   answerCard,
   connect,
   expect,
+  finishLater,
   HOUSEHOLD_ID,
   mockYnab,
   openCard,
@@ -48,10 +49,7 @@ async function seedIncome(page: Page): Promise<void> {
 async function tag(page: Page, category: string, answer: Answer): Promise<void> {
   await openCard(page, category);
   await answerCard(page, answer);
-  const finish = page.getByRole('button', { name: 'Finish later' });
-  // The flow closes by itself after the last item.
-  if ((await finish.count()) > 0) await finish.click();
-  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await finishLater(page);
 }
 
 test('tagging categories updates the split', async ({ page }) => {
@@ -59,6 +57,7 @@ test('tagging categories updates the split', async ({ page }) => {
   await seedIncome(page);
   await connect(page);
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  await finishLater(page);
 
   const summary = page.getByRole('region', { name: 'Summary' });
   const needs = summary.getByRole('listitem', { name: 'Needs' });
@@ -91,6 +90,7 @@ test('asks for income when there is none', async ({ page }) => {
   await mockYnab(page);
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
+  await finishLater(page);
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Enter your income');
 
   const results = await new AxeBuilder({ page })
@@ -103,6 +103,7 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
   await mockYnab(page);
   await seedIncome(page);
   await connect(page);
+  await finishLater(page);
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('Unplanned');
 
@@ -185,6 +186,8 @@ test('ranks an item, moves it to another group and finds it there after a reload
 
   await page.reload();
   const wants = page.getByRole('tab', { name: 'Wants' });
+  // `count()` does not wait, and the boards show only after the plan loads again.
+  await expect(wants.or(item)).toBeVisible();
   if ((await wants.count()) > 0) await wants.click();
   await expect(list('To rank (1)').getByRole('button')).toHaveText(GROCERIES);
 });

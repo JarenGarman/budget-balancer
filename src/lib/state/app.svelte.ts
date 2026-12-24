@@ -187,7 +187,7 @@ export class AppStore {
   readonly #deps: AppDeps;
   #inFlight: AbortController | null = null;
   /** The latest share link held, also kept here in case `sessionStorage` refuses it; this page only. */
-  #heldInMemory: string | null = null;
+  #heldInMemory = $state.raw<string | null>(null);
 
   constructor(deps: AppDeps) {
     this.#deps = deps;
@@ -209,6 +209,15 @@ export class AppStore {
    */
   get linkWaiting(): boolean {
     return this.#linkHeld;
+  }
+
+  /**
+   * Whether a shared setup waits for the user's answer now: its prompt shows, or a share link is
+   * held. The prompt of a held link shows the next time that a plan's categories load. A link that is
+   * held for this page only counts too, unlike for {@link linkWaiting}.
+   */
+  get setupWaiting(): boolean {
+    return this.pendingImport !== null || this.#linkHeld || this.#heldInMemory !== null;
   }
 
   /** Whether a setup file can be imported now: a plan is open and its categories have loaded. */

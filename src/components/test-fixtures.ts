@@ -71,6 +71,14 @@ export function goalRow(overrides: Partial<CategoryRow> = {}): CategoryRow {
   };
 }
 
+/** Whether `element` is in a part that takes no input. Reads the property: jsdom has no attribute. */
+export function isInert(element: Element): boolean {
+  for (let e: Element | null = element; e !== null; e = e.parentElement) {
+    if (e instanceof HTMLElement && e.inert) return true;
+  }
+  return false;
+}
+
 /** Types `text` into a field and commits it, as leaving the field does. */
 export async function commitText(input: HTMLElement, text: string): Promise<void> {
   await fireEvent.input(input, { target: { value: text } });

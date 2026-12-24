@@ -2,13 +2,15 @@
  * The flow that asks for one item at a time (spec §5.10): which items it goes through, and which
  * step comes next. Pure: `Flow.svelte` holds the run and the steps that the user went through.
  */
-import type { CategoryRow } from './categorize';
-import type { Group } from './types';
+import { laneOf, type CategoryRow } from './categorize';
+import { isChangeable } from './goals';
+import { GROUP_LABELS, GROUPS, type Group, type Milli } from './types';
 
-/** One screen of the flow. */
+/** One screen of the flow, in the order that the flow shows them. */
 export type Step =
   /** A card. `at` is an index in {@link FlowRun.queue}. */
   | { kind: 'sort'; at: number }
+  /** The tier board of one group. */
   | { kind: 'rank'; group: Group }
   | { kind: 'income' }
   | { kind: 'result' };
@@ -74,6 +76,38 @@ export function sortPosition(run: FlowRun, at: number): string {
     : `Decide later: ${String(item)} of ${String(total)}`;
 }
 
+/** Whether the item still needs an answer on its board: a tier, or a planning amount. */
+function needsBoard({ goal, setup }: CategoryRow): boolean {
+  if (goal.kind === 'balance') return setup.planningMonthly === undefined;
+  return isChangeable(goal) && laneOf(setup) === 'unranked';
+}
+
+/** The group's items with a goal. An item with none never makes a board show. */
+function onBoard(rows: readonly CategoryRow[], group: Group): CategoryRow[] {
+  return rows.filter((row) => row.place === group && row.goal.kind !== 'none');
+}
+
+/**
+ * Whether the flow shows the group's board. A review shows it if the group has an item with a goal.
+ * Another run shows it only if such an item still needs an answer.
+ */
+export function showsBoard(rows: readonly CategoryRow[], group: Group, review: boolean): boolean {
+  const items = onBoard(rows, group);
+  return review ? items.length > 0 : items.some(needsBoard);
+}
+
+/**
+ * Where the group's board is among the boards of the plan: `Needs, board 1 of 3`. It counts each
+ * group that has an item with a goal, and not each board that the run shows, so that the number of
+ * a group stays the same when the user ranks its last item.
+ */
+export function boardPosition(rows: readonly CategoryRow[], group: Group): string {
+  // The open group counts too: its last item can move away while its board is open.
+  const boards = GROUPS.filter((g) => g === group || onBoard(rows, g).length > 0);
+  const board = String(boards.indexOf(group) + 1);
+  return `${GROUP_LABELS[group]}, board ${board} of ${String(boards.length)}`;
+}
+
 /**
  * The step after `step` (`null`: the first), or `null` at the end. Skips items that are not in
  * `rows`: YNAB can stop sending one while the flow is open.
@@ -82,10 +116,36 @@ export function nextStep(
   run: FlowRun,
   step: Step | null,
   rows: readonly CategoryRow[],
+  monthlyIncome: Milli,
 ): Step | null {
-  // The cards come first, so none is left after a step of another kind.
-  const from = step === null ? 0 : step.kind === 'sort' ? step.at + 1 : run.queue.length;
-  const there = new Set(rows.map((row) => row.id));
-  const at = run.queue.findIndex((id, i) => i >= from && there.has(id));
-  return at === -1 ? null : { kind: 'sort', at };
+  if (step === null || step.kind === 'sort') {
+    const there = new Set(rows.map((row) => row.id));
+    const at = run.queue.findIndex((id, i) => i > (step?.at ?? -1) && there.has(id));
+    if (at !== -1) return { kind: 'sort', at };
+  }
+  if (step?.kind === 'result') return null;
+  if (step?.kind === 'income') return { kind: 'result' };
+  const later = step?.kind === 'rank' ? GROUPS.slice(GROUPS.indexOf(step.group) + 1) : GROUPS;
+  const group = later.find((g) => showsBoard(rows, g, run.review));
+  if (group !== undefined) return { kind: 'rank', group };
+  return { kind: monthlyIncome === 0 ? 'income' : 'result' };
+}
+
+/**
+ * Whether the flow opens by itself: only for a plan with an item to sort and none sorted. It stays
+ * closed until the answers can be saved, and while a shared setup waits for the user's answer.
+ */
+export function opensByItself(
+  rows: readonly CategoryRow[],
+  s: {
+    categoriesLoaded: boolean;
+    /** `false` if the saved setup could not be read, so that new answers would not be saved. */
+    setupReadable: boolean;
+    setupWaiting: boolean;
+  },
+): boolean {
+  if (!s.categoriesLoaded || !s.setupReadable || s.setupWaiting) return false;
+  return (
+    rows.every((row) => row.place === 'untagged') && rows.some((row) => row.goal.kind !== 'none')
+  );
 }

@@ -1,14 +1,16 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { categoryRows, withCategory } from '../lib/domain/categorize';
+import { categoryRows, currentSplit, withCategory } from '../lib/domain/categorize';
 import type { FlowItems } from '../lib/domain/flow';
+import { planningIncome } from '../lib/domain/income';
+import type { IncomeSource, Setup } from '../lib/domain/types';
 import { milli } from '../lib/money';
 import type { AppStore } from '../lib/state/app.svelte';
 import { category, type FakeStorage } from '../lib/state/test-fixtures';
 import type { YnabCategory } from '../lib/ynab/schemas';
 import Flow from './Flow.svelte';
-import { storeRig } from './test-fixtures';
+import { commitText, isInert, storeRig } from './test-fixtures';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -27,6 +29,28 @@ const withGoal = (id: string, name: string): YnabCategory => ({
 
 const ITEMS = [withGoal('r', 'Rent'), withGoal('w', 'Water'), withGoal('p', 'Phone')];
 
+/** A goal of a balance with no date, which needs a planning amount and no tier. */
+const FUND: YnabCategory = {
+  ...category('f', 'Emergency fund'),
+  goal_type: 'TB',
+  goal_target: milli(5_000_000),
+};
+
+/** Adds an income of $1,000 a month. */
+const withIncome = (s: Setup): Setup => ({
+  ...s,
+  incomeSources: [
+    {
+      id: 's1',
+      name: 'Job',
+      netPerPaycheck: milli(1_000_000),
+      paychecksPerYear: 12,
+      smoothingSetAsidePerPaycheck: milli(0),
+      retirementPerPaycheck: milli(0),
+    },
+  ],
+});
+
 interface FlowRig {
   store: AppStore;
   storage: FakeStorage;
@@ -40,12 +64,17 @@ interface FlowRig {
 async function open(
   what: FlowItems = 'goals',
   prepare: (store: AppStore) => void = () => undefined,
+  items: YnabCategory[] = ITEMS,
 ): Promise<FlowRig> {
   const { store, storage, ynab } = storeRig();
-  ynab.categories.set('p1', { ok: true, value: ITEMS });
+  ynab.categories.set('p1', { ok: true, value: items });
   await store.start('');
   prepare(store);
-  const rows = () => (store.setup === null ? [] : categoryRows(store.categories, store.setup));
+  const setup = () => {
+    if (store.setup === null) throw new Error('no plan is open');
+    return store.setup;
+  };
+  const rows = () => categoryRows(store.categories, setup());
   const onclose = vi.fn();
   const announce = vi.fn();
   render(Flow, {
@@ -53,8 +82,20 @@ async function open(
     what,
     onclose,
     announce,
+    onincome: (incomeSources: IncomeSource[]) => {
+      store.updateSetup((s) => ({ ...s, incomeSources }));
+    },
+    get setup() {
+      return setup();
+    },
     get rows() {
       return rows();
+    },
+    get split() {
+      return currentSplit(rows(), setup());
+    },
+    get monthlyIncome() {
+      return planningIncome(setup().incomeSources).monthly;
     },
   });
   await wait();
@@ -80,7 +121,12 @@ async function wait(): Promise<void> {
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const back = () => screen.queryByRole('button', { name: 'Back' });
-const itemName = () => screen.getByRole('heading').textContent;
+const itemName = () => screen.getByRole('heading', { level: 3 }).textContent;
+/** The question of a step that is not a card, without the position for screen readers. */
+const question = () => itemName().replace(/^.*: /, '').trim();
+const RANK = 'Which would you protect most?';
+const INCOME = 'What is your income?';
+const RESULT = 'Your split';
 
 async function press(name: string | RegExp): Promise<void> {
   await fireEvent.click(button(name));
@@ -150,10 +196,10 @@ describe('Flow', () => {
     await press(/^Need/);
     expect(itemName()).toBe('Rent');
     expect(screen.getByText('Decide later: 1 of 1')).toBeTruthy();
-    expect(onclose).not.toHaveBeenCalled();
 
     await press('Decide later');
-    expect(onclose).toHaveBeenCalledOnce();
+    expect(question()).toBe(RANK);
+    expect(onclose).not.toHaveBeenCalled();
     expect(store.setup?.categories).not.toHaveProperty('r');
   });
 
@@ -181,13 +227,13 @@ describe('Flow', () => {
   });
 
   it('does not ask again for a deferred item that is answered after a step back', async () => {
-    const { onclose } = await open();
+    await open();
     await press('Decide later');
     await press('Back');
     await press(/^Need/);
     await press(/^Need/);
     await press(/^Need/);
-    expect(onclose).toHaveBeenCalledOnce();
+    expect(question()).toBe(RANK);
   });
 
   // Review Focus 1 of the build plan.
@@ -230,6 +276,19 @@ describe('Flow', () => {
       expect(back()).toBeNull();
     });
 
+    it('opens the step after the cards when its last items are gone', async () => {
+      const { resend, onclose } = await open();
+      await press(/^Need/);
+      await resend(ITEMS.slice(0, 1));
+      expect(question()).toBe(RANK);
+      // The step stays when it has its answer: only a card can go away.
+      await press('Tier B for Rent');
+      expect(question()).toBe(RANK);
+      await press('Back');
+      expect(itemName()).toBe('Rent');
+      expect(onclose).not.toHaveBeenCalled();
+    });
+
     it('closes when no item is left', async () => {
       const { resend, onclose } = await open();
       await resend([]);
@@ -238,15 +297,212 @@ describe('Flow', () => {
     });
   });
 
-  it('closes after the last item, with its answer saved and said', async () => {
-    const { store, onclose, announce } = await open();
-    await press(/^Need/);
-    await press(/^Need/);
-    expect(onclose).not.toHaveBeenCalled();
+  describe('after the last card', () => {
+    it('opens the board of the first group with an item to rank, with the last answer said', async () => {
+      const { store, onclose, announce } = await open();
+      await press(/^Want/);
+      await press(/^Savings/);
+      await press(/^Savings/);
+      expect(store.setup?.categories.p).toMatchObject({ tag: 'savings' });
+      expect(announce).toHaveBeenLastCalledWith('Phone moved to Savings.');
+      expect(question()).toBe(RANK);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 3 }));
+      expect(screen.getByText('Wants, board 1 of 2')).toBeTruthy();
+      expect(screen.queryByRole('progressbar', { hidden: true })).toBeNull();
+      expect(onclose).not.toHaveBeenCalled();
+    });
+
+    it('goes on to each board, the income and the result, and then closes', async () => {
+      const { store, onclose } = await open();
+      await press(/^Need/);
+      await press(/^Want/);
+      await press(/^Excluded/);
+      await press('Tier A for Rent');
+      expect(store.setup?.categories.r).toMatchObject({ tier: 'A' });
+      await press('Next: Wants');
+      expect(screen.getByText('Wants, board 2 of 2')).toBeTruthy();
+
+      // Next goes on with an item that is not ranked.
+      await press('Next: Income');
+      expect(question()).toBe(INCOME);
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: INCOME }));
+      await press('Add income source');
+      await commitText(screen.getByLabelText(/^Net pay/), '1000');
+      expect(store.setup?.incomeSources).toMatchObject([{ netPerPaycheck: 1_000_000 }]);
+
+      await press('Show my split');
+      expect(question()).toBe(RESULT);
+      expect(screen.getByRole('listitem', { name: 'Needs' }).textContent).toContain('%');
+      expect(screen.getByText('Wants: 1 to rank')).toBeTruthy();
+      expect(onclose).not.toHaveBeenCalled();
+      await press('Open main screen');
+      expect(onclose).toHaveBeenCalledOnce();
+    });
+
+    it('does not ask for an income that the plan has', async () => {
+      await open('goals', (s) => {
+        s.updateSetup(withIncome);
+      });
+      await press(/^Need/);
+      await press(/^Need/);
+      await press(/^Need/);
+      await press('Next: Your split');
+      expect(question()).toBe(RESULT);
+    });
+
+    it('goes on to the result with Skip, which can open the income again', async () => {
+      await open();
+      for (let i = 0; i < 3; i += 1) await press(/^Excluded/);
+      await press('Skip');
+      expect(question()).toBe(RESULT);
+      await press('Add income');
+      expect(question()).toBe(INCOME);
+      await press('Back');
+      expect(question()).toBe(RESULT);
+      await press('Back');
+      expect(question()).toBe(INCOME);
+    });
+
+    it('takes no input on the income step for a moment, so that a double tap does not skip it', async () => {
+      await open();
+      for (let i = 0; i < 2; i += 1) await press(/^Excluded/);
+      await fireEvent.click(button(/^Excluded/));
+      expect(question()).toBe(INCOME);
+      expect(isInert(button('Skip'))).toBe(true);
+      expect(isInert(button('Add income source'))).toBe(true);
+      await wait();
+      expect(isInert(button('Skip'))).toBe(false);
+    });
+
+    it('goes back from a board to the last card, and to a board that is all ranked by now', async () => {
+      await open();
+      await press(/^Need/);
+      await press(/^Need/);
+      await press(/^Want/);
+      await press('Tier S for Rent');
+      await press('Tier S for Water');
+      await press('Next: Wants');
+      await press('Back');
+      expect(screen.getByText('Needs, board 1 of 2')).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 4, name: 'All ranked' })).toBeTruthy();
+      await press('Back');
+      expect(itemName()).toBe('Phone');
+      expect(button(/^Want/).getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('names the step that Next opens, also after an item moves', async () => {
+      await open('goals', (s) => {
+        s.updateSetup(withIncome);
+      });
+      for (let i = 0; i < 3; i += 1) await press(/^Need/);
+      expect(button('Next: Your split')).toBeTruthy();
+      await press('Move to…');
+      await press('Savings');
+      expect(button('Next: Savings')).toBeTruthy();
+      await press('Next: Savings');
+      expect(screen.getByText('Savings, board 2 of 2')).toBeTruthy();
+    });
+
+    it('keeps a board open when its last item is ranked', async () => {
+      await open('no-goals', undefined, [category('n', 'Coffee'), ...ITEMS]);
+      await press(/^Want/);
+      expect(question()).toBe(INCOME);
+      await press('Skip');
+      await press('Sort 3 items');
+      for (let i = 0; i < 3; i += 1) await press(/^Want/);
+      for (const name of ['Rent', 'Water', 'Phone']) await press(`Tier B for ${name}`);
+      expect(screen.getByRole('heading', { level: 4, name: 'All ranked' })).toBeTruthy();
+      expect(screen.getByText('Wants, board 1 of 1')).toBeTruthy();
+    });
+  });
+
+  describe('from the result', () => {
+    /** The result of a run that sorted no item: all three were put off two times. */
+    async function atResult(items = ITEMS): Promise<FlowRig> {
+      const rig = await open('goals', undefined, items);
+      for (let i = 0; i < 2 * ITEMS.length; i += 1) await press('Decide later');
+      await press('Skip');
+      expect(question()).toBe(RESULT);
+      return rig;
+    }
+
+    it('starts a new run for the items not sorted, and Back returns to the result', async () => {
+      await atResult();
+      await press('Sort 3 items');
+      expect(itemName()).toBe('Rent');
+      expect(screen.getByText('Item 1 of 3')).toBeTruthy();
+      await press('Back');
+      expect(question()).toBe(RESULT);
+      // The cards of the first run are gone, because their positions are not in the new run.
+      await press('Back');
+      expect(question()).toBe(INCOME);
+      expect(back()).toBeNull();
+    });
+
+    it('starts a run for the items with no goal', async () => {
+      await atResult([...ITEMS, category('n', 'Coffee')]);
+      await press('Sort 1 item with no goal');
+      expect(itemName()).toBe('Coffee');
+      expect(screen.getByText('Item 1 of 1')).toBeTruthy();
+    });
+
+    it('opens the board of a group, and Back returns to the result', async () => {
+      await open();
+      for (let i = 0; i < 3; i += 1) await press(/^Savings/);
+      await press('Next: Income');
+      await press('Skip');
+      await press('Rank Savings');
+      expect(screen.getByText('Savings, board 1 of 1')).toBeTruthy();
+      await press('Back');
+      expect(question()).toBe(RESULT);
+    });
+  });
+
+  it('shows a refused amount before the step goes away, and goes on with the next press', async () => {
+    const { store, onclose } = await open('goals', undefined, [FUND]);
     await press(/^Savings/);
-    expect(store.setup?.categories.p).toMatchObject({ tag: 'savings' });
-    expect(announce).toHaveBeenLastCalledWith('Phone moved to Savings.');
-    expect(onclose).toHaveBeenCalledOnce();
+    for (const name of ['Next: Income', 'Back', 'Finish later']) {
+      await fireEvent.pointerDown(button(name));
+      const field = screen.getByLabelText(/^Planning amount/);
+      await commitText(field, 'x');
+      await press(name);
+      expect(document.activeElement).toBe(field);
+      expect(screen.getByText('Enter an amount like 40 or 40.50.')).toBeTruthy();
+    }
+    expect(onclose).not.toHaveBeenCalled();
+    await press('Next: Income');
+    expect(question()).toBe(INCOME);
+    expect(store.setup?.categories.f).not.toHaveProperty('planningMonthly');
+  });
+
+  it('shows a refused amount of the income step before the step goes away', async () => {
+    const { store } = await open('goals', undefined, [FUND]);
+    await press(/^Excluded/);
+    await press('Add income source');
+    await fireEvent.pointerDown(button('Show my split'));
+    const pay = screen.getByRole('textbox', { name: /^Net pay/ });
+    await commitText(pay, 'x');
+    await press('Show my split');
+    expect(question()).toBe(INCOME);
+    expect(document.activeElement).toBe(pay);
+    await press('Show my split');
+    expect(question()).toBe(RESULT);
+    expect(store.setup?.incomeSources).toMatchObject([{ netPerPaycheck: 0 }]);
+  });
+
+  it('uses the weights and the target shares of the setup', async () => {
+    await open('goals', (store) => {
+      store.updateSetup((s) => ({
+        ...withIncome(s),
+        weights: { ...s.weights, B: 0 },
+        shares: { need: 60, want: 20, savings: 20 },
+      }));
+    });
+    for (let at = 0; at < 3; at += 1) await press(/^Need/);
+    // A weight of 0 means that suggestions cannot change the item.
+    expect(screen.getByText('0 of 3 can change.')).toBeTruthy();
+    await press('Next: Your split');
+    expect(screen.getByRole('listitem', { name: 'Needs' }).textContent).toContain('target 60%');
   });
 
   it('closes with Finish later and keeps the answers', async () => {
@@ -257,10 +513,14 @@ describe('Flow', () => {
     expect(store.setup?.categories).toMatchObject({ r: { tag: 'need' } });
   });
 
-  it('is a region with the position in it', async () => {
-    await open();
-    expect(
-      within(screen.getByRole('region', { name: 'Sort items' })).getByText('Item 1 of 3'),
-    ).toBeTruthy();
+  it.each([
+    ['Sort items', 'Item 1 of 1', 0],
+    ['Rank items', 'Needs, board 1 of 1', 1],
+    ['Income', 'Income', 2],
+    ['Result', 'Result', 3],
+  ])('is a region "%s" with the position "%s" in it', async (name, position, steps) => {
+    await open('goals', undefined, ITEMS.slice(0, 1));
+    for (const next of [/^Need/, /^Next/, 'Skip'].slice(0, steps)) await press(next);
+    expect(within(screen.getByRole('region', { name })).getByText(position)).toBeTruthy();
   });
 });

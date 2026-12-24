@@ -184,6 +184,17 @@ export async function openItem(page: Page, name: string): Promise<Locator> {
   return panel;
 }
 
+/**
+ * Leaves the flow and opens the main screen. The flow opens by itself while no item is sorted
+ * (spec §5.10).
+ */
+export async function finishLater(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Finish later' }).click();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  // The main screen ignores input at first. A click waits for that, but `focus()` does not.
+  await expect(page.locator('[inert]')).toHaveCount(0);
+}
+
 /** The answers of a sort card. */
 export type Answer = 'Need' | 'Want' | 'Savings' | 'Excluded';
 
@@ -193,8 +204,8 @@ export function sortCard(page: Page): Locator {
 }
 
 /**
- * Opens the sort cards of the items with a goal, and goes to the card of the item `name` with
- * "Decide later". The click waits while the card ignores input (`aria-disabled`).
+ * Opens the sort cards of the items with a goal from the main screen, and goes to the card of the item
+ * `name` with "Decide later". The click waits while the card ignores input (`aria-disabled`).
  */
 export async function openCard(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: /^Sort \d+ items?$/ }).click();

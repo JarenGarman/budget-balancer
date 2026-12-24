@@ -51,4 +51,34 @@ describe('TierButtons', () => {
     expect(onplace).not.toHaveBeenCalled();
     expect(screen.getAllByRole('button').map((b) => b.tabIndex)).toEqual([0, 0, 0, 0, 0, 0]);
   });
+
+  it('ignores a press while it is not ready, and says so', async () => {
+    const onplace = vi.fn();
+    const { rerender } = render(TierButtons, {
+      name: 'Groceries',
+      lane: 'unranked',
+      ready: false,
+      onplace,
+    });
+    const states = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-disabled'));
+    expect(states()).toEqual(Array(6).fill('true'));
+    await fireEvent.click(button('Tier A for Groceries'));
+    await fireEvent.click(button('Lock Groceries'));
+    expect(onplace).not.toHaveBeenCalled();
+
+    await rerender({ ready: true });
+    expect(states()).toEqual(Array(6).fill('false'));
+    await fireEvent.click(button('Tier A for Groceries'));
+    expect(onplace.mock.calls).toEqual([['A']]);
+  });
+
+  it('stops the repeated clicks of an Enter key that is held down', async () => {
+    renderButtons('unranked');
+    const pressEnter = (name: string, repeat: boolean) =>
+      fireEvent.keyDown(button(name), { key: 'Enter', repeat });
+    // `false`: the default action, a click, is prevented.
+    expect(await pressEnter('Tier A for Groceries', false)).toBe(true);
+    expect(await pressEnter('Tier A for Groceries', true)).toBe(false);
+    expect(await pressEnter('Lock Groceries', true)).toBe(false);
+  });
 });

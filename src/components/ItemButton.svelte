@@ -14,10 +14,11 @@
   let { row, selected, changed = false, onselect }: Props = $props();
 </script>
 
-<!-- aria-current, not aria-pressed: a second press does not undo the selection. -->
+<!-- aria-current, not aria-pressed: a second press does not undo the selection. `data-item`, not an
+     id: the flow and the main screen can both have a button for the item in the page. -->
 <button
   type="button"
-  id="item-{row.id}"
+  data-item={row.id}
   class="item"
   aria-current={selected ? 'true' : undefined}
   onclick={onselect}

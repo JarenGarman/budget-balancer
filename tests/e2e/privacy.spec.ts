@@ -1,6 +1,6 @@
 /** The privacy policy page and deleting this device's data, as it promises (spec §5.11). */
 import AxeBuilder from '@axe-core/playwright';
-import { connect, expect, mockYnab, test } from './fixtures';
+import { connect, expect, finishLater, mockYnab, test } from './fixtures';
 
 test('links the privacy policy from the Connect screen, before sign-in', async ({ page }) => {
   await mockYnab(page);
@@ -40,6 +40,7 @@ test('links the privacy policy from Setup', async ({ page }) => {
   await mockYnab(page);
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
+  await finishLater(page);
   await page.getByRole('button', { name: /^Setup/ }).click();
   await expect(
     page.getByRole('region', { name: 'Setup' }).getByRole('link', { name: 'Privacy policy' }),
@@ -51,6 +52,7 @@ test("deletes this device's data from Setup and signs out", async ({ page }) => 
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  await finishLater(page);
   expect(await page.evaluate(() => localStorage.length)).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: /^Setup/ }).click();
@@ -81,6 +83,7 @@ test('an unfinished deletion offers it again and signs out the other tabs with n
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  await finishLater(page);
 
   const other = await context.newPage();
   await mockYnab(other);
@@ -120,6 +123,7 @@ test('deleting in one tab signs out the other tabs too', async ({ page, context 
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  await finishLater(page);
 
   const other = await context.newPage();
   await mockYnab(other);

@@ -10,7 +10,7 @@
     type Place,
   } from '../lib/domain/categorize';
   import { buildChangeList, toggleDone } from '../lib/domain/changes';
-  import { startRun, type FlowItems } from '../lib/domain/flow';
+  import { opensByItself, startRun, type FlowItems } from '../lib/domain/flow';
   import { isChangeable } from '../lib/domain/goals';
   import { planningIncome } from '../lib/domain/income';
   import { handEdit, previewRows, shortfallMessage, suggest } from '../lib/domain/preview';
@@ -30,6 +30,7 @@
   import type { AppStore } from '../lib/state/app.svelte';
   import Board from './Board.svelte';
   import ChangeList from './ChangeList.svelte';
+  import { FOCUS_GAP, scrollAbove } from './dock';
   import Flow from './Flow.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
@@ -46,6 +47,7 @@
     appErrorMessage,
     loadProblemMessage,
     skippedCategoriesMessage,
+    SPLIT_TOO_LARGE,
     unsavedMessage,
   } from '../lib/state/messages';
 
@@ -82,6 +84,7 @@
   // `bind:this` sets these to null when the element goes away, for example when the panel closes.
   let summary = $state<HTMLElement | null>(null);
   let dock = $state<HTMLElement | null>(null);
+  let sections = $state<HTMLElement | null>(null);
   $effect(() => {
     const root = document.documentElement.style;
     const pinned = !wide.current && flow === null;
@@ -91,9 +94,6 @@
     };
   });
 
-  /** Gap kept between a pinned part and a control scrolled out from under it. */
-  const FOCUS_GAP = 8;
-
   /**
    * Scrolls a focused control out from under the docked item panel, then out from under the pinned
    * summary: WebKit does not always honour `scroll-padding` (it leaves a control that is partly
@@ -102,10 +102,7 @@
    */
   function uncover(target: Element): void {
     if (summary?.contains(target) === true || dock?.contains(target) === true) return;
-    if (docked.current && dock !== null) {
-      const under = target.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
-      if (under > 0) window.scrollBy(0, under + FOCUS_GAP);
-    }
+    if (docked.current && dock !== null) scrollAbove(target, dock);
     if (!wide.current && flow === null && summary !== null) {
       const under = summary.getBoundingClientRect().bottom - target.getBoundingClientRect().top;
       if (under > 0) window.scrollBy(0, -under - FOCUS_GAP);
@@ -152,7 +149,7 @@
     incomeOpen = store.setup.incomeSources.length === 0;
   });
 
-  /** The Setup section (settings and sharing) starts closed: it is set up once and left. */
+  /** The Setup section (settings, sharing and the review) starts closed: it is set up once and left. */
   let setupOpen = $state(false);
 
   function updateSettings(patch: SettingsPatch): void {
@@ -162,6 +159,12 @@
   function updateIncome(incomeSources: IncomeSource[]): void {
     store.updateSetup((s) => ({ ...s, incomeSources }));
   }
+
+  /**
+   * How many times the flow changed the income. The hidden calculator of the main screen is new each
+   * time. If not, it would save an amount that it refused before, when the new income allows it.
+   */
+  let flowIncomes = $state(0);
 
   let rows = $derived(store.setup === null ? [] : categoryRows(store.categories, store.setup));
   /**
@@ -253,6 +256,7 @@
     rows.find((r) => r.id === selectedId && r.place !== 'untagged') ?? null,
   );
   let itemPanel = $state<{ focusName: () => void; canLeave: () => boolean }>();
+  let flowView = $state<{ canLeave: () => boolean }>();
 
   // A reload or an import can take the selected item away. Forget it then, so that the panel does
   // not open by itself if the item comes back.
@@ -265,6 +269,7 @@
     goals: startRun(rows, 'goals').firstPass,
     noGoals: startRun(rows, 'no-goals').firstPass,
   });
+  let canReview = $derived(startRun(rows, 'review').firstPass > 0);
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
   /**
@@ -298,8 +303,10 @@
   async function focusItem(id: string): Promise<void> {
     openTabOf(id);
     await tick();
-    const item = document.getElementById(`item-${id}`);
-    if (item === null) return;
+    // Not a selector with the ID in it: an ID from YNAB would need `CSS.escape` there.
+    const items = sections?.querySelectorAll<HTMLElement>('[data-item]') ?? [];
+    const item = [...items].find((e) => e.dataset.item === id);
+    if (item === undefined) return;
     item.focus();
     uncover(item);
   }
@@ -323,8 +330,8 @@
 
   let planName = $state<HTMLElement | null>(null);
 
-  // The main screen opens where the last card was, so the second tap of a double tap would press
-  // what is there now.
+  // The main screen opens where the flow was, so the second tap of a double tap would press what is
+  // there now.
   const mainGuard = createTapGuard();
 
   /** Opens the flow in place of the main screen. The item panel closes, as with "Close". */
@@ -344,6 +351,28 @@
     await tick();
     planName?.focus();
   }
+
+  /**
+   * The flow opens by itself while no item is sorted (spec §5.10), at most one time for each plan
+   * that opens. It never opens by itself after an item is sorted or after the user opened it.
+   * `mayOpen` is a plain variable on purpose: only the effect reads it.
+   */
+  let mayOpen = true;
+  $effect(() => {
+    if (!mayOpen) return;
+    if (flow !== null || rows.some((r) => r.place !== 'untagged')) {
+      mayOpen = false;
+    } else if (
+      opensByItself(rows, {
+        categoriesLoaded: store.categoriesLoaded,
+        setupReadable: store.loadProblems.setup === null,
+        setupWaiting: store.setupWaiting,
+      })
+    ) {
+      // The effect then runs again, and clears `mayOpen`.
+      flow = 'goals';
+    }
+  });
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
   function onTabKey(event: KeyboardEvent, index: number): void {
@@ -369,6 +398,7 @@
       <button
         type="button"
         onclick={() => {
+          if (itemPanel?.canLeave() === false || flowView?.canLeave() === false) return;
           store.switchPlan();
         }}
       >
@@ -464,11 +494,19 @@
   <!-- Outside the flow and the main screen, so that the last answer is still read out. -->
   <p class="visually-hidden" aria-live="polite">{announcement}</p>
 
-  {#if flow !== null}
+  {#if flow !== null && store.setup !== null && split !== null}
     <Flow
+      bind:this={flowView}
       {store}
+      setup={store.setup}
       {rows}
+      {split}
+      {monthlyIncome}
       what={flow}
+      onincome={(sources: IncomeSource[]) => {
+        flowIncomes += 1;
+        updateIncome(sources);
+      }}
       announce={(text: string) => {
         announcement = text;
       }}
@@ -480,7 +518,7 @@
 
   <!-- Hidden and not removed while the flow shows: Income and Setup hold text that is not saved yet,
        and the reason why. -->
-  <div class="sections" hidden={flow !== null} inert={!mainGuard.ready}>
+  <div class="sections" hidden={flow !== null} inert={!mainGuard.ready} bind:this={sections}>
     <section
       class="summary"
       aria-labelledby="summary-heading"
@@ -494,10 +532,7 @@
         <p class="count">{store.categories.length} categories loaded</p>
       {/if}
       {#if split === 'too-large'}
-        <p role="alert" class="banner">
-          These goals are too large to add up, so the split cannot be shown. Check the goal amounts
-          in YNAB.
-        </p>
+        <p role="alert" class="banner">{SPLIT_TOO_LARGE}</p>
       {:else if split !== null && store.setup !== null}
         <SummaryBar
           {split}
@@ -533,7 +568,9 @@
           </button>
         </h3>
         <div id="income-body" hidden={!incomeOpen}>
-          <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+          {#key flowIncomes}
+            <IncomeCalculator sources={store.setup.incomeSources} onchange={updateIncome} />
+          {/key}
         </div>
       </section>
     {/if}
@@ -552,10 +589,22 @@
           >
             <span class="marker" aria-hidden="true"></span>
             <span id="setup-title">Setup</span>
-            <span class="total">settings and sharing</span>
+            <span class="total">settings, sharing, review all</span>
           </button>
         </h3>
         <div id="setup-body" hidden={!setupOpen}>
+          {#if canReview}
+            <p>
+              <button
+                type="button"
+                onclick={() => {
+                  openFlow('review');
+                }}
+              >
+                Review all items
+              </button>
+            </p>
+          {/if}
           <Settings
             weights={store.setup.weights}
             shares={store.setup.shares}

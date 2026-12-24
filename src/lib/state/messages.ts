@@ -35,6 +35,10 @@ export function ynabErrorMessage(error: ShownYnabError): string {
   }
 }
 
+/** Why there is no split: YNAB bounds each amount, but not their total. */
+export const SPLIT_TOO_LARGE =
+  'These goals are too large to add up, so the split cannot be shown. Check the goal amounts in YNAB.';
+
 /** Why a saved setup or preview of the open plan was not used. */
 export function loadProblemMessage(what: keyof LoadProblems, problem: LoadProblem): string {
   const why = {

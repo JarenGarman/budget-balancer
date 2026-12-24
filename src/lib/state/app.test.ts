@@ -1,3 +1,5 @@
+import { flushSync } from 'svelte';
+import { toStore } from 'svelte/store';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { loadToken, saveToken } from '../auth/oauth';
 import type { Setup } from '../domain/types';
@@ -12,7 +14,13 @@ import {
 } from '../setup/storage';
 import { fullSetup } from '../setup/test-fixtures';
 import type { PlanSummary, YnabCategory } from '../ynab/schemas';
-import { createAppStore, LAST_PLAN_KEY, type AppStore, type ForgetOrigin } from './app.svelte';
+import {
+  createAppStore,
+  LAST_PLAN_KEY,
+  PENDING_SHARE_KEY,
+  type AppStore,
+  type ForgetOrigin,
+} from './app.svelte';
 import {
   category,
   deferred,
@@ -722,6 +730,27 @@ describe('connecting', () => {
     expect(store.phase).toBe('error');
     expect(store.error).toEqual({ source: 'storage' });
     expectLogged('storage.failed', { errorName: 'SecurityError' });
+  });
+});
+
+describe('a setup that waits for an answer', () => {
+  it.each<[string, () => FakeStorage]>([
+    ['held in sessionStorage', () => new FakeStorage()],
+    [
+      'that sessionStorage refused',
+      () => new FailingStorage((key, op) => key === PENDING_SHARE_KEY && op === 'set'),
+    ],
+  ])('tells its readers about a link %s', async (_, makeSession) => {
+    session = makeSession();
+    const store = newStore();
+    const seen: boolean[] = [];
+    const stop = toStore(() => store.setupWaiting).subscribe((waiting) => seen.push(waiting));
+    await store.start('#setup=x');
+    flushSync();
+    store.forgetDevice();
+    flushSync();
+    stop();
+    expect(seen).toEqual([false, true, false]);
   });
 });
 

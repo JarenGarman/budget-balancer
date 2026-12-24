@@ -1,4 +1,4 @@
-import { connect, expect, HOUSEHOLD_ID, mockYnab, test, TOKEN } from './fixtures';
+import { connect, expect, finishLater, HOUSEHOLD_ID, mockYnab, test, TOKEN } from './fixtures';
 
 test('connects, picks a plan and opens its workspace', async ({ page }) => {
   const ynab = await mockYnab(page);
@@ -10,6 +10,7 @@ test('connects, picks a plan and opens its workspace', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Household' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Household' })).toBeVisible();
+  await finishLater(page);
   await expect(page.getByText(/\d+ categories loaded/)).toBeVisible();
 
   for (const request of ynab.apiRequests.filter((r) => r.method() !== 'OPTIONS')) {
@@ -81,6 +82,7 @@ test('lays out the groups for the screen size', async ({ page }) => {
   await mockYnab(page);
   await connect(page);
   await page.getByRole('button', { name: 'Household' }).click();
+  await finishLater(page);
   const changes = page.getByRole('region', { name: 'Changes' });
   await expect(changes).toBeVisible();
 
