@@ -310,8 +310,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - The message has a text for each cause. If a save failed, it says that a reload loses the change. If the
   saved data could not be read, it says to choose "Replace saved data" at the top of the page. That text
   shows from the first change that is not saved. The message goes away when the changes are saved.
-- The message does not cover the control that has the focus, also when the message appears. The docked
-  controls leave room for the message and an item.
+- The message does not cover the control that has the focus, also when the message appears. The summary
+  does not cover it when it comes back. The docked controls leave room for the message and an item.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.

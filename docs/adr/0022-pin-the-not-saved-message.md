@@ -35,8 +35,8 @@ The item panel and the controls of the flow are docked to the bottom, and take a
   data". The button stays in the message at the top of the page, next to the reason.
 - The page scrolls a control with keyboard focus out from under the message
   ([WCAG 2.2 SC 2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
-  [official spec]). It does so again when the message appears, because the control can already have the
-  focus. As in ADR 0019, it does not scroll for a press on a button.
+  [official spec]). It does so again when the message appears, and when the higher summary comes back,
+  because the control can already have the focus. As in ADR 0019, it does not scroll for a press on a button.
 - The docked parts get the height of the pinned part from one custom property, `--pinned`. They leave 8rem
   between the two for the focused item.
 
@@ -56,5 +56,8 @@ The item panel and the controls of the flow are docked to the bottom, and take a
 
 - During a failure, a phone user must scroll up to see the split.
 - To use "Replace saved data", the user must scroll to the top of the page.
+- The message has no maximum height. At 320 × 256 px, which is a window of 1280 × 1024 px at 400% zoom,
+  one text takes 116 px and both texts take 220 px. A message that scrolls would save room, but the
+  keyboard would then need a stop in it.
 - The first failure adds the message above the page content. In the Chromium and WebKit builds of
   Playwright, the browser corrects the scroll position, so the board does not move.

@@ -107,7 +107,7 @@
 
   /** Where the part that is pinned to the top ends, in pixels from the top of the screen. */
   function pinnedEdge(): number {
-    const pinned = message ?? (summaryPinned ? summary : null);
+    const pinned = notSaved.length > 0 ? message : summaryPinned ? summary : null;
     return pinned?.getBoundingClientRect().bottom ?? 0;
   }
 
@@ -127,9 +127,10 @@
     if (edge > 0) scrollBelow(target, edge);
   }
 
-  // The message can appear over the control that has the focus, or grow over it.
+  // What is pinned can change while a control has the focus: the message appears, the higher summary
+  // comes back in its place, or one of them grows.
   $effect(() => {
-    if (message === null || messageHeight === 0) return;
+    if (pinnedHeight === 0) return;
     const focused = document.activeElement;
     // Not for a control that was pressed: see `onFocusIn`.
     if (focused?.matches(':focus-visible') !== true) return;

@@ -291,6 +291,35 @@ test('a field that has the focus when the message appears stays in view: item pa
   await commitAtTop(page, page.getByRole('textbox', { name: /^Minimum/ }), '100');
 });
 
+test('the summary does not cover the field that has the focus when a save works again', async ({
+  page,
+}) => {
+  // Here the summary is pinned, and is higher than the message.
+  await page.setViewportSize({ width: 402, height: 874 });
+  await openLongBoard(page);
+  await page.getByRole('button', { name: /^Income/ }).click();
+  const pay = page.getByRole('textbox', { name: /^Net pay/ });
+  const allowWrites = await refuseWrites(page);
+  await pay.fill('4000');
+  await pay.press('Enter');
+  await expectInView(failed(page));
+
+  // Put the field just below the message.
+  const bottom = await failed(page).evaluate((e) => e.getBoundingClientRect().bottom);
+  await pay.evaluate((field, edge) => {
+    window.scrollBy(0, field.getBoundingClientRect().top - edge - 4);
+  }, bottom);
+  await allowWrites();
+  await pay.selectText();
+  await page.keyboard.type('5000');
+  await page.keyboard.press('Enter');
+  await expect(failed(page)).toHaveCount(0);
+  await expect(pay).toBeFocused();
+  const summary = page.getByRole('region', { name: 'Summary' });
+  await expect(summary).toHaveCSS('position', 'sticky');
+  expect(await roomBelow(summary, pay)).toBeGreaterThanOrEqual(0);
+});
+
 test('a new step shows its position and "Back" below the message', async ({ page }) => {
   await mockYnab(page);
   await page.setViewportSize({ width: 402, height: 400 });
