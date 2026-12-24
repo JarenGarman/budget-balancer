@@ -257,6 +257,23 @@ test('a double tap acts on one step, up to the main screen', async ({ page, hasT
   await expect(page.locator('body')).toHaveAttribute('data-presses', 'Open main screen');
 });
 
+test('takes 0 as a planning amount', async ({ page }) => {
+  await mockYnab(page);
+  await seedSetup(page, 5_000_000, { [FUND_ID]: { ...need, tag: 'savings' } });
+  await connect(page);
+  await openBoard(page);
+  const board = step(page, 'Rank items');
+  const amount = board.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
+  // Keys, because the browser reports a change only if the text is not the same as before. The click
+  // waits until the step takes input.
+  await amount.click();
+  await amount.selectText();
+  await page.keyboard.type('0');
+  await page.keyboard.press('Tab');
+  await expect(board.getByText('Counted at your planning amount.')).toBeVisible();
+  await expect(amount).toHaveValue('0');
+});
+
 test('a double tap on "Move to…" or "Cancel" moves nothing and stays on the board', async ({
   page,
   hasTouch,

@@ -4,6 +4,9 @@
   `validate` accepts; anything else shows an inline error, announced through a live region, and
   changes nothing. Rejected text stays until `value` changes, and is saved once `validate`
   allows it (see CommittedInput).
+
+  With no amount (`null`) the field is empty and not `0`: a browser reports no change when the user
+  types the text that the field already shows, so a `0` there could not be saved.
 -->
 <script lang="ts">
   import type { Milli } from '../lib/domain/types';
@@ -20,7 +23,8 @@
     context: string;
     /** The period, shown after the field, for example `per week`. */
     suffix: string;
-    value: Milli;
+    /** The saved amount, or `null` if there is none yet. */
+    value: Milli | null;
     /** Called with a valid amount when the user commits the field (blur or Enter). */
     onchange: (value: Milli) => void;
     /**
@@ -33,7 +37,9 @@
 
   let { id, label, context, suffix, value, onchange, validate }: Props = $props();
 
-  function check(text: string): Checked<Milli> {
+  function check(text: string): Checked<Milli | null> {
+    // The field is as it was before the user typed, so an error from then goes away.
+    if (value === null && text.trim() === '') return { ok: true, value };
     const parsed = parseMoneyInput(text);
     if (parsed === null) return { ok: false, message: 'Enter an amount like 40 or 40.50.' };
     if (parsed > MAX_MILLI) {
@@ -46,12 +52,12 @@
     return message === null ? { ok: true, value: parsed } : { ok: false, message };
   }
 
-  const input = new CommittedInput<Milli>({
+  const input = new CommittedInput<Milli | null>({
     value: () => value,
-    format: formatMoneyInput,
+    format: (v) => (v === null ? '' : formatMoneyInput(v)),
     check,
     save: (v) => {
-      onchange(v);
+      if (v !== null) onchange(v);
     },
   });
   let error = $derived(input.error);

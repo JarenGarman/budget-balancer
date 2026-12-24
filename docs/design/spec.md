@@ -213,7 +213,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 - Each group shows its items on a **tier board** (ADR 0019): a lane for locked items, a lane for each
   tier, and "To rank" for unranked items. Items that suggestions cannot change are below, in "No tier
   needed". The planning amount of a target-balance goal (§5.7) is there too, with the reason that the
-  goal has no monthly amount. A board with no item says so.
+  goal has no monthly amount. Its field is empty until the user enters an amount, and $0 is an amount.
+  A board with no item says so.
 - A letter or a lock icon names each lane. The label of a tier has the colour of its group, strongest
   at S and weakest at D. The colour only supports the letter.
 - The board says how many of the items in its lanes and in "To rank" can change. An item cannot change
