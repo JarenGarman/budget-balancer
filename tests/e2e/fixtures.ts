@@ -9,6 +9,22 @@ import { expect, test as base, type Locator, type Page, type Request } from '@pl
 export { expect };
 
 /**
+ * Waits until the browser has drawn a frame. The app corrects its layout in that frame: a
+ * `ResizeObserver` gives it the height of the pinned summary. On a slow machine a test can act and
+ * measure many times between two frames, and get a position that no user sees.
+ */
+export async function nextFrame(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          setTimeout(resolve, 0);
+        });
+      }),
+  );
+}
+
+/**
  * Playwright's `test`, failing any test in which the page reports a Content-Security-Policy
  * violation. The preview server sends the production CSP (`public/_headers`), so a blocked inline
  * style or script, or a request to another host, fails the test that caused it.
@@ -43,16 +59,7 @@ export const test = base.extend<{ cspViolations: string[]; pageErrors: string[] 
       });
       await use(violations);
       // The event is queued: give one caused by the last action a frame to reach the listener.
-      if (!page.isClosed()) {
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              requestAnimationFrame(() => {
-                setTimeout(resolve, 0);
-              });
-            }),
-        );
-      }
+      if (!page.isClosed()) await nextFrame(page);
       expect(violations).toEqual([]);
     },
     { auto: true },

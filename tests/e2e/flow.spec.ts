@@ -8,6 +8,7 @@ import {
   finishLater,
   HOUSEHOLD_ID,
   mockYnab,
+  nextFrame,
   openBoard,
   openItem,
   seedSetup,
@@ -428,6 +429,7 @@ test('fits a small screen, and the controls never cover the focused item', async
   await expect(page.locator('.flow [inert]')).toHaveCount(0);
   for (let at = 0; at < 30; at += 1) {
     await items.nth(at).focus();
+    await nextFrame(page);
     const room = await controls.evaluate(
       (dock) =>
         dock.getBoundingClientRect().top -

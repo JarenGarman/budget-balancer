@@ -8,6 +8,7 @@ import {
   HOUSEHOLD_ID,
   mockYnab,
   need,
+  nextFrame,
   openCard,
   openItem,
   openLongBoard,
@@ -120,6 +121,7 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
   await page.getByRole('textbox').last().focus();
   for (let step = 0; step < 40; step += 1) {
     await page.keyboard.press('Shift+Tab');
+    await nextFrame(page);
     const state = await page.evaluate(() => {
       const box = (el: Element | null) => el?.getBoundingClientRect();
       return {
@@ -251,6 +253,7 @@ test('a full board wraps at 320 px and the controls never cover the focused item
     const order = Array.from({ length: 40 }, (_, i) => (direction === 'down' ? i : 39 - i));
     for (const at of order) {
       await items.nth(at).focus();
+      await nextFrame(page);
       const box = await page.evaluate(() => {
         const rect = (selector: string) =>
           document.querySelector(selector)?.getBoundingClientRect();
@@ -347,6 +350,7 @@ test('after the docked panel closes, focus still scrolls clear of the pinned sum
     window.scrollBy(0, top + height / 2 - summary.bottom);
   });
   await item.focus();
+  await nextFrame(page);
   const gap = await item.evaluate(
     (element) =>
       element.getBoundingClientRect().top -
