@@ -52,4 +52,4 @@ The owner approved the [sort-and-rank redesign](../design/2026-12-23-sort-and-ra
 - After a reload, the flow does not open at the same step. If no item is sorted, it starts again at the
   first item. If one is sorted, the main screen opens. "Decide later" is forgotten.
 - If the user chose "Decide later" for each item, the flow opens again the next time that the plan opens.
-- The browser's Back button leaves the app during the flow. Task 5 of the build plan changes this.
+- The browser's Back button leaves the app during the flow. ADR 0021 changes this.

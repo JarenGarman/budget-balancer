@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -19,9 +19,22 @@ import { milli } from '../lib/money';
 import { DEFAULT_CATEGORY_SETUP, withCategory } from '../lib/domain/categorize';
 import type { CategorySetup } from '../lib/domain/types';
 
-afterEach(() => {
+afterEach(async () => {
+  cleanup();
   vi.unstubAllGlobals();
+  try {
+    await onFirstEntry();
+  } finally {
+    window.history.replaceState(null, '', '/');
+  }
 });
+
+/** Waits until the browser went back over the entries of the flow. */
+async function onFirstEntry(): Promise<void> {
+  await vi.waitFor(() => {
+    expect(window.history.state ?? null).toBeNull();
+  });
+}
 
 async function ready(planNames?: string[], storage?: FakeStorage): Promise<StoreRig> {
   const rig = storeRig(planNames, storage);
@@ -715,7 +728,9 @@ describe('Workspace', () => {
       expect(itemOnCard()).toBe('Water');
 
       await fireEvent.click(item('Back'));
-      expect(itemOnCard()).toBe('Rent');
+      await vi.waitFor(() => {
+        expect(itemOnCard()).toBe('Rent');
+      });
       expect(screen.getByRole('button', { pressed: true }).textContent).toContain('Your answer');
     });
 
@@ -859,10 +874,58 @@ describe('Workspace', () => {
       const region = screen.getByText('Rent moved to Needs.');
       await fireEvent.click(item('Back'));
       // A live region says only a change to its text.
-      expect(region.textContent).toBe('');
+      await vi.waitFor(() => {
+        expect(region.textContent).toBe('');
+      });
       await cardReady();
       await answer('Need');
       expect(region.textContent).toBe('Rent moved to Needs.');
+    });
+
+    describe("in the browser's history", () => {
+      /** The flow on its second card. */
+      async function onSecondCard(): Promise<void> {
+        stubViewport(true);
+        await sortable();
+        await openCards('Sort 2 items');
+        await answer('Need');
+        expect(window.history.state).toEqual({ flow: 1 });
+      }
+
+      it('goes back over the steps when the flow closes', async () => {
+        await onSecondCard();
+        await finishLater();
+        await onFirstEntry();
+        expect(cards()).toBeNull();
+      });
+
+      it('goes back again when Forward opens a step of a flow that is closed', async () => {
+        await onSecondCard();
+        await finishLater();
+        await onFirstEntry();
+        const states: unknown[] = [];
+        const listener = () => states.push(window.history.state);
+        window.addEventListener('popstate', listener);
+        window.history.forward();
+        await vi.waitFor(() => {
+          expect(states).toEqual([{ flow: 1 }, null]);
+        });
+        window.removeEventListener('popstate', listener);
+        expect(cards()).toBeNull();
+      });
+
+      it('goes back over the entry of a share link that arrived during the flow too', async () => {
+        await onSecondCard();
+        window.location.hash = '#setup=x';
+        // The entry of the link has the same step.
+        await vi.waitFor(() => {
+          expect(window.history.state).toEqual({ flow: 1 });
+        });
+        expect(itemOnCard()).toBe('Water');
+        await finishLater();
+        await onFirstEntry();
+        expect(window.location.hash).toBe('');
+      });
     });
 
     it('opens the main screen, and says why, when YNAB sends no more items to sort', async () => {
