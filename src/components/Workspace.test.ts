@@ -892,6 +892,21 @@ describe('Workspace', () => {
         expect(window.history.state).toEqual({ flow: 1 });
       }
 
+      it('goes back one step, and no more, while the flow is open', async () => {
+        await onSecondCard();
+        await cardReady();
+        await answer('Need');
+        expect(window.history.state).toEqual({ flow: 2 });
+        window.history.back();
+        await vi.waitFor(() => {
+          expect(itemOnCard()).toBe('Water');
+        });
+        // The card takes input again after 200 ms: enough time for another move.
+        await cardReady();
+        expect(window.history.state).toEqual({ flow: 1 });
+        expect(itemOnCard()).toBe('Water');
+      });
+
       it('goes back over the steps when the flow closes', async () => {
         await onSecondCard();
         await finishLater();

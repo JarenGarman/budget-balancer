@@ -103,6 +103,19 @@ describe('openFlowHistory', () => {
     expect(go).toHaveBeenCalledTimes(2);
   });
 
+  // A new entry can cancel the move, and then the browser sends no event for it.
+  it('takes the next press if a new entry came before the browser moved', async () => {
+    const { flow, onmove, go } = open(1);
+    flow.go(0);
+    flow.push();
+    await settle();
+    expect(onmove).not.toHaveBeenCalled();
+    flow.go(1);
+    expect(go).toHaveBeenCalledTimes(2);
+    await settle();
+    expect(onmove.mock.calls).toEqual([[1]]);
+  });
+
   it('adds the next entry after the one that the browser went back to', async () => {
     const { flow, onmove } = open(3);
     window.history.go(-2);
