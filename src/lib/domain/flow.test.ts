@@ -5,6 +5,7 @@ import {
   answerItem,
   boardPosition,
   deferItem,
+  needsAmount,
   nextStep,
   opensByItself,
   showsBoard,
@@ -212,6 +213,18 @@ describe('showsBoard', () => {
     const none = set(row('a', 'want', false), { unranked: true });
     expect(showsBoard([none], 'want', false)).toBe(false);
     expect(showsBoard([none], 'want', true)).toBe(false);
+  });
+});
+
+describe('needsAmount', () => {
+  it.each([
+    ['a balance goal with no planning amount', balance('a', 'savings'), true],
+    ['a balance goal with a planning amount', balance('a', 'savings', 50_000), false],
+    ['a balance goal with an amount of $0', balance('a', 'savings', 0), false],
+    ['another goal', row('a', 'savings'), false],
+    ['no goal', row('a', 'savings', false), false],
+  ])('of %s', (_, item, expected) => {
+    expect(needsAmount(item)).toBe(expected);
   });
 });
 

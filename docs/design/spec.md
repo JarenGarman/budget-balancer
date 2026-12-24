@@ -362,8 +362,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   to the text "All ranked".
 - **Income step:** the calculator of §5.4. The flow shows it only if the planning income is 0.
 - **Result step:** the split, or "Add income" if there is no income. Below it is a list of what is not
-  finished, each with a button: the unranked items of each group, the items not sorted, and the items
-  with no goal. "Open main screen" closes the flow.
+  finished, each with a button: for each group, the unranked items and the balance goals with no
+  planning amount, then the items not sorted, and the items with no goal. A balance goal with no
+  planning amount counts as $0 in the split. An amount of $0 that the user entered is an answer, so the
+  list does not have that goal. "Open main screen" closes the flow.
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
   "Back" are in view. If the "not saved" message shows, they are below it. A live region says each
   answer, placement and move, and says when YNAB no longer has the items. When the flow closes, the

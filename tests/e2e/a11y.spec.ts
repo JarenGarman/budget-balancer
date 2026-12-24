@@ -176,6 +176,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await seedSetup(page, 0, {
         [RENT_ID]: { ...need, unranked: true },
         [GROCERIES_ID]: { ...need, tier: 'S' },
+        [FUND_ID]: need,
       });
       await connect(page);
       await openCard(page, 'Water (every 2 months, NEED cadence 1 frequency 2)');
@@ -202,6 +203,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
       const result = page.getByRole('region', { name: 'Result' });
       await expect(result).toContainText('Add your income to see the split.');
+      await expect(result).toContainText('Needs: 1 goal with no planning amount');
       await expect(page.locator('.flow [inert]')).toHaveCount(0);
       await expectAccessible(page);
       await result.getByRole('button', { name: 'Add income' }).click();

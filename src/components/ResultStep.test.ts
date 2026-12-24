@@ -26,6 +26,12 @@ function row(id: string, place: Place, setup: Partial<CategorySetup> = {}): Cate
   });
 }
 
+/** A balance goal, which counts as $0 until it has a planning amount. */
+const balance = (id: string, place: Place, setup: Partial<CategorySetup> = {}): CategoryRow => ({
+  ...row(id, place, setup),
+  goal: { kind: 'balance', reason: 'target-balance', target: milli(900_000), snoozed: false },
+});
+
 const noGoal = (id: string): CategoryRow => ({ ...row(id, 'untagged'), goal: { kind: 'none' } });
 
 function split(income: number): Split {
@@ -80,6 +86,48 @@ describe('ResultStep', () => {
     await press('Sort 1 item');
     await press('Sort 2 items with no goal');
     expect(onsort.mock.calls).toEqual([['goals'], ['no-goals']]);
+  });
+
+  it('lists the goals of each group that have no planning amount', async () => {
+    const { onrank } = open([
+      balance('a', 'need'),
+      balance('b', 'savings'),
+      balance('c', 'savings'),
+      balance('d', 'savings', { planningMonthly: milli(50_000) }),
+      row('e', 'want'),
+      balance('f', 'excluded'),
+    ]);
+    expect(todo()).toEqual([
+      'Needs: 1 goal with no planning amount',
+      'Savings: 2 goals with no planning amount',
+    ]);
+    await press('Add amount for Needs');
+    await press('Add amounts for Savings');
+    expect(onrank.mock.calls).toEqual([['need'], ['savings']]);
+  });
+
+  it('takes a planning amount of $0 as an answer', () => {
+    open([balance('a', 'savings', { planningMonthly: milli(0) })]);
+    expect(screen.queryByRole('list', { name: 'Not finished' })).toBeNull();
+  });
+
+  it('gives a group with items to rank and a missing amount two buttons with different names', async () => {
+    const { onrank } = open([
+      row('a', 'savings', { unranked: true }),
+      balance('b', 'savings', { unranked: true }),
+      row('c', 'want', { unranked: true }),
+      row('d', 'untagged'),
+    ]);
+    // The lines of a group are together, in the order of the boards.
+    expect(todo()).toEqual([
+      'Wants: 1 to rank',
+      'Savings: 1 to rank',
+      'Savings: 1 goal with no planning amount',
+      '1 item not sorted yet',
+    ]);
+    await press('Rank Savings');
+    await press('Add amount for Savings');
+    expect(onrank.mock.calls).toEqual([['savings'], ['savings']]);
   });
 
   it('says how many items with a goal are in no group', () => {
