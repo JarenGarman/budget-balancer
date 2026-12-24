@@ -1,5 +1,9 @@
 # Sort and Rank Implementation Plan
 
+> **Archived 2026-12-24.** All 5 tasks are done. Do not add to this file. Its workflow rules and its
+> instructions for agentic workers no longer apply: see `CLAUDE.md`. Later decisions are in the spec,
+> the ADRs and the PR descriptions.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A user sorts each item one time, ranks each group on a tier board, and uses the same boards on
