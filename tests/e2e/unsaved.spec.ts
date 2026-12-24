@@ -486,15 +486,24 @@ test('the item panel does not cover the question on a low phone screen', async (
   await page.getByRole('button', { name: 'Switch plan' }).click();
   await expectAsked(page, SWITCH, failed(page));
   await expectInView(page.getByRole('button', { name: 'Switch and lose changes' }));
+});
 
-  // "Switch plan" is half under the message when "Stay" gives it the focus.
+test('"Stay" does not leave "Switch plan" under the message', async ({ page }) => {
+  await mockYnab(page);
+  await connect(page);
+  await page.getByRole('button', { name: 'Household' }).click();
+  await refuseWrites(page);
+  await answerCard(page, 'Want');
   const switchPlan = page.getByRole('button', { name: 'Switch plan' });
-  const edge = await failed(page).evaluate((e) => e.getBoundingClientRect().bottom);
-  await switchPlan.evaluate((element, y) => {
-    const { top, height } = element.getBoundingClientRect();
-    window.scrollBy(0, top + height / 2 - y);
-  }, edge);
-  expect(await roomBelow(failed(page), switchPlan)).toBeLessThan(0);
+  await switchPlan.click();
+  await expectAsked(page, SWITCH, failed(page));
+
+  // The user scrolls until "Switch plan" is above the screen. The page then gets shorter when the
+  // question closes, and WebKit does not scroll far enough to the focused button.
+  await switchPlan.evaluate((element) => {
+    window.scrollBy(0, element.getBoundingClientRect().bottom + 30);
+  });
+  await expect(switchPlan).not.toBeInViewport();
   await page.getByRole('button', { name: 'Stay' }).click();
   await expect(switchPlan).toBeFocused();
   await expectBelow(switchPlan, failed(page));
@@ -512,8 +521,10 @@ async function doubleTapStay(page: Page, target: Locator): Promise<() => Promise
     if (box === null) throw new Error('the button is not on the page');
     return [box.x + box.width / 2, box.y + box.height / 2];
   };
-  // Where `target` is after the question closes.
+  // Where `target` is after the question closes. A click on "Stay" scrolls the page while it waits for
+  // the button, so the button must be ready first.
   await switchPlan.click();
+  await expectSettled(page);
   await stay.click();
   await expectSettled(page);
   const place = await middle(target);

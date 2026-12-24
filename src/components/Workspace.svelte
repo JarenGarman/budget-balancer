@@ -376,14 +376,18 @@
   /** Whether the item panel or the flow can go away: see `trackRefusedAmount`. */
   const canLeave = () => itemPanel?.canLeave() !== false && flowView?.canLeave() !== false;
 
+  /** For a focus that moves after a press: `onFocusIn` does not scroll then. */
+  function uncoverFocused(): void {
+    if (document.activeElement !== null) uncover(document.activeElement);
+  }
+
   /** Leaves the plan or the page. If the store asks first, the focus moves to the question. */
   async function leave(action: () => void): Promise<void> {
     action();
     await tick();
     if (question === null) return;
     question.focusStay();
-    // Not left to `onFocusIn`: after a press, "Stay" does not match `:focus-visible`.
-    if (document.activeElement !== null) uncover(document.activeElement);
+    uncoverFocused();
   }
 
   // What is below the question moves up when it closes. The second tap of a double tap on "Stay"
@@ -398,6 +402,7 @@
     store.stay();
     await tick();
     opener?.focus();
+    uncoverFocused();
   }
 
   // The main screen opens where the flow was, so the second tap of a double tap would press what is
