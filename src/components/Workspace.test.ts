@@ -962,6 +962,9 @@ describe('Workspace', () => {
         expect(panel('Rank items')).toBeTruthy();
         expect(screen.getByRole('textbox', { name: /^Planning amount for Fund/ })).toBeTruthy();
         expect(twice()).toEqual([]);
+        await vi.waitFor(() => {
+          expect(item('Next: Income').getAttribute('aria-disabled')).toBe('false');
+        });
         await fireEvent.click(item('Next: Income'));
         await commitText(screen.getByRole('textbox', { name: /^Net pay for Pay/ }), '1000');
         expect(twice()).toEqual([]);

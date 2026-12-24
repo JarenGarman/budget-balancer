@@ -44,6 +44,19 @@ const step = (page: Page, name: 'Rank items' | 'Income' | 'Result'): Locator =>
 
 const QUESTION = /Which would you protect most\?$/;
 
+/**
+ * Opens the first board from the main screen. The run of the items with no goal is the shortest way:
+ * it has one card.
+ */
+async function openBoard(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /with no goal$/ }).click();
+  await expect(sortCard(page)).toBeVisible();
+  while ((await sortCard(page).count()) > 0) {
+    await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
+  }
+  await expect(step(page, 'Rank items')).toBeVisible();
+}
+
 /** Ranks every item of the open board in the tier, and gives how many. */
 async function rankAll(board: Locator, tier: 'S' | 'A' | 'B' | 'C' | 'D'): Promise<number> {
   const button = board.getByRole('button', { name: new RegExp(`^Tier ${tier} for `) });
@@ -57,12 +70,20 @@ async function rankAll(board: Locator, tier: 'S' | 'A' | 'B' | 'C' | 'D'): Promi
   return placed;
 }
 
-/** Two presses on one place, as near to each other as a double tap. */
-async function doubleTap(page: Page, target: Locator, hasTouch: boolean): Promise<void> {
+/**
+ * Two presses on one place, as near to each other as a double tap. `across` is where on the target,
+ * from 0 (its left edge) to 1.
+ */
+async function doubleTap(
+  page: Page,
+  target: Locator,
+  hasTouch: boolean,
+  across = 0.5,
+): Promise<void> {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   if (box === null) throw new Error('the button is not on the page');
-  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const [x, y] = [box.x + box.width * across, box.y + box.height / 2];
   if (hasTouch) {
     await page.touchscreen.tap(x, y);
     await page.touchscreen.tap(x, y);
@@ -245,6 +266,94 @@ test('a double tap acts on one step, up to the main screen', async ({ page, hasT
   await expect(page.locator('body')).toHaveAttribute('data-presses', 'Open main screen');
 });
 
+test('a double tap on "Move to…" or "Cancel" moves nothing and stays on the board', async ({
+  page,
+  hasTouch,
+}) => {
+  await mockYnab(page);
+  await seedSetup(page, 0, { [RENT_ID]: { ...need, unranked: true } });
+  await connect(page);
+  await openBoard(page);
+  const board = step(page, 'Rank items');
+  const move = board.getByRole('button', { name: 'Move to…' });
+  const places = board.getByRole('group', { name: /^Move Rent/ });
+  const ready = () => expect(board.locator('[inert], [aria-disabled="true"]')).toHaveCount(0);
+  // Another place is under each part of the button.
+  for (const across of [0.1, 0.5, 0.9]) {
+    await ready();
+    await doubleTap(page, move, hasTouch, across);
+    await expect(places).toBeFocused();
+    await ready();
+    await expect(places).toBeFocused();
+    await expect(board.getByRole('button', { name: RENT, exact: true })).toBeVisible();
+
+    // The second press can move the focus, because it is on another button or on none.
+    await doubleTap(page, places.getByRole('button', { name: 'Cancel' }), hasTouch, across);
+    await expect(move).toBeVisible();
+    await ready();
+    await expect(move).toBeVisible();
+    await expect(places).toHaveCount(0);
+  }
+  await move.click();
+  await places.getByRole('button', { name: 'Cancel' }).click();
+  await expect(move).toBeFocused();
+});
+
+test('a double tap on an item that the controls then cover does not place it', async ({
+  page,
+  hasTouch,
+}) => {
+  const ynab = await mockYnab(page);
+  const ids = Array.from(
+    { length: 40 },
+    (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
+  );
+  ids.forEach((id, i) => {
+    ynab.addCategory(id, `Item ${String(i + 1)}`);
+  });
+  await seedSetup(page, 0, {
+    [RENT_ID]: { ...need, unranked: true },
+    ...Object.fromEntries(ids.map((id) => [id, need])),
+  });
+  await page.setViewportSize({ width: 402, height: 640 });
+  await connect(page);
+  await openBoard(page);
+  const board = step(page, 'Rank items');
+  const ready = () => expect(board.locator('[inert], [aria-disabled="true"]')).toHaveCount(0);
+  await board.getByRole('button', { name: `Tier S for ${RENT}` }).click();
+  // The controls are low while no item is selected.
+  await expect(board.getByRole('heading', { name: 'All ranked' })).toBeVisible();
+  await ready();
+  // Scroll until only the top 8 px of an item shows above the controls, then press there.
+  const at = await board
+    .getByRole('button', { name: 'Item 21', exact: true })
+    .evaluate((item: HTMLElement) => {
+      const controls = document.querySelector('.flow .controls') ?? item;
+      const top = (element: Element) => element.getBoundingClientRect().top;
+      // Two times: the controls can move with the first scroll.
+      for (let i = 0; i < 2; i += 1) window.scrollBy(0, top(item) - top(controls) + 8);
+      return { x: item.getBoundingClientRect().left + 20, y: top(item) + 4 };
+    });
+  if (hasTouch) {
+    await page.touchscreen.tap(at.x, at.y);
+    await page.touchscreen.tap(at.x, at.y);
+  } else {
+    await page.mouse.dblclick(at.x, at.y);
+  }
+  await expect(board.getByRole('heading', { name: 'Item 21', exact: true })).toBeVisible();
+  await ready();
+  // This is the case to test: a tier button is now where the presses were.
+  const under = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.hasAttribute('aria-pressed'),
+    at,
+  );
+  expect(under).toBe(true);
+  await expect(board.getByRole('button', { name: 'Tier B for Item 21' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
 test('fits a small screen, and the controls never cover the focused item', async ({ page }) => {
   const ynab = await mockYnab(page);
   const ids = Array.from(
@@ -262,11 +371,7 @@ test('fits a small screen, and the controls never cover the focused item', async
   );
   await page.setViewportSize({ width: 320, height: 640 });
   await connect(page);
-  await page.getByRole('button', { name: /with no goal$/ }).click();
-  await expect(sortCard(page)).toBeVisible();
-  while ((await sortCard(page).count()) > 0) {
-    await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
-  }
+  await openBoard(page);
   const overflow = (): Promise<number> =>
     page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -287,6 +392,7 @@ test('fits a small screen, and the controls never cover the focused item', async
   // With the keyboard, because the page scrolls an item clear only for keyboard focus.
   await items.first().press('Enter');
   await expect(board.getByRole('heading', { name: 'Item 1', exact: true })).toBeFocused();
+  await expect(page.locator('.flow [inert]')).toHaveCount(0);
   for (let at = 0; at < 30; at += 1) {
     await items.nth(at).focus();
     const room = await controls.evaluate(

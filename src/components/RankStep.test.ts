@@ -274,6 +274,46 @@ describe('RankStep', () => {
     expect(store.setup?.categories.water).toMatchObject({ unranked: true });
   });
 
+  it('moves one item for a double tap', async () => {
+    const { store, onnext } = await open([PHONE, WATER]);
+    await press('Move to…');
+    await fireEvent.click(button('Wants'));
+    for (const name of ['Next: Wants', 'Tier B for Water', 'Move to…']) {
+      await fireEvent.click(button(name));
+    }
+    expect(onnext).not.toHaveBeenCalled();
+    expect(store.setup?.categories.water).toMatchObject({ tag: 'need', unranked: true });
+    expect(screen.queryByRole('group', { name: /^Move/ })).toBeNull();
+  });
+
+  // "Next" can be where "Cancel" was.
+  it('does not go on for a double tap on Cancel, and has the focus on "Move to…"', async () => {
+    const { onnext } = await open([PHONE]);
+    await press('Move to…');
+    await fireEvent.click(button('Cancel'));
+    await fireEvent.click(button('Next: Wants'));
+    await fireEvent.click(button('Move to…'));
+    expect(onnext).not.toHaveBeenCalled();
+    expect(screen.queryByRole('group', { name: /^Move/ })).toBeNull();
+    expect(document.activeElement).toBe(button('Move to…'));
+    // An inert element cannot take the focus in a browser. In jsdom it can.
+    expect(isInert(button('Move to…'))).toBe(false);
+    await wait();
+    await press('Next: Wants');
+    expect(onnext).toHaveBeenCalledOnce();
+  });
+
+  // The controls can become higher and cover the item.
+  it('selects an item for a double tap, and does not place it', async () => {
+    const { store } = await open([RENT], { rent: { tier: 'S' } });
+    await fireEvent.click(button('Rent'));
+    await fireEvent.click(button('Tier B for Rent'));
+    expect(store.setup?.categories.rent).toMatchObject({ tier: 'S' });
+    await wait();
+    await press('Tier B for Rent');
+    expect(store.setup?.categories.rent).toMatchObject({ tier: 'B' });
+  });
+
   it('takes no input except on the heading for a moment after it opens', async () => {
     await openNow([PHONE]);
     const closed = (name: string) =>

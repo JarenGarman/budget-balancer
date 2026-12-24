@@ -49,8 +49,8 @@
   /** The item whose "Move to…" is open. An ID, so that the choice never applies to another item. */
   let movingId = $state<string | null>(null);
 
-  // Starts with the step and after each change of the selected item, so that the second tap of a
-  // double tap does not act on the next step or on the next item.
+  // Starts with the step and after each press that changes the controls, so that the second tap of a
+  // double tap does not act on the next step, on another item or on another button.
   const guard = createTapGuard();
   guard.start();
 
@@ -66,6 +66,8 @@
   function select(id: string): void {
     picked = id;
     movingId = null;
+    // The controls can become higher and cover the item.
+    guard.start();
     // A live region says only a change, and the same text can come again.
     announce('');
     void focusTitle();
@@ -92,6 +94,7 @@
 
   async function cancelMove(): Promise<void> {
     movingId = null;
+    guard.start();
     await tick();
     moveButton?.focus();
   }
@@ -166,20 +169,29 @@
         }}
       />
     {:else}
-      <div class="buttons" inert={!guard.ready}>
+      <!-- `aria-disabled` and not `inert`, because "Move to…" takes the focus after "Cancel". -->
+      <div class="buttons">
         {#if selected !== null}
           {@const { id } = selected}
           <button
             type="button"
             bind:this={moveButton}
+            aria-disabled={!guard.ready}
             onclick={() => {
-              movingId = id;
+              if (guard.ready) movingId = id;
             }}
           >
             Move to…
           </button>
         {/if}
-        <button type="button" class={['next', { primary: unranked.length === 0 }]} onclick={onnext}>
+        <button
+          type="button"
+          class={['next', { primary: unranked.length === 0 }]}
+          aria-disabled={!guard.ready}
+          onclick={() => {
+            if (guard.ready) onnext();
+          }}
+        >
           {nextLabel}
         </button>
       </div>

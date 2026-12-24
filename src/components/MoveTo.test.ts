@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Tag } from '../lib/domain/types';
 import MoveTo from './MoveTo.svelte';
+import { isInert } from './test-fixtures';
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function renderMove(from: Tag) {
   const onmove = vi.fn();
@@ -21,6 +27,21 @@ describe('MoveTo', () => {
     renderMove(from);
     expect(choices()).toEqual(expected);
     expect(screen.getByRole('group', { name: 'Move Vacation to' })).toBeTruthy();
+  });
+
+  // It opens where the button "Move to…" was.
+  it('takes no input for a moment after it opens, and has the focus', async () => {
+    vi.useFakeTimers();
+    renderMove('need');
+    const closed = () => screen.getAllByRole('button').map(isInert);
+    expect(closed()).toEqual([true, true, true, true]);
+    const group = screen.getByRole('group');
+    expect(document.activeElement).toBe(group);
+    // An inert element cannot take the focus in a browser. In jsdom it can.
+    expect(isInert(group)).toBe(false);
+    vi.advanceTimersByTime(200);
+    await tick();
+    expect(closed()).toEqual([false, false, false, false]);
   });
 
   it('passes up the chosen place', async () => {

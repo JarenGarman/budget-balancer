@@ -315,9 +315,12 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
   "Back" are in view. A live region says each answer, placement and move, and says when YNAB no longer
   has the items. When the flow closes, the focus moves to the plan name.
-- Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A card and a
-  tier button ignore an Enter key that is held down. Thus a double tap acts on one item only. The buttons do not change their look for
-  that time. The main screen also ignores input for the first 200 ms after the flow closes.
+- Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A tier board
+  does so again after each press that changes its controls: a selected item, a placement, a move and a
+  cancelled move. The places of "Move to…" do so when they open, also in the item panel. A card and a
+  tier button ignore an Enter key that is held down. Thus a double tap acts on one item only. The
+  buttons do not change their look for that time. The main screen also ignores input for the first
+  200 ms after the flow closes.
 - An amount that a step refuses does not go away without a message. If the press that leaves the step is
   what shows the error, the step stays open. The next press drops the amount.
 - A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
