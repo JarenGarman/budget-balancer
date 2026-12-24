@@ -131,8 +131,9 @@ YNAB category notes (more manual, and the income setup would still need a file).
   the math.
 - Excluded categories (for example the summer-pay smoothing fund) are listed but left
   out of the percentages.
-- The user tags an untagged category in the Untagged list. "Move to…" in the item panel (§5.10)
-  changes the tag of a tagged category. It offers the other groups and Excluded, but not Untagged.
+- The user tags untagged categories on sort cards, one at a time. "Move to…" in the item panel
+  changes the tag of a tagged category (both in §5.10). It offers the other groups and Excluded, but
+  not Untagged.
 
 ### 5.3 Goal → monthly amount
 
@@ -149,7 +150,7 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 | TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                                                                                                                                   |
 | No goal                                                                  | $0, listed                                                                                                                                                                                                                                       |
 
-- Snoozed goals count normally. The Untagged list and the item panel (§5.10) show a "Snoozed" badge;
+- Snoozed goals count normally. The sort card and the item panel (§5.10) show a "Snoozed" badge;
   the boards do not.
 - A goal whose data cannot be read (no target amount, a negative target, a TBD with no date,
   or a dated goal with no months left) is treated like a TB goal and flagged with the reason.
@@ -274,6 +275,29 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   focused control scrolls clear of it; thumb-sized controls; respects safe areas.
 - **Desktop:** three group columns side by side; summary and change list in a side
   panel; full keyboard operation (tab through items and controls, type amounts).
+- **Sort cards:** the main screen has the button "Sort 12 items" for the untagged items with a goal, and
+  "Sort 5 items with no goal" for the others. Each button shows only if it has items. It opens a flow
+  in place of the main screen, with one card for each item, in the order that YNAB sends. The plan name
+  and the messages stay above the card.
+- A card shows the YNAB group, the name, the goal and the "Snoozed" badge. It shows a monthly amount
+  only if the item has one and its goal is not a monthly goal.
+- The answers are Need, Want, Savings and Excluded. An answer saves the tag at once and opens the next
+  card. "Decide later" saves nothing and puts the item at the end, one time. If the user chooses it
+  again for the same item, the item stays untagged.
+- "Back" opens the card before, with the saved answer marked. It erases nothing. It is not on the first
+  card. The answer that an item already has changes neither its tier nor its lock.
+- "Finish later" opens the main screen, and so does the last card after an answer or "Decide later".
+  The main screen keeps text that the user did not save, with its error. The flow does not save its
+  position. An item that YNAB no longer sends is skipped. If no item is left, the main screen opens.
+  It also opens if the user accepts a shared setup.
+- When a card opens, the focus moves to the item's name, and the page scrolls so that the position and
+  "Back" are in view. A live region says each answer, and says when
+  YNAB no longer has the items. When the flow closes, the focus moves to the plan name.
+- A card ignores its answers and "Decide later" for the first 200 ms, and ignores an Enter key that is
+  held down. Thus a double tap answers for one item only. The buttons have `aria-disabled="true"` for
+  that time and do not change their look. The main screen also ignores input for the first 200 ms after
+  the flow closes.
+- A card moves in for 200 ms, but not with `prefers-reduced-motion: reduce`.
 - **Item panel:** an item on a board, or in the Excluded row, is a button that opens the panel. The
   panel has the goal, the tier and lock buttons, "New goal", "Minimum", "Move to…" and "Close". For an
   excluded item, or one that suggestions cannot change, it has only the goal, "Move to…" and "Close".

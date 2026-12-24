@@ -184,6 +184,38 @@ export async function openItem(page: Page, name: string): Promise<Locator> {
   return panel;
 }
 
+/** The answers of a sort card. */
+export type Answer = 'Need' | 'Want' | 'Savings' | 'Excluded';
+
+/** The open sort card. */
+export function sortCard(page: Page): Locator {
+  return page.getByRole('region', { name: 'Sort items' });
+}
+
+/**
+ * Opens the sort cards of the items with a goal, and goes to the card of the item `name` with
+ * "Decide later". The click waits while the card ignores input (`aria-disabled`).
+ */
+export async function openCard(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: /^Sort \d+ items?$/ }).click();
+  const heading = sortCard(page).getByRole('heading');
+  await expect(heading).toBeFocused();
+  while ((await heading.textContent())?.trim() !== name) {
+    const position = await sortCard(page)
+      .getByText(/^Item \d+ of \d+$/)
+      .textContent();
+    await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
+    await expect(sortCard(page).getByText(position ?? '', { exact: true })).toHaveCount(0);
+  }
+}
+
+/** Chooses an answer on the open sort card. */
+export async function answerCard(page: Page, answer: Answer): Promise<void> {
+  await sortCard(page)
+    .getByRole('button', { name: new RegExp(`^${answer}`) })
+    .click();
+}
+
 /**
  * Saves a setup for the Household plan with `monthlyIncome` milliunits of income a month and the
  * given category settings, and opens that plan on connect. Call after `mockYnab`.

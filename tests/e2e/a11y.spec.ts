@@ -7,7 +7,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { encodeShareFragment } from '../../src/lib/setup/share';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, openItem, seedSetup, test } from './fixtures';
+import {
+  answerCard,
+  connect,
+  expect,
+  HOUSEHOLD_ID,
+  mockYnab,
+  openItem,
+  seedSetup,
+  sortCard,
+  test,
+} from './fixtures';
 import { milli } from '../../src/lib/money';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
@@ -137,6 +147,24 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page);
 
       await openItem(page, 'Coffee (no goal)');
+      await expectAccessible(page);
+    });
+
+    test('a sort card, open and with its answer marked', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 1_000_000);
+      await connect(page);
+      await page.getByRole('button', { name: 'Sort 13 items' }).click();
+      await answerCard(page, 'Want');
+      const back = sortCard(page).getByRole('button', { name: 'Back' });
+      const later = sortCard(page).getByRole('button', { name: 'Decide later' });
+      await expect(back).toBeVisible();
+      await expect(later).toHaveAttribute('aria-disabled', 'false');
+      await expectAccessible(page);
+
+      await back.click();
+      await expect(sortCard(page).getByRole('button', { pressed: true })).toContainText('Want');
+      await expect(later).toHaveAttribute('aria-disabled', 'false');
       await expectAccessible(page);
     });
 

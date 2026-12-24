@@ -1,6 +1,17 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { connect, expect, HOUSEHOLD_ID, mockYnab, openItem, seedSetup, test } from './fixtures';
+import {
+  answerCard,
+  connect,
+  expect,
+  HOUSEHOLD_ID,
+  mockYnab,
+  openCard,
+  openItem,
+  seedSetup,
+  test,
+  type Answer,
+} from './fixtures';
 
 /**
  * Saves a setup with $10,000 a month of income for the Household plan, and opens that plan on
@@ -33,8 +44,14 @@ async function seedIncome(page: Page): Promise<void> {
   }, HOUSEHOLD_ID);
 }
 
-async function tag(page: Page, category: string, group: string): Promise<void> {
-  await page.getByRole('combobox', { name: `Group for ${category}` }).selectOption(group);
+/** Sorts one category on its card, and goes back to the main screen. */
+async function tag(page: Page, category: string, answer: Answer): Promise<void> {
+  await openCard(page, category);
+  await answerCard(page, answer);
+  const finish = page.getByRole('button', { name: 'Finish later' });
+  // The flow closes by itself after the last item.
+  if ((await finish.count()) > 0) await finish.click();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
 }
 
 test('tagging categories updates the split', async ({ page }) => {
@@ -89,12 +106,15 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary).toContainText('Unplanned');
 
+  // WebKit's Tab order has only the fields, so open the two sections that have them.
+  await page.getByRole('button', { name: /^Income/ }).click();
+  await page.getByRole('button', { name: /^Setup/ }).click();
   // Scroll to the end, then Shift+Tab back up through the controls; each one the browser scrolls
   // into view must not sit under the summary, which is pinned to the top on phones.
   await page.evaluate(() => {
     window.scrollTo(0, document.body.scrollHeight);
   });
-  await page.getByRole('combobox').last().focus();
+  await page.getByRole('textbox').last().focus();
   for (let step = 0; step < 40; step += 1) {
     await page.keyboard.press('Shift+Tab');
     const state = await page.evaluate(() => {
