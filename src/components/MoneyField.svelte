@@ -5,8 +5,9 @@
   changes nothing. Rejected text stays until `value` changes, and is saved once `validate`
   allows it (see CommittedInput).
 
-  With no amount (`null`) the field is empty and not `0`: a browser reports no change when the user
-  types the text that the field already shows, so a `0` there could not be saved.
+  With no amount (`null`) the field is empty, and empty text is not an error. The field does not show
+  `0`, because the user could then not enter 0. A browser reports no change if the new text is the
+  same as the old text.
 -->
 <script lang="ts">
   import type { Milli } from '../lib/domain/types';

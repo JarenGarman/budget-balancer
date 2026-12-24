@@ -158,7 +158,7 @@ Every goal is converted to a **monthly equivalent** in milliunits:
 | Every 2–11 months (cadence 3–12)                                         | target ÷ (cadence − 1)                                                                                                                                                                                                                           |
 | Every 2 years (cadence 14)                                               | target ÷ 24                                                                                                                                                                                                                                      |
 | TBD, or NEED with a target date and no repeat                            | (`goal_target` − funded before this month) ÷ `goal_months_to_budget`, never below 0, where funded before this month = `goal_overall_funded` − this month's `budgeted`, never below 0 — this month's requirement, independent of what is assigned |
-| TB (balance, no date)                                                    | no natural monthly rate: shown as $0 with a flag; the user may enter a planning monthly amount                                                                                                                                                   |
+| TB (balance, no date)                                                    | no natural monthly rate: counts as $0, with a flag, until the user enters a planning monthly amount                                                                                                                                              |
 | No goal                                                                  | $0, listed                                                                                                                                                                                                                                       |
 
 - Snoozed goals count normally. The sort card and the item panel (§5.10) show a "Snoozed" badge;
@@ -362,10 +362,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   to the text "All ranked".
 - **Income step:** the calculator of §5.4. The flow shows it only if the planning income is 0.
 - **Result step:** the split, or "Add income" if there is no income. Below it is a list of what is not
-  finished, each with a button: for each group, the unranked items and the balance goals with no
-  planning amount, then the items not sorted, and the items with no goal. A balance goal with no
-  planning amount counts as $0 in the split. An amount of $0 that the user entered is an answer, so the
-  list does not have that goal. "Open main screen" closes the flow.
+  finished, and each line has a button. For each group, the list has the unranked items and the balance
+  goals with no planning amount. Then it has the items not sorted, and the items with no goal. A balance
+  goal with no planning amount counts as $0 in the split. An amount of $0 that the user entered is an
+  answer, so the list does not have that goal. "Open main screen" closes the flow.
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
   "Back" are in view. If the "not saved" message shows, they are below it. A live region says each
   answer, placement and move, and says when YNAB no longer has the items. When the flow closes, the
