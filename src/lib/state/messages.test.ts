@@ -124,8 +124,8 @@ describe('notSavedMessages', () => {
     ['a paused save', none, setup, [paused('setup')]],
     ['two paused saves', none, both, [paused('setup and preview')]],
     ['one of each', setup, preview, [failed('setup change'), paused('preview')]],
-    // "Replace saved data" was the save that failed.
-    ['a failed save of a paused entry', setup, setup, [failed('setup change')]],
+    // The next change does not try the save again: only "Replace saved data" does.
+    ['a failed save of a paused entry', setup, setup, [failed('setup change'), paused('setup')]],
   ])('describes %s', (_, unsaved, waiting, texts) => {
     expect(notSavedMessages(unsaved, waiting)).toEqual(texts);
   });

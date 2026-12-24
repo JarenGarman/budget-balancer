@@ -309,7 +309,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   scroll position. On phones it takes the place of the pinned summary, which then scrolls with the page.
 - The message has a text for each cause. If a save failed, it says that a reload loses the change. If the
   saved data could not be read, it says to choose "Replace saved data" at the top of the page. That text
-  shows from the first change that is not saved. The message goes away when the changes are saved.
+  shows from the first change that is not saved. If "Replace saved data" fails, both texts show. The
+  message goes away when the changes are saved.
 - The message does not cover the control that has the focus, also when the message appears. The summary
   does not cover it when it comes back. The docked controls leave room for the message and an item.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps

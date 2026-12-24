@@ -82,14 +82,12 @@ export function unsavedMessage(unsaved: Unsaved): string | null {
 /**
  * The texts of the message that stays in view while changes are not saved: one for the saves that
  * failed, and one for the saves that wait for "Replace saved data" (`paused`). Empty when all changes
- * are saved. An entry in both has only the first text, because "Replace saved data" is what failed.
+ * are saved. An entry can have both texts: the app does not try its save again until the user chooses
+ * "Replace saved data".
  */
 export function notSavedMessages(unsaved: Unsaved, paused: Unsaved): string[] {
   const failed = unsavedMessage(unsaved);
-  const waiting = entryNames({
-    setup: paused.setup && !unsaved.setup,
-    preview: paused.preview && !unsaved.preview,
-  });
+  const waiting = entryNames(paused);
   return [
     ...(failed === null
       ? []
