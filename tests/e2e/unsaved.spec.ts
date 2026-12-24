@@ -6,39 +6,19 @@ import {
   expect,
   finishLater,
   HOUSEHOLD_ID,
+  LONG_NAME,
   mockYnab,
+  need,
   openBoard,
   openItem,
+  openLongBoard,
   seedSetup,
   sortCard,
   test,
 } from './fixtures';
 
-const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
 /** The flow shows a board only if it has an unranked item. */
 const unranked = { ...need, unranked: true } as const;
-
-const LONG_NAME = 'Household'.repeat(7).slice(0, 60);
-
-/** Opens the main screen with 40 items on the Needs board. */
-async function openLongBoard(
-  page: Page,
-  item: Record<string, unknown> = need,
-  prepare: (page: Page) => Promise<void> = () => Promise.resolve(),
-): Promise<void> {
-  const ynab = await mockYnab(page);
-  const ids = Array.from(
-    { length: 40 },
-    (_, i) => `00000000-0000-4000-8000-${String(9000 + i).padStart(12, '0')}`,
-  );
-  ids.forEach((id, i) => {
-    ynab.addCategory(id, i === 20 ? LONG_NAME : `Item ${String(i + 1)}`);
-  });
-  await seedSetup(page, 10_000_000, Object.fromEntries(ids.map((id) => [id, item])));
-  await prepare(page);
-  await connect(page);
-  await expect(page.getByRole('button', { name: 'Item 40', exact: true })).toBeVisible();
-}
 
 /**
  * Makes the browser's storage refuse each write from now on, as it does when it is full. Gives a

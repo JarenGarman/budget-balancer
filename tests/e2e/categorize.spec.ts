@@ -7,6 +7,7 @@ import {
   finishLater,
   HOUSEHOLD_ID,
   mockYnab,
+  need,
   openCard,
   openItem,
   seedSetup,
@@ -140,7 +141,6 @@ test('keeps a focused control clear of the pinned summary (WCAG 2.4.11)', async 
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const GROCERIES = 'Groceries (weekly, cadence 2)';
-const need = { tag: 'need', tier: 'B', locked: false, minimumPerPeriod: 0 } as const;
 
 test('saves a minimum typed in the goal’s own period', async ({ page }) => {
   await mockYnab(page);
