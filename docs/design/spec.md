@@ -300,8 +300,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   the user did not save, with its error. The flow closes if the user accepts a shared setup.
 - The browser's Back does the same as "Back" (ADR 0021). One card is one step, and one board is one
   step. On the first step, the browser's Back leaves the app. The browser's Forward opens the next step
-  again, until the user gives an answer. When the flow closes, and after a reload, the app goes back over
-  the steps in the browser's history. The next browser Back then leaves the app at once.
+  again, until the user gives an answer. The browser's Back goes back at most 40 steps, and then leaves
+  the app. "Back" goes back to the first step. When the flow closes, and after a reload, the app goes back
+  over the steps in the browser's history. The next browser Back then leaves the app at once.
 - A share link that opens during the flow adds one entry to the browser's history. The step stays, and
   the next Back shows it one more time. This also occurs if YNAB no longer sends any earlier item.
 - **Sort cards:** there is one card for each item, in the order that YNAB sends. A card shows the YNAB
@@ -382,8 +383,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   both even if one fails), cancels any YNAB request and signs out. The app's other open tabs
   are told over a `BroadcastChannel`, even if the deletion did not finish, and do the same. The
   Connect screen then says the data was deleted, but not in a tab that was told of a deletion that
-  did not finish. The step numbers in the tab's history are not deleted. If a storage fails, because the browser refuses or because of a bug, the app says
-  the deletion did not finish and offers it again (ADR 0017).
+  did not finish. If a storage fails, because the browser refuses or because of a bug, the app says
+  the deletion did not finish and offers it again (ADR 0017). The step numbers in the tab's history
+  are not deleted.
 
 ## 6. Left to the builder
 

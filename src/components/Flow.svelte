@@ -68,7 +68,7 @@
    * next answer. `null` is a card of a run that is over.
    */
   let visited = $state.raw<readonly (Step | null)[]>(first === null ? [] : [first]);
-  /** The index of the open step. The browser's history has the same number in its entry. */
+  /** The index of the open step. */
   let depth = $state(0);
   let step = $derived(visited[depth] ?? null);
 
@@ -208,17 +208,24 @@
   function onmove(to: number): void {
     // Also after a share link: its entry has the same step.
     if (to === depth) return;
+    const focused = document.activeElement;
     if (!commitField()) {
       flowHistory.go(depth);
-    } else if (canOpen(to)) {
+      return;
+    }
+    if (canOpen(to)) {
       depth = to;
       // A live region says only a change, and the same answer can come again.
       announce('');
-    } else if (to > 0) {
+      return;
+    }
+    // The open step can stay, and then nothing else gives the focus back (WCAG 2.2 SC 2.4.3).
+    if (focused instanceof HTMLElement) focused.focus({ preventScroll: true });
+    if (to > 0) {
       flowHistory.go(Math.max(lastBefore(to), 0));
     } else {
-      // No earlier step is left, so the open one is now the first.
-      visited = [step];
+      // The browser is on the first entry. The first step that can still open takes it.
+      visited = visited.slice(visited.findIndex((_, i) => canOpen(i)));
       depth = 0;
     }
   }

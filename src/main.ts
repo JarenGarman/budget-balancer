@@ -6,6 +6,7 @@ import { readClientId } from './lib/config/config';
 import { createAppStore } from './lib/state/app.svelte';
 import { openStorage } from './lib/state/browser';
 import { boot, shareLinkArrived } from './lib/state/boot';
+import { clearFlowHistory } from './lib/state/flow-history';
 import { createYnabClient } from './lib/ynab/client';
 
 const FORGET_CHANNEL = 'budget-balancer';
@@ -58,6 +59,11 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
   void boot(store, window.location, window.history);
   window.addEventListener('hashchange', () => {
     void shareLinkArrived(store, window.location, window.history);
+  });
+  // Here and not in a component, because the browser can arrive on an entry of the flow while any
+  // screen shows, also while the plan loads.
+  window.addEventListener('popstate', () => {
+    clearFlowHistory(window.history);
   });
   return mount(App, { target: app, props: { store } });
 }

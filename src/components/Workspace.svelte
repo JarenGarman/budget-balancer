@@ -28,7 +28,6 @@
   import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney, milli } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
-  import { clearFlowHistory } from '../lib/state/flow-history';
   import Board from './Board.svelte';
   import ChangeList from './ChangeList.svelte';
   import { FOCUS_GAP, scrollAbove } from './dock';
@@ -391,14 +390,6 @@
     tabs[group]?.focus();
   }
 </script>
-
-<!-- The browser's Forward can open an entry of a flow that is closed, and a share link can leave one.
-     An open flow answers this event itself. -->
-<svelte:window
-  onpopstate={() => {
-    if (flow === null) clearFlowHistory(window.history);
-  }}
-/>
 
 <div class={['workspace', { main: flow === null }]} onfocusin={onFocusIn}>
   <header class="plan-bar">

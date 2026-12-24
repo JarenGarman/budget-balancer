@@ -82,11 +82,11 @@ describe('openFlowHistory', () => {
   });
 
   // `history.go(0)` loads the page again.
-  it('does nothing for the depth that is open', () => {
+  it('reports the depth that is open at once, and does not move', () => {
     const { flow, onmove, go } = open(2);
     flow.go(2);
     expect(go).not.toHaveBeenCalled();
-    expect(onmove).not.toHaveBeenCalled();
+    expect(onmove.mock.calls).toEqual([[2]]);
   });
 
   // Two moves from the second step would leave the app.
@@ -153,11 +153,20 @@ describe('openFlowHistory', () => {
   });
 
   // Each step scrolls to its own start. The browser would scroll to where the page was before.
-  it('does not let the browser scroll while the flow is open', () => {
+  it('does not let the browser scroll while the flow is open', async () => {
     const { flow } = open();
     expect(window.history.scrollRestoration).toBe('manual');
     flow.close();
-    expect(window.history.scrollRestoration).toBe('auto');
+    await vi.waitFor(() => {
+      expect(window.history.scrollRestoration).toBe('auto');
+    });
+  });
+
+  it('does not let the browser scroll if the flow opens just after another one closed', async () => {
+    open().flow.close();
+    open();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(window.history.scrollRestoration).toBe('manual');
   });
 
   it('does not let the browser scroll on the way back to the first step either', () => {
@@ -166,29 +175,97 @@ describe('openFlowHistory', () => {
     expect(window.history.scrollRestoration).toBe('manual');
   });
 
+  // An entry of another flow can be left if the browser refused to go back over it.
+  it('takes an entry that has the state of an earlier flow for the first step', async () => {
+    window.history.replaceState({ flow: 7 }, '');
+    const { flow, onmove, go } = open();
+    expect(window.history.state).toBeNull();
+    flow.push();
+    flow.go(0);
+    await settle();
+    expect(go.mock.calls).toEqual([[-1]]);
+    expect(onmove.mock.calls).toEqual([[0]]);
+    expect(window.history.state).toBeNull();
+  });
+
+  it('goes back at once from an entry that it did not add', async () => {
+    const earlier = open(3);
+    earlier.flow.close();
+    await settle();
+    const { flow, onmove } = open();
+    window.history.go(2);
+    await settle();
+    expect(window.history.state).toBeNull();
+    expect(onmove).toHaveBeenLastCalledWith(0);
+    flow.push();
+    flow.go(0);
+    await settle();
+    expect(window.history.state).toBeNull();
+  });
+
   describe('when a link in the tab changes the fragment', () => {
-    it('stays at its depth when a share link arrives', async () => {
-      const { flow, onmove } = open(2);
-      const replace = vi.spyOn(window.history, 'replaceState');
-      window.location.hash = '#setup=x';
+    /** Opens a link in the tab, as the address bar does. `main.ts` then removes a share link. */
+    async function openLink(hash = '#setup=x'): Promise<void> {
+      window.location.hash = hash;
       await settle();
+    }
+
+    it('keeps the step, and counts the entry that the link added', async () => {
+      const { flow, onmove, go } = open(2);
+      await openLink();
       expect(onmove).not.toHaveBeenCalled();
-      expect(replace.mock.calls).toEqual([[{ flow: 2 }, '']]);
-      // The link added an entry, so Back shows the same step one more time.
+      expect(window.history.state).toEqual({ flow: 3 });
+      // Back shows the same step one more time.
       window.history.back();
       await settle();
       expect(onmove.mock.calls).toEqual([[2]]);
+      window.history.forward();
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(2);
       flow.go(1);
+      expect(go).toHaveBeenLastCalledWith(-2);
       await settle();
       expect(onmove).toHaveBeenLastCalledWith(1);
     });
 
-    it('adds no state to the entry of a link that arrives on the first step', async () => {
-      const { onmove } = open();
-      window.location.hash = '#setup=x';
+    it('goes back over the entry of the link too on close', async () => {
+      const { flow, go } = open(2);
+      await openLink();
+      flow.push();
+      flow.close();
+      expect(go.mock.calls).toEqual([[-4]]);
       await settle();
+      expect(window.history.state).toBeNull();
+    });
+
+    it('goes back to the first step after a link on it', async () => {
+      const { flow, onmove } = open();
+      await openLink('#notes');
       expect(onmove).not.toHaveBeenCalled();
-      expect(window.history.state ?? null).toBeNull();
+      flow.push();
+      flow.go(0);
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(0);
+      // It takes the next press again.
+      flow.push();
+      flow.go(0);
+      await settle();
+      expect(onmove).toHaveBeenCalledTimes(2);
+    });
+
+    it('goes back to the first step if the page had a fragment that the link removed', async () => {
+      window.history.replaceState(null, '', '/#notes');
+      const { flow, onmove } = open();
+      await openLink();
+      window.history.replaceState(window.history.state, '', '/');
+      flow.push();
+      flow.go(0);
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(0);
+      window.history.back();
+      await settle();
+      expect(window.location.hash).toBe('#notes');
+      expect(onmove).toHaveBeenLastCalledWith(0);
     });
 
     it('still finds the first step if the page has a fragment', async () => {
@@ -198,46 +275,92 @@ describe('openFlowHistory', () => {
       await settle();
       expect(onmove.mock.calls).toEqual([[0]]);
     });
-  });
 
-  // Chromium keeps 50 entries and drops the oldest ones. It ignores a move to an entry that is gone.
-  describe('when the browser dropped the oldest entries', () => {
-    /** At depth 5, with room for the entries of depth 2 to 5. */
-    function openFull() {
-      vi.spyOn(window.history, 'length', 'get').mockReturnValue(4);
-      return open(5);
-    }
-
-    it('goes back only to the oldest entry on close', () => {
-      const { flow, go } = openFull();
-      flow.close();
-      expect(go.mock.calls).toEqual([[-3]]);
+    it('takes the next press if the link came before the browser moved', async () => {
+      const { flow, onmove } = open(2);
+      flow.go(1);
+      window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+      onmove.mockClear();
+      await settle();
+      flow.go(0);
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(0);
     });
 
-    it('still opens each earlier step, in the oldest entry', async () => {
-      const { flow, onmove, go } = openFull();
-      flow.go(1);
-      expect(go.mock.calls).toEqual([[-3]]);
-      await settle();
-      expect(onmove).toHaveBeenLastCalledWith(2);
+    // In WebKit, an entry that a link adds lets the browser scroll, and so do the entries after it.
+    it('does not let the browser scroll on the entry of the link', async () => {
+      open(1);
+      window.history.scrollRestoration = 'auto';
+      await openLink();
+      expect(window.history.scrollRestoration).toBe('manual');
+    });
+  });
 
-      flow.go(1);
-      expect(onmove).toHaveBeenLastCalledWith(1);
-      expect(window.history.state).toEqual({ flow: 1 });
-      flow.go(0);
-      expect(onmove).toHaveBeenLastCalledWith(0);
-      expect(window.history.state).toBeNull();
-      expect(go).toHaveBeenCalledOnce();
+  // Chromium and Firefox keep 50 entries and drop the oldest ones. A flow must not lose its first one.
+  describe('in a long flow', () => {
+    /** At step 59, with an entry for the steps 19 to 59. */
+    const openLong = () => open(59);
+
+    it('adds 40 entries, and no more', async () => {
+      const push = vi.spyOn(window.history, 'pushState');
+      const { flow, go } = openLong();
+      expect(push).toHaveBeenCalledTimes(40);
+      expect(window.history.state).toEqual({ flow: 40 });
       flow.close();
+      expect(go.mock.calls).toEqual([[-40]]);
+      await settle();
+      expect(window.history.state).toBeNull();
+    });
+
+    it("goes back one step for each of the browser's Back", async () => {
+      const { onmove } = openLong();
+      for (let i = 0; i < 40; i += 1) {
+        window.history.back();
+        await settle();
+      }
+      expect(onmove.mock.calls).toEqual(Array.from({ length: 40 }, (_, i) => [58 - i]));
+      expect(window.history.state).toBeNull();
+    });
+
+    it('still opens the steps that have no entry, and goes forward from each one', async () => {
+      const { flow, onmove, go } = openLong();
+      flow.go(18);
+      expect(go.mock.calls).toEqual([[-40]]);
+      await settle();
+      expect(onmove.mock.calls).toEqual([[18]]);
+      // The first entry takes the step, so the browser does not move.
+      flow.go(17);
       expect(go).toHaveBeenCalledOnce();
+      expect(onmove).toHaveBeenLastCalledWith(17);
+      window.history.forward();
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(18);
+      flow.go(0);
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(0);
+      flow.push();
+      window.history.back();
+      await settle();
+      expect(onmove).toHaveBeenLastCalledWith(0);
+    });
+
+    it('goes back to each step also after a link', async () => {
+      const { flow, onmove } = open(10);
+      window.location.hash = '#setup=x';
+      await settle();
+      for (let at = 11; at <= 52; at += 1) flow.push();
+      for (let at = 51; at >= 0; at -= 1) {
+        flow.go(at);
+        await settle();
+        expect(onmove).toHaveBeenLastCalledWith(at);
+      }
     });
   });
 });
 
 describe('clearFlowHistory', () => {
-  const fake = (state: unknown, length = 10) => ({
+  const fake = (state: unknown) => ({
     state,
-    length,
     go: vi.fn(),
     scrollRestoration: 'manual' as ScrollRestoration,
   });
@@ -249,7 +372,7 @@ describe('clearFlowHistory', () => {
   });
 
   it.each([[null], ['x'], [{ flow: 0 }], [{ flow: -2 }]])(
-    'does nothing on an entry with the state %j',
+    'does not move on an entry with the state %j',
     (state) => {
       const history = fake(state);
       clearFlowHistory(history);
@@ -267,13 +390,18 @@ describe('clearFlowHistory', () => {
     });
   });
 
-  it('goes back only as far as the browser has entries', () => {
-    const full = fake({ flow: 59 }, 50);
-    clearFlowHistory(full);
-    expect(full.go.mock.calls).toEqual([[-49]]);
-    // `history.go(0)` would load the page again, and again.
-    const alone = fake({ flow: 3 }, 1);
-    clearFlowHistory(alone);
-    expect(alone.go).not.toHaveBeenCalled();
+  // An open flow answers `popstate` itself.
+  it('does nothing while a flow is open', async () => {
+    const { flow } = open();
+    const step = fake({ flow: 3 });
+    clearFlowHistory(step);
+    expect(step.go).not.toHaveBeenCalled();
+    const first = fake(null);
+    clearFlowHistory(first);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(first.scrollRestoration).toBe('manual');
+    flow.close();
+    clearFlowHistory(step);
+    expect(step.go.mock.calls).toEqual([[-3]]);
   });
 });

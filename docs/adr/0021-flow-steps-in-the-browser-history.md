@@ -24,20 +24,26 @@ These facts were measured in Chromium and WebKit on 2026-12-24:
 
 ## Decision
 
-- **One entry for each step.** `src/lib/state/flow-history.ts` adds it with `pushState`. The state is
-  `{ flow: depth }` and nothing else. The depth is the index of the step in the list that `Flow` holds.
-  The first step uses the entry that was open before the flow, with no state.
+- **One entry for each step.** `src/lib/state/flow-history.ts` adds it with `pushState`. The first step
+  uses the entry that was open before the flow, with no state.
+- **The state is the position of the entry.** It is `{ flow: position }` and nothing else. The position
+  is how many entries are between this one and the first one of the flow. The module holds in memory
+  which step each position shows. Thus it always knows how far it is to the first entry, also after a
+  reload.
 - **"Back" on the screen moves in the browser's history too.** Thus the screen and the history cannot
-  disagree. `Flow` changes its step only when the browser sends `popstate`.
+  disagree. `Flow` goes back or forward only when the module reports a move.
 - **The state is unknown data.** A Valibot schema reads it. An entry with any other state is the first
-  step.
+  entry.
 - **A new fragment is not a step back.** If the state is `null` and the fragment is not the one from the
-  start of the flow, a link added the entry. The entry then gets the depth of the open step.
+  start of the flow, a link added the entry. The entry gets the next position and shows the open step.
 - **The flow leaves no steps behind.** When it closes, the browser goes back over all its entries. After
-  a reload, `boot` does this, also if the app then shows the Connect screen. While no flow is open,
-  `Workspace` does it for each entry of a flow that the browser opens, for example with Forward.
-- **A dropped entry does not stop "Back".** The module calculates the oldest depth that still has an
-  entry. Before that depth, "Back" changes the state of the oldest entry and does not move.
+  a reload, `boot` does this, also if the app then shows the Connect screen. While no flow is open, a
+  listener in `main.ts` does it for each entry of a flow that the browser opens, for example with
+  Forward.
+- **A flow adds at most 40 entries for its steps.** Thus the browser does not drop the first entry, and
+  there is room for the entries of links. After that, a new step uses the last entry, and each other
+  entry shows the step after the one that it had. "Back" on the screen shows the steps that have no
+  entry in the first entry, and the browser does not move.
 - **The browser does not scroll during the flow.** `history.scrollRestoration` is `manual` until the
   flow closes, because each step scrolls to its own start (spec §5.10).
 - **The browser's Back commits a typed amount first,** as a press on "Back" does. If the field refuses
@@ -45,6 +51,9 @@ These facts were measured in Chromium and WebKit on 2026-12-24:
 
 ## Alternatives
 
+- **The number of the step as the state:** the module then needs no list in memory. But a link adds an
+  entry with no step of its own, and the browser drops entries of a long flow. The number is then not
+  the distance to the first entry, and a move can go too far or not far enough. In tests, "Back" stopped.
 - **A fragment for each step, such as `#step-3`:** the browser's history then needs no state. But the
   fragment also carries share links and the sign-in token, and the three could collide. A user could
   also save or share the address of a step, and that step has no meaning without the answers before it.
@@ -62,6 +71,8 @@ These facts were measured in Chromium and WebKit on 2026-12-24:
 - The tab's history holds step numbers. They are not plan data. `privacy.html` and spec §5.11 say so.
 - "Back" on the screen waits for the browser, for a few milliseconds. A second press in that time does
   nothing.
-- After more than 50 steps in Chromium, the browser's own Back stops at the oldest entry that is left.
-  "Back" on the screen still goes to the first step.
+- The browser's own Back goes back at most 40 steps, and then leaves the app. "Back" on the screen still
+  goes to the first step.
+- A user who opens 10 or more links after step 40 of one flow can lose the first entry in Chromium. "Back"
+  on the screen can then stop. An answer or "Finish later" still works.
 - Playwright cannot make the back-swipe of an iPhone. The owner must test it.

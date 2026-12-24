@@ -10,7 +10,6 @@ function fakes(hash: string) {
   const history = (state: unknown = null) => ({
     replaceState,
     go,
-    length: 10,
     state,
     scrollRestoration: 'auto' as const,
   });
@@ -75,7 +74,7 @@ describe('shareLinkArrived', () => {
     expect(openShareLink).toHaveBeenCalledWith('#setup=abc');
   });
 
-  it('keeps the state of the entry, which holds the step of an open flow', async () => {
+  it('keeps the state of the entry, which holds the position in an open flow', async () => {
     const { replaceState, location, history } = fakes('#setup=abc');
     const openShareLink = vi.fn(() => Promise.resolve());
     await shareLinkArrived({ openShareLink }, location, history({ flow: 3 }));

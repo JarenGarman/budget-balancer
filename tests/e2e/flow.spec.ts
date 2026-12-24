@@ -433,11 +433,33 @@ test.describe("the browser's Back", () => {
     await expect(sortCard(page).getByRole('heading', { name: RENT })).toBeFocused();
   }
 
-  /** Waits until the browser is on the entry of the step at this depth. */
-  const atDepth = (page: Page, depth: number) =>
+  /** Waits until the browser is on this entry of the flow. The first one is 0. */
+  const atEntry = (page: Page, position: number) =>
     expect
       .poll(() => page.evaluate((): unknown => history.state))
-      .toEqual(depth === 0 ? null : { flow: depth });
+      .toEqual(position === 0 ? null : { flow: position });
+
+  /** Waits until the browser keeps the scroll position again, as it does outside the flow. */
+  const keepsScroll = (page: Page) =>
+    expect.poll(() => page.evaluate(() => history.scrollRestoration)).toBe('auto');
+
+  /** Opens a share link in the tab of the app, and gives its prompt. */
+  async function openShareLink(page: Page): Promise<Locator> {
+    const fragment = await encodeShareFragment({
+      version: 1,
+      planId: HOUSEHOLD_ID,
+      categories: { [RENT_ID]: need },
+      incomeSources: [],
+      weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
+      shares: { need: 60, want: 20, savings: 20 },
+      roundingUnit: 1000,
+    });
+    await page.goto(`/#${fragment}`);
+    const prompt = page.getByRole('region', { name: 'Setup from a link' });
+    await expect(prompt).toBeVisible();
+    await expect(page).toHaveURL('/');
+    return prompt;
+  }
 
   /** Whether the position, "Back" and the heading of the step are in view. */
   async function expectInView(page: Page): Promise<void> {
@@ -511,16 +533,26 @@ test.describe("the browser's Back", () => {
     await page.waitForTimeout(300);
     await expectInView(page);
 
+    // Also after a share link. WebKit lets the browser scroll on the entry that a link adds.
+    await (await openShareLink(page)).getByRole('button', { name: 'Cancel' }).click();
+    await toEnd();
+    await board.getByRole('button', { name: 'Next: Income' }).click();
+    await expect(step(page, 'Income')).toBeVisible();
+    await page.goBack();
+    await expect(board.getByRole('heading', { name: QUESTION })).toBeFocused();
+    await page.waitForTimeout(300);
+    await expectInView(page);
+
     // The same when the flow closes: the browser goes back to the entry of the first step.
     await toEnd();
     await finishLater(page);
-    await atDepth(page, 0);
+    await atEntry(page, 0);
     await page.waitForTimeout(300);
     const plan = page.getByRole('heading', { level: 2, name: 'Household' });
     await expect(plan).toBeFocused();
     await expect(plan).toBeInViewport();
     // The main screen keeps its position after a reload, as before.
-    expect(await page.evaluate(() => history.scrollRestoration)).toBe('auto');
+    await keepsScroll(page);
   });
 
   test('leaves the app at once after Finish later', async ({ page }) => {
@@ -529,9 +561,13 @@ test.describe("the browser's Back", () => {
     await answerCard(page, 'Need');
     await answerCard(page, 'Need');
     await answerCard(page, 'Need');
-    await atDepth(page, 3);
+    await atEntry(page, 3);
     await finishLater(page);
-    await atDepth(page, 0);
+    await atEntry(page, 0);
+    // Forward opens an entry of the flow, but the app does not stay on it.
+    await page.goForward();
+    await atEntry(page, 0);
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL('/privacy.html');
   });
@@ -544,63 +580,82 @@ test.describe("the browser's Back", () => {
     test(`leaves the app at once after a reload in the flow, ${title}`, async ({ page }) => {
       await mockYnab(page);
       await openAfterPrivacyPage(page);
-      for (const depth of [1, 2, 3]) {
+      for (const position of [1, 2, 3]) {
         await sortCard(page)
           .getByRole('button', { name: new RegExp(`^${answer}`) })
           .click();
-        await atDepth(page, depth);
+        await atEntry(page, position);
       }
       await page.reload();
       await expect(page.getByRole('region', { name: opened })).toBeVisible();
-      await atDepth(page, 0);
+      await atEntry(page, 0);
+      if (opened === 'Summary') await keepsScroll(page);
       await page.goBack();
       await expect(page).toHaveURL('/privacy.html');
     });
   }
+
+  // The plan is not open yet when the browser goes back over the entries.
+  test('leaves the app at once after a share link and a reload in the flow', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    await answerCard(page, 'Need');
+    await answerCard(page, 'Need');
+    await (await openShareLink(page)).getByRole('button', { name: 'Cancel' }).click();
+    await atEntry(page, 3);
+    await page.reload();
+    await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+    await atEntry(page, 0);
+    await page.goBack();
+    await expect(page).toHaveURL('/privacy.html');
+  });
+
+  test('goes back to the first card after another address was opened on it', async ({ page }) => {
+    await mockYnab(page);
+    await openAfterPrivacyPage(page);
+    const heading = sortCard(page).getByRole('heading');
+    await page.goto('/#notes');
+    await atEntry(page, 1);
+    await expect(heading).toHaveText(RENT);
+    for (let i = 0; i < 2; i += 1) {
+      await answerCard(page, 'Need');
+      await expect(heading).not.toHaveText(RENT);
+      await page.getByRole('button', { name: 'Back', exact: true }).click();
+      await expect(heading).toHaveText(RENT);
+    }
+  });
 
   test('keeps the step when a share link opens during the flow', async ({ page }) => {
     await mockYnab(page);
     await openAfterPrivacyPage(page);
     await answerCard(page, 'Need');
     await answerCard(page, 'Need');
-    await atDepth(page, 2);
+    await atEntry(page, 2);
     const heading = sortCard(page).getByRole('heading');
     const third = 'Phone (monthly, MF)';
     await expect(heading).toHaveText(third);
 
-    const fragment = await encodeShareFragment({
-      version: 1,
-      planId: HOUSEHOLD_ID,
-      categories: { [RENT_ID]: need },
-      incomeSources: [],
-      weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
-      shares: { need: 60, want: 20, savings: 20 },
-      roundingUnit: 1000,
-    });
-    await page.goto(`/#${fragment}`);
-    const prompt = page.getByRole('region', { name: 'Setup from a link' });
-    await expect(prompt).toBeVisible();
-    await expect(page).toHaveURL('/');
+    const prompt = await openShareLink(page);
     await expect(heading).toHaveText(third);
     await prompt.getByRole('button', { name: 'Cancel' }).click();
     await expect(heading).toHaveText(third);
 
     // The link added an entry, so the same step shows one more time, in both directions.
     await page.goBack();
-    await atDepth(page, 2);
+    await atEntry(page, 2);
     await expect(heading).toHaveText(third);
     await page.goForward();
-    await atDepth(page, 2);
+    await atEntry(page, 3);
     await expect(heading).toHaveText(third);
     await page.goBack();
     await page.goBack();
     await expect(heading).toHaveText('Water (every 2 months, NEED cadence 1 frequency 2)');
 
     // Again, and now the flow closes: the browser leaves the app from the main screen at once.
-    await page.goto(`/#${fragment}`);
+    await openShareLink(page);
     await prompt.getByRole('button', { name: 'Replace setup' }).click();
     await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
-    await atDepth(page, 0);
+    await atEntry(page, 0);
     await page.goBack();
     await expect(page).toHaveURL('/privacy.html');
   });

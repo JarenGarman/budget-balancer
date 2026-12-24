@@ -14,7 +14,7 @@ import { clearFlowHistory } from './flow-history';
 export async function boot(
   store: { start(hash: string): Promise<void> },
   location: Pick<Location, 'hash' | 'pathname' | 'search'>,
-  history: Pick<History, 'replaceState' | 'state' | 'length' | 'go' | 'scrollRestoration'>,
+  history: Pick<History, 'replaceState' | 'state' | 'go' | 'scrollRestoration'>,
 ): Promise<void> {
   const hash = location.hash;
   if (isOAuthResponse(hash) || isShareLink(hash)) {
@@ -28,7 +28,7 @@ export async function boot(
 /**
  * Runs when the URL fragment changes after load, as when a share link is opened in a tab that
  * already has the app. A share link is removed from the URL and handed to the store; anything
- * else is ignored. The state of the entry stays: an open flow has its step there (ADR 0021).
+ * else is ignored. The state of the entry stays: an open flow has its position there (ADR 0021).
  */
 export async function shareLinkArrived(
   store: { openShareLink(hash: string): Promise<void> },

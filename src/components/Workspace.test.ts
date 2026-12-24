@@ -14,6 +14,7 @@ import type { YnabCategory } from '../lib/ynab/schemas';
 import { commitText, isInert, storeRig, stubViewport, type StoreRig } from './test-fixtures';
 import Workspace from './Workspace.svelte';
 import { createAppStore } from '../lib/state/app.svelte';
+import { clearFlowHistory } from '../lib/state/flow-history';
 import { loadPreview } from '../lib/setup/storage';
 import { milli } from '../lib/money';
 import { DEFAULT_CATEGORY_SETUP, withCategory } from '../lib/domain/categorize';
@@ -919,7 +920,11 @@ describe('Workspace', () => {
         await finishLater();
         await onFirstEntry();
         const states: unknown[] = [];
-        const listener = () => states.push(window.history.state);
+        // The same call as in `main.ts`, which listens for as long as the page is open.
+        const listener = () => {
+          states.push(window.history.state);
+          clearFlowHistory(window.history);
+        };
         window.addEventListener('popstate', listener);
         window.history.forward();
         await vi.waitFor(() => {
@@ -934,7 +939,7 @@ describe('Workspace', () => {
         window.location.hash = '#setup=x';
         // The entry of the link has the same step.
         await vi.waitFor(() => {
-          expect(window.history.state).toEqual({ flow: 1 });
+          expect(window.history.state).toEqual({ flow: 2 });
         });
         expect(itemOnCard()).toBe('Water');
         await finishLater();

@@ -19,9 +19,13 @@ beforeEach(() => {
 afterEach(async () => {
   // The flow goes back over its entries in the history. The next test must not start on one of them.
   cleanup();
-  await wait();
-  expect(window.history.state).toBeNull();
-  vi.useRealTimers();
+  try {
+    await wait();
+    expect(window.history.state).toBeNull();
+  } finally {
+    window.history.replaceState(null, '', '/');
+    vi.useRealTimers();
+  }
 });
 
 const withGoal = (id: string, name: string): YnabCategory => ({
@@ -535,16 +539,43 @@ describe('Flow', () => {
       await browser(-1);
       expect(itemName()).toBe('Rent');
       // Forward stops before the missing card.
+      const want = button(/^Want/);
+      want.focus();
       await browser(1);
       expect(itemName()).toBe('Rent');
+      expect(document.activeElement).toBe(want);
+    });
+
+    it('skips only the card that YNAB no longer sends', async () => {
+      const items = [...ITEMS, withGoal('g', 'Gas')];
+      const { resend } = await open('goals', undefined, items);
+      for (let i = 0; i < 3; i += 1) await press(/^Need/);
+      await resend(items.filter(({ id }) => id !== 'p'));
+      expect(itemName()).toBe('Gas');
+      await browser(-1);
+      expect(itemName()).toBe('Water');
+    });
+
+    it('opens the card after the open one if YNAB no longer sends it after a step back', async () => {
+      const { resend } = await open();
+      await press(/^Need/);
+      await press(/^Want/);
+      await browser(-2);
+      expect(itemName()).toBe('Rent');
+      await resend(ITEMS.slice(1));
+      expect(itemName()).toBe('Water');
+      expect(back()).toBeNull();
     });
 
     it('keeps the step when no earlier step is left, and is then on the first step', async () => {
       const { resend } = await open();
       await press(/^Need/);
       await resend(ITEMS.slice(1));
+      const want = button(/^Want/);
+      want.focus();
       await browser(-1);
       expect(itemName()).toBe('Water');
+      expect(document.activeElement).toBe(want);
       expect(window.history.state).toBeNull();
       await press(/^Need/);
       await press('Back');
@@ -566,6 +597,27 @@ describe('Flow', () => {
       await browser(-1);
       expect(question()).toBe(INCOME);
       await browser(-1);
+      expect(question()).toBe(INCOME);
+      expect(window.history.state).toBeNull();
+    });
+
+    // The history menu of a browser can go over many entries at one time.
+    it('opens the first step that is left after a jump to the first entry', async () => {
+      await open();
+      for (let i = 0; i < 2 * ITEMS.length; i += 1) await press('Decide later');
+      await press('Skip');
+      await press('Sort 3 items');
+      await press(/^Need/);
+      expect(window.history.state).toEqual({ flow: 9 });
+      await browser(-9);
+      expect(question()).toBe(INCOME);
+      expect(back()).toBeNull();
+      await browser(1);
+      expect(question()).toBe(RESULT);
+      await browser(1);
+      expect(itemName()).toBe('Rent');
+      await press('Back');
+      await press('Back');
       expect(question()).toBe(INCOME);
       expect(window.history.state).toBeNull();
     });
@@ -607,6 +659,15 @@ describe('Flow', () => {
       expect(document.activeElement).toBe(field);
       expect(screen.getByText('Enter an amount like 40 or 40.50.')).toBeTruthy();
       expect(window.history.state).toEqual({ flow: 1 });
+      await browser(-1);
+      expect(itemName()).toBe('Emergency fund');
+    });
+
+    it('goes back at once if the refused amount was on the screen before', async () => {
+      await open('goals', undefined, [FUND]);
+      await press(/^Savings/);
+      await commitText(screen.getByLabelText(/^Planning amount/), 'x');
+      expect(screen.getByText('Enter an amount like 40 or 40.50.')).toBeTruthy();
       await browser(-1);
       expect(itemName()).toBe('Emergency fund');
     });
