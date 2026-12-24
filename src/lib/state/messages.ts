@@ -66,14 +66,38 @@ export function appErrorMessage(error: AppError): string {
   }
 }
 
+/** The names of the entries that are set. */
+function entryNames(entries: Unsaved): string[] {
+  return (['setup', 'preview'] as const).filter((entry) => entries[entry]);
+}
+
 /** Which changes are only in memory because their save failed; `null` when all are saved. */
 export function unsavedMessage(unsaved: Unsaved): string | null {
-  const what = [unsaved.setup ? 'setup' : null, unsaved.preview ? 'preview' : null].filter(
-    (w) => w !== null,
-  );
+  const what = entryNames(unsaved);
   if (what.length === 0) return null;
   const changes = what.length === 1 ? 'change' : 'changes';
   return `Your latest ${what.join(' and ')} ${changes} could not be saved on this device.`;
+}
+
+/**
+ * The texts of the message that stays in view while changes are not saved: one for the saves that
+ * failed, and one for the saves that wait for "Replace saved data" (`paused`). Empty when all changes
+ * are saved. An entry can have both texts: the app does not try its save again until the user chooses
+ * "Replace saved data".
+ */
+export function notSavedMessages(unsaved: Unsaved, paused: Unsaved): string[] {
+  const failed = unsavedMessage(unsaved);
+  const waiting = entryNames(paused);
+  return [
+    ...(failed === null
+      ? []
+      : [`${failed} It stays on screen, but reloading the page will lose it.`]),
+    ...(waiting.length === 0
+      ? []
+      : [
+          `Your ${waiting.join(' and ')} changes are not saved. To keep them, choose “Replace saved data” at the top of the page.`,
+        ]),
+  ];
 }
 
 /**

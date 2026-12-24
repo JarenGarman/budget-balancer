@@ -268,13 +268,17 @@
   }
 
   /* In view for the whole board, if the screen is high enough to leave room for the board. The height
-     is in rem, so large text counts too. The controls take at most half of the screen. */
+     is in rem, so large text counts too. The controls take at most half of the screen, and leave 8rem
+     for an item below what is pinned to the top (`--pinned`, from `Workspace`). */
   @media (min-height: 37.5rem) {
     .controls {
       position: sticky;
       inset-block-end: 0;
       z-index: 1;
-      max-block-size: 50dvh;
+      max-block-size: min(
+        50dvh,
+        100dvh - env(safe-area-inset-top, 0px) - var(--pinned, 0px) - 8rem
+      );
       overflow-y: auto;
       padding-block-end: max(var(--space-2), env(safe-area-inset-bottom));
     }

@@ -238,6 +238,25 @@ describe('Workspace', () => {
     expect(screen.queryByRole('button', { name: 'Replace saved data' })).toBeNull();
   });
 
+  it('says when a change is not saved because the saved data could not be read', async () => {
+    stubViewport(true);
+    const rig = storeRig();
+    rig.storage.setItem('bb:setup:p1', '{not json');
+    await rig.store.start('');
+    render(Workspace, { store: rig.store });
+    const text =
+      'Your setup changes are not saved. To keep them, choose “Replace saved data” at the top of the page.';
+    // Nothing to lose yet: the message about the saved data shows alone.
+    expect(screen.queryByText(text)).toBeNull();
+
+    rig.store.updateSetup((s) => ({ ...s, roundingUnit: 10_000 }));
+    await tick();
+    expect(screen.getByText(text).closest('[role="alert"]')).not.toBeNull();
+
+    await fireEvent.click(item('Replace saved data'));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('says when a change could not be saved on this device', async () => {
     stubViewport(true);
     const full = new FailingStorage((key, op) => op === 'set' && key.startsWith('bb:preview:'));

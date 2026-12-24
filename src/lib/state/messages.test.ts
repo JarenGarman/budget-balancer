@@ -5,6 +5,7 @@ import {
   loadProblemMessage,
   shareErrorMessage,
   skippedCategoriesMessage,
+  notSavedMessages,
   unsavedMessage,
   ynabErrorMessage,
 } from './messages';
@@ -104,6 +105,29 @@ describe('unsavedMessage', () => {
     [{ setup: false, preview: false }, null],
   ])('describes %o', (unsaved, text) => {
     expect(unsavedMessage(unsaved)).toBe(text);
+  });
+});
+
+describe('notSavedMessages', () => {
+  const none = { setup: false, preview: false };
+  const setup = { setup: true, preview: false };
+  const preview = { setup: false, preview: true };
+  const both = { setup: true, preview: true };
+  const failed = (what: string): string =>
+    `Your latest ${what} could not be saved on this device. It stays on screen, but reloading the page will lose it.`;
+  const paused = (what: string): string =>
+    `Your ${what} changes are not saved. To keep them, choose “Replace saved data” at the top of the page.`;
+
+  it.each([
+    ['nothing', none, none, []],
+    ['a failed save', setup, none, [failed('setup change')]],
+    ['a paused save', none, setup, [paused('setup')]],
+    ['two paused saves', none, both, [paused('setup and preview')]],
+    ['one of each', setup, preview, [failed('setup change'), paused('preview')]],
+    // The next change does not try the save again: only "Replace saved data" does.
+    ['a failed save of a paused entry', setup, setup, [failed('setup change'), paused('setup')]],
+  ])('describes %s', (_, unsaved, waiting, texts) => {
+    expect(notSavedMessages(unsaved, waiting)).toEqual(texts);
   });
 });
 

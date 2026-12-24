@@ -88,6 +88,7 @@ async function open(
   render(Flow, {
     store,
     what,
+    pinnedEdge: () => 0,
     onclose,
     announce,
     onincome: (incomeSources: IncomeSource[]) => {

@@ -228,6 +228,19 @@ export async function answerCard(page: Page, answer: Answer): Promise<void> {
 }
 
 /**
+ * Opens the first board from the main screen. The run of the items with no goal is the shortest way:
+ * it has one card.
+ */
+export async function openBoard(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /with no goal$/ }).click();
+  await expect(sortCard(page)).toBeVisible();
+  while ((await sortCard(page).count()) > 0) {
+    await sortCard(page).getByRole('button', { name: 'Decide later' }).click();
+  }
+  await expect(page.getByRole('region', { name: 'Rank items' })).toBeVisible();
+}
+
+/**
  * Saves a setup for the Household plan with `monthlyIncome` milliunits of income a month and the
  * given category settings, and opens that plan on connect. Call after `mockYnab`.
  */

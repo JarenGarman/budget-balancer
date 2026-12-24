@@ -103,7 +103,7 @@ export interface LoadProblems {
   preview: LoadProblem | null;
 }
 
-/** Which entries of the open plan hold a change whose save failed. */
+/** Which entries of the open plan hold a change that is not saved. */
 export interface Unsaved {
   setup: boolean;
   preview: boolean;
@@ -173,6 +173,12 @@ export class AppStore {
    * each flag clears when its own entry is next saved.
    */
   unsaved = $state.raw<Unsaved>(ALL_SAVED);
+  /**
+   * Entries with a change that the app did not try to save, because the saved entry could not be
+   * loaded ({@link loadProblems}). The change is in memory only; each flag clears when its own entry
+   * is next saved.
+   */
+  paused = $state.raw<Unsaved>(ALL_SAVED);
   /** A setup from a link or file, waiting for {@link confirmImport} or {@link dismissImport}. */
   pendingImport = $state.raw<PendingImport | null>(null);
   /** Whether the open plan's categories have loaded, so an import can be checked against them. */
@@ -393,8 +399,8 @@ export class AppStore {
 
   /**
    * Changes the open plan's setup and saves it. Does nothing before a plan is open. The change
-   * stays in memory only while the saved setup could not be loaded ({@link loadProblems}), or
-   * when the save fails ({@link unsaved}).
+   * stays in memory only while the saved setup could not be loaded ({@link paused}), or when the
+   * save fails ({@link unsaved}).
    *
    * @throws RangeError if `fn` returns an invalid setup or one for another plan; nothing is
    * saved or changed.
@@ -409,6 +415,8 @@ export class AppStore {
       this.#saveEntry('setup', () => {
         saveSetup(storage, next);
       });
+    } else {
+      this.paused = { ...this.paused, setup: true };
     }
     this.setup = next;
   }
@@ -428,6 +436,8 @@ export class AppStore {
       this.#saveEntry('preview', () => {
         savePreview(storage, planId, next);
       });
+    } else {
+      this.paused = { ...this.paused, preview: true };
     }
     this.preview = next;
   }
@@ -633,6 +643,7 @@ export class AppStore {
     this.pendingImport = null;
     this.loadProblems = NO_PROBLEMS;
     this.unsaved = ALL_SAVED;
+    this.paused = ALL_SAVED;
   }
 
   /**
@@ -718,8 +729,9 @@ export class AppStore {
   }
 
   /**
-   * Runs the save of one entry and records in {@link unsaved} whether that worked. Only a `DOMException`
-   * (quota, or storage blocked) is a storage failure; anything else is a bug and propagates.
+   * Runs the save of one entry and records in {@link unsaved} whether that worked. A save that worked
+   * also clears the entry in {@link paused}. Only a `DOMException` (quota, or storage blocked) is a
+   * storage failure; anything else is a bug and propagates.
    *
    * @returns whether the save succeeded.
    */
@@ -734,6 +746,7 @@ export class AppStore {
       saved = false;
     }
     this.unsaved = { ...this.unsaved, [entry]: !saved };
+    if (saved) this.paused = { ...this.paused, [entry]: false };
     return saved;
   }
 }
