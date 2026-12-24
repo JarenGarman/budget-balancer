@@ -729,8 +729,9 @@ export class AppStore {
   }
 
   /**
-   * Runs the save of one entry and records in {@link unsaved} whether that worked. Only a `DOMException`
-   * (quota, or storage blocked) is a storage failure; anything else is a bug and propagates.
+   * Runs the save of one entry and records in {@link unsaved} whether that worked. A save that worked
+   * also clears the entry in {@link paused}. Only a `DOMException` (quota, or storage blocked) is a
+   * storage failure; anything else is a bug and propagates.
    *
    * @returns whether the save succeeded.
    */

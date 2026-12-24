@@ -311,8 +311,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   saved data could not be read, it says to choose "Replace saved data" at the top of the page. That text
   shows from the first change that is not saved. If "Replace saved data" fails, both texts show. The
   message goes away when the changes are saved.
-- The message does not cover the control that has the focus, also when the message appears. The summary
-  does not cover it when it comes back. The docked controls leave room for the message and an item.
+- The message does not cover a control with keyboard focus, also when the message appears. The summary
+  does not cover it when it comes back. The page does not scroll for a press on a button, so the message
+  can cover that button. The docked controls leave room for the message and an item.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
@@ -363,8 +364,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   finished, each with a button: the unranked items of each group, the items not sorted, and the items
   with no goal. "Open main screen" closes the flow.
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
-  "Back" are in view, below the "not saved" message if it shows. A live region says each answer, placement and move, and says when YNAB no longer
-  has the items. When the flow closes, the focus moves to the plan name.
+  "Back" are in view. If the "not saved" message shows, they are below it. A live region says each
+  answer, placement and move, and says when YNAB no longer has the items. When the flow closes, the
+  focus moves to the plan name.
 - Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A tier board
   does so again after each press that changes its controls: a selected item, a placement, a move and a
   cancelled move. The places of "Move to…" do so when they open, also in the item panel. A card and a
@@ -381,9 +383,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - From 1024 px, the panel is between the summary and the change list. Below that, it is docked to the
   bottom of the screen if the viewport is at least 600 px high. If not, it is in the page, above the
   change list.
-- The docked panel takes at most half of the screen, and leaves room for an item below the pinned
-  summary. It scrolls if its controls do not fit. An item with keyboard focus scrolls clear of the
-  panel and the summary.
+- The docked panel takes at most half of the screen, and leaves room for an item below what is pinned
+  to the top: the summary or the "not saved" message. It scrolls if its controls do not fit. An item with
+  keyboard focus scrolls clear of the panel and of what is pinned.
 - After a move, the panel stays open, so that the user can rank the item in its new group. On a phone,
   the tab of that group opens.
 - When the panel opens, and after a move, the focus moves to the item's name. "Close" moves the focus
@@ -412,7 +414,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - If the browser does not save a change, the change stays on screen. A message says that a reload loses
   it, and stays in view (§5.10).
 - If the saved setup or preview could not be read, the app does not save over it until the user chooses
-  "Replace saved data". Until then, the same message says that the changes are not saved.
+  "Replace saved data". An import that the user confirms also replaces the setup. From the first change
+  until then, the same message says that the changes are not saved.
 - The tab's history: a number for each entry that the flow adds (§5.10), and no plan data (ADR 0021).
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
