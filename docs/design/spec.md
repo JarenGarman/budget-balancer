@@ -368,7 +368,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - `localStorage`: setup (§5.9) and preview per plan, and the ID of the last used plan.
   `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
   Nothing else.
-- The tab's history: a step number for each step of the flow (§5.10), and no plan data (ADR 0021).
+- The tab's history: a number for each entry that the flow adds (§5.10), and no plan data (ADR 0021).
 - No analytics, cookies, third-party requests or remote fonts. A strict
   Content-Security-Policy via Cloudflare headers, with `connect-src` limited to
   `api.ynab.com`.
@@ -384,8 +384,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   are told over a `BroadcastChannel`, even if the deletion did not finish, and do the same. The
   Connect screen then says the data was deleted, but not in a tab that was told of a deletion that
   did not finish. If a storage fails, because the browser refuses or because of a bug, the app says
-  the deletion did not finish and offers it again (ADR 0017). The step numbers in the tab's history
-  are not deleted.
+  the deletion did not finish and offers it again (ADR 0017). The numbers in the tab's history are
+  not deleted.
 
 ## 6. Left to the builder
 

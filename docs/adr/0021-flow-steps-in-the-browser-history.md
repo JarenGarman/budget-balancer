@@ -68,7 +68,8 @@ These facts were measured in Chromium and WebKit on 2026-12-24:
 
 ## Consequences
 
-- The tab's history holds step numbers. They are not plan data. `privacy.html` and spec §5.11 say so.
+- The tab's history holds numbers that count the entries of the flow. They are not plan data.
+  `privacy.html` and spec §5.11 say so.
 - "Back" on the screen waits for the browser, for a few milliseconds. A second press in that time does
   nothing.
 - The browser's own Back goes back at most 40 steps, and then leaves the app. "Back" on the screen still

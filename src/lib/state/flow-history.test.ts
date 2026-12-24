@@ -33,7 +33,7 @@ function arrive(state: unknown): void {
 }
 
 describe('openFlowHistory', () => {
-  it('adds an entry with only its depth, and none for the first step', () => {
+  it('adds an entry with only its position, and none for the first step', () => {
     const push = vi.spyOn(window.history, 'pushState');
     const { flow } = open();
     expect(push).not.toHaveBeenCalled();
@@ -201,6 +201,16 @@ describe('openFlowHistory', () => {
     flow.go(0);
     await settle();
     expect(window.history.state).toBeNull();
+  });
+
+  // Two moves at once could go back too far, and out of the app.
+  it('does not take a press while it goes back from an entry that it did not add', () => {
+    const { flow, go } = open(1);
+    go.mockImplementation(() => undefined);
+    arrive({ flow: 5 });
+    expect(go.mock.calls).toEqual([[-4]]);
+    flow.go(0);
+    expect(go).toHaveBeenCalledOnce();
   });
 
   describe('when a link in the tab changes the fragment', () => {
