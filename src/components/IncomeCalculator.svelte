@@ -227,6 +227,8 @@
     padding: var(--space-3);
     margin: 0;
     inline-size: 100%;
+    /* A fieldset does not shrink below its content by default. */
+    min-inline-size: 0;
     box-sizing: border-box;
   }
 
@@ -236,9 +238,17 @@
     gap: var(--space-3);
   }
 
+  /* The browser sets the width of this field. In WebKit, it is too wide for a 320 px screen, so let
+     the field and its column shrink. */
   .name {
     display: grid;
+    grid-template-columns: minmax(0, auto);
     gap: var(--space-1);
+    max-inline-size: 100%;
+  }
+
+  .name input {
+    max-inline-size: 100%;
   }
 
   .hint,

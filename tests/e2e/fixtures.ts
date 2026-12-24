@@ -4,7 +4,7 @@
  * refused and recorded, so a test can assert the app talks to no one else (spec §2).
  */
 import { readFileSync } from 'node:fs';
-import { expect, test as base, type Page, type Request } from '@playwright/test';
+import { expect, test as base, type Locator, type Page, type Request } from '@playwright/test';
 
 export { expect };
 
@@ -13,8 +13,21 @@ export { expect };
  * violation. The preview server sends the production CSP (`public/_headers`), so a blocked inline
  * style or script, or a request to another host, fails the test that caused it.
  * `cspViolations` holds what was reported so far.
+ *
+ * It also fails any test in which the page has an uncaught error. `pageErrors` holds those errors.
  */
-export const test = base.extend<{ cspViolations: string[] }>({
+export const test = base.extend<{ cspViolations: string[]; pageErrors: string[] }>({
+  pageErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', (error) => {
+        errors.push(String(error));
+      });
+      await use(errors);
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
   cspViolations: [
     async ({ page }, use) => {
       const violations: string[] = [];
@@ -68,7 +81,15 @@ export interface YnabMock {
    * fixture has no category with that id.
    */
   editCategory(id: string, fields: Record<string, unknown>): void;
+  /**
+   * Adds a category to the categories endpoint's answers from now on: a copy of the Rent fixture
+   * ($1,500 a month) with this ID and name.
+   */
+  addCategory(id: string, name: string): void;
 }
+
+/** The Rent category of the fixture, which `addCategory` copies. */
+const RENT_ID = '00000000-0000-4000-8000-000000000301';
 
 interface CategoriesBody {
   data: { category_groups: { categories: { id: string }[] }[] };
@@ -90,6 +111,14 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
         .find((c) => c.id === id);
       if (found === undefined) throw new Error(`no category ${id} in the fixture`);
       Object.assign(found, fields);
+    },
+    addCategory: (id, name) => {
+      const bills = categories.data.category_groups.find((g) =>
+        g.categories.some((c) => c.id === RENT_ID),
+      );
+      const rent = bills?.categories.find((c) => c.id === RENT_ID);
+      if (bills === undefined || rent === undefined) throw new Error('no Rent in the fixture');
+      bills.categories.push({ ...rent, id, name } as (typeof bills.categories)[number]);
     },
   };
 
@@ -145,6 +174,14 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
 export async function connect(page: Page): Promise<void> {
   await page.goto('/');
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
+}
+
+/** Opens the panel of an item on a board or in the Excluded row, and gives the panel. */
+export async function openItem(page: Page, name: string): Promise<Locator> {
+  await page.getByRole('button', { name, exact: true }).click();
+  const panel = page.getByRole('region', { name, exact: true });
+  await expect(panel.getByRole('heading', { name })).toBeFocused();
+  return panel;
 }
 
 /**

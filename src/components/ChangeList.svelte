@@ -1,7 +1,7 @@
 <!--
-  The goal changes to make by hand in YNAB (spec §5.8), each ticked off with a checkbox. An item
-  whose YNAB goal already matches says so in words and has no checkbox: it is done whatever was
-  ticked.
+  The goal changes to make by hand in YNAB (spec §5.8), each ticked off with a checkbox, with an
+  Edit button that opens the item. An item whose YNAB goal already matches says so in words and has
+  neither: it is done whatever was ticked.
 -->
 <script lang="ts">
   import type { Change } from '../lib/domain/changes';
@@ -10,9 +10,11 @@
     changes: readonly Change[];
     /** Called when the user ticks an item off (`true`) or back (`false`). */
     ontoggle: (categoryId: string, done: boolean) => void;
+    /** Called when the user wants to edit an entry's item. */
+    onedit: (categoryId: string) => void;
   }
 
-  let { changes, ontoggle }: Props = $props();
+  let { changes, ontoggle, onedit }: Props = $props();
 
   let doneCount = $derived(changes.filter((c) => c.status !== 'todo').length);
 </script>
@@ -39,6 +41,14 @@
             />
             <span class="text">{text}</span>
           </label>
+          <button
+            type="button"
+            onclick={() => {
+              onedit(change.categoryId);
+            }}
+          >
+            Edit <span class="visually-hidden">{change.name}</span>
+          </button>
         {/if}
       </li>
     {/each}
@@ -66,6 +76,11 @@
     align-items: center;
     gap: var(--space-2);
     min-block-size: 24px;
+  }
+
+  /* At the end of the line, clear of the checkbox's label. */
+  button {
+    margin-inline-start: auto;
   }
 
   input {

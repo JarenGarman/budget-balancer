@@ -91,7 +91,7 @@ test('lays out the groups for the screen size', async ({ page }) => {
     await page.getByRole('tab', { name: 'Needs' }).focus();
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'Wants' })).toBeFocused();
-    await expect(page.getByRole('tabpanel')).toContainText('No categories in Wants yet.');
+    await expect(page.getByRole('tabpanel')).toContainText('No items in Wants yet.');
     await expect(page.getByRole('tabpanel')).toHaveCount(1);
   } else {
     await expect(page.getByRole('tablist')).toHaveCount(0);

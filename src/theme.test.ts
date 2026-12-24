@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { Group } from './lib/domain/types';
+import type { Group, Tier } from './lib/domain/types';
 
 type Scheme = 'light' | 'dark';
 
@@ -28,6 +28,16 @@ function luminance(hex: string): number {
 function contrastRatio(a: string, b: string): number {
   const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05);
+}
+
+/** The colour `color-mix(in srgb, a share%, b)` gives for two `#rrggbb` colours. */
+function mix(a: string, b: string, share: number): string {
+  const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const over = channels(b);
+  return `#${channels(a)
+    .map((value, i) => Math.round((value * share + (over[i] ?? 0) * (100 - share)) / 100))
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('')}`;
 }
 
 function declarations(block: string): Record<string, string> {
@@ -67,6 +77,17 @@ describe('contrastRatio', () => {
   });
 });
 
+describe('mix', () => {
+  it('takes the given share of the first colour', () => {
+    expect(mix('#ff0000', '#0000ff', 20)).toBe('#3300cc');
+  });
+
+  it('gives either colour at its end', () => {
+    expect(mix('#89b4fa', '#1e1e2e', 100)).toBe('#89b4fa');
+    expect(mix('#89b4fa', '#1e1e2e', 0)).toBe('#1e1e2e');
+  });
+});
+
 describe('readTokens', () => {
   const css =
     ':root {\n  --a: #111111;\n  --b: #222222;\n}\n@media (prefers-color-scheme: dark) {\n  :root {\n    --a: #eeeeee;\n  }\n}\n';
@@ -97,6 +118,16 @@ const BACKGROUNDS = ['--surface', '--canvas'];
  */
 const TEXT_ON_RAISED = ['--text', '--muted'];
 const UI_PARTS = ['--border', '--focus', '--need', '--want', '--savings'];
+
+/** The share of the group's colour in the label of a tier's lane, in percent, from app.css. */
+function laneShare(tier: Exclude<Tier, 'S'>): number {
+  const share = new RegExp(
+    `\\[data-lane='${tier}'\\]\\s*\\{\\s*--tier:\\s*` +
+      'color-mix\\(in srgb, var\\(--group\\) (\\d+)%, var\\(--surface\\)\\);',
+  ).exec(APP_CSS)?.[1];
+  if (share === undefined) throw new Error(`app.css has no mix for the lane of tier ${tier}`);
+  return Number(share);
+}
 
 describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
   const tokens = readTokens(APP_CSS, scheme);
@@ -138,6 +169,20 @@ describe.each(['light', 'dark'] as const)('app.css tokens (%s)', (scheme) => {
     }
   });
 
+  describe.each(['--need', '--want', '--savings'])('the lanes of a board in %s', (group) => {
+    it.each(['A', 'B', 'C', 'D'] as const)(
+      'text on the label of tier %s is at least 4.5:1',
+      (tier) => {
+        const label = mix(token(group), token('--surface'), laneShare(tier));
+        expect(contrastRatio(token('--text'), label)).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+
+    it('text on the label of tier S, the full colour, is at least 4.5:1', () => {
+      expect(contrastRatio(token('--on-accent'), token(group))).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+
   it('group colours are at least 3:1 on the raised surface (meter track)', () => {
     for (const group of ['--need', '--want', '--savings']) {
       expect(contrastRatio(token(group), token('--surface-raised'))).toBeGreaterThanOrEqual(3);
@@ -151,6 +196,20 @@ const GROUP_TOKENS: Record<Group, string> = {
   want: '--want',
   savings: '--savings',
 };
+
+describe('tier lane rules', () => {
+  it('get weaker from S to D, so the colour supports the order', () => {
+    const shares = (['A', 'B', 'C', 'D'] as const).map(laneShare);
+    expect(shares).toEqual([...shares].sort((a, b) => b - a));
+    expect(new Set(shares).size).toBe(4);
+  });
+
+  it('S is the full group colour with the text colour for a filled part', () => {
+    expect(APP_CSS).toMatch(
+      /\[data-lane='S'\]\s*\{\s*--tier:\s*var\(--group\);\s*--on-tier:\s*var\(--on-accent\);\s*\}/,
+    );
+  });
+});
 
 describe('group colour rules', () => {
   it.each(Object.entries(GROUP_TOKENS))('app.css gives %s its colour, %s', (group, token) => {

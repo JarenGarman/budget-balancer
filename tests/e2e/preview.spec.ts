@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { connect, expect, mockYnab, seedSetup, test } from './fixtures';
+import { connect, expect, mockYnab, openItem, seedSetup, test } from './fixtures';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const GROCERIES = 'Groceries (weekly, cadence 2)';
@@ -24,8 +24,15 @@ test('suggests a goal change, ticks it off, and marks it done once made in YNAB'
   // $115/week rounds to $498.33 a month, so the preview shows the rounded goal: 49.8%.
   await expect(page.getByRole('region', { name: 'Summary' })).toContainText('Preview: 49.8%');
   await expect(
-    page.getByRole('textbox', { name: `New goal for ${GROCERIES} (dollars per week)` }),
+    page.getByRole('button', { name: `${GROCERIES}, changed`, exact: true }),
+  ).toBeVisible();
+  await changes.getByRole('button', { name: `Edit ${GROCERIES}` }).click();
+  const panel = page.getByRole('region', { name: GROCERIES, exact: true });
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(
+    panel.getByRole('textbox', { name: `New goal for ${GROCERIES} (dollars per week)` }),
   ).toHaveValue('115');
+  await panel.getByRole('button', { name: 'Close' }).click();
 
   await item.check();
   await page.reload();
@@ -52,6 +59,7 @@ test('a hand edit stays through suggestions until the preview is reset', async (
   });
   await connect(page);
 
+  await openItem(page, GROCERIES);
   const field = page.getByRole('textbox', {
     name: `New goal for ${GROCERIES} (dollars per week)`,
   });

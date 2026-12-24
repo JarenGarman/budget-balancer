@@ -105,22 +105,30 @@ export interface CategoryPatch {
 }
 
 /**
- * Returns a copy of `setup` with one category's settings changed; `setup` is not modified. A
- * `tier` in the patch removes the `unranked` mark, also when the tier stays the same.
+ * Returns a copy of `setup` with one category's settings changed; `setup` is not modified.
+ *
+ * - A `tag` that differs from the saved one makes the item unranked, in tier B: a tier compares the
+ *   items of one group, so it means nothing in another. The same tag again changes nothing.
+ * - A `tier` removes the `unranked` mark, also when the tier stays the same.
  */
 export function withCategory(setup: Setup, id: string, patch: CategoryPatch): Setup {
   const before = Object.hasOwn(setup.categories, id) ? setup.categories[id] : undefined;
   const { tag, tier, locked, minimumPerPeriod, planningMonthly } = patch;
   const next: CategorySetup = { ...DEFAULT_CATEGORY_SETUP, ...before };
   // Each key is copied only when given: a spread would write `undefined` into a required field.
+  if (tag === null) {
+    delete next.tag;
+  } else if (tag !== undefined && tag !== next.tag) {
+    next.tag = tag;
+    next.tier = 'B';
+    next.unranked = true;
+  }
   if (tier !== undefined) {
     next.tier = tier;
     delete next.unranked;
   }
   if (locked !== undefined) next.locked = locked;
   if (minimumPerPeriod !== undefined) next.minimumPerPeriod = minimumPerPeriod;
-  if (tag === null) delete next.tag;
-  else if (tag !== undefined) next.tag = tag;
   if (planningMonthly === null) delete next.planningMonthly;
   else if (planningMonthly !== undefined) next.planningMonthly = planningMonthly;
   return { ...setup, categories: { ...setup.categories, [id]: next } };

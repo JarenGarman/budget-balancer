@@ -4,6 +4,7 @@
   import {
     categoryRows,
     currentSplit,
+    isGroup,
     withCategory,
     type CategoryPatch,
     type Place,
@@ -15,8 +16,10 @@
   import type { Split } from '../lib/domain/split';
   import {
     DEFAULT_ROUNDING_UNIT,
+    DEFAULT_WEIGHTS,
     GROUP_LABELS,
     GROUPS,
+    TAG_LABELS,
     type Group,
     type IncomeSource,
     type Milli,
@@ -24,12 +27,14 @@
   import { emptyPreview } from '../lib/setup/storage';
   import { formatMoney, milli } from '../lib/money';
   import type { AppStore } from '../lib/state/app.svelte';
+  import Board from './Board.svelte';
   import ChangeList from './ChangeList.svelte';
-  import GroupPanel from './GroupPanel.svelte';
   import PreviewControls from './PreviewControls.svelte';
   import IncomeCalculator from './IncomeCalculator.svelte';
   import ForgetDevice from './ForgetDevice.svelte';
   import ImportPrompt from './ImportPrompt.svelte';
+  import ItemButton from './ItemButton.svelte';
+  import ItemPanel from './ItemPanel.svelte';
   import Settings from './Settings.svelte';
   import ShareSetup from './ShareSetup.svelte';
   import type { SettingsPatch } from '../lib/domain/settings';
@@ -57,12 +62,22 @@
   let selected = $state<Group>('need');
 
   /**
+   * Below 1024 px the item panel is docked to the bottom of the screen, if the screen is high
+   * enough to leave room for the page. The height is in rem, so large text counts too.
+   */
+  const docked = new MediaQuery('(max-width: 1023.98px) and (min-height: 37.5rem)');
+
+  /**
    * On phones the summary is pinned to the top, so keep focused controls from scrolling under it
-   * (WCAG 2.2 SC 2.4.11): pad the page's scroll area by the summary's height. Set through the
-   * CSSOM, which a strict CSP allows, unlike inline style attributes.
+   * (WCAG 2.2 SC 2.4.11): pad the page's scroll area by its height. Set through the CSSOM, which a
+   * strict CSP allows, unlike an inline style attribute. The docked item panel gets no padding: the
+   * padding would also apply to the panel's own controls, and each focus move there would scroll
+   * the page.
    */
   let summaryHeight = $state(0);
-  let summary = $state<HTMLElement>();
+  // `bind:this` sets these to null when the element goes away, for example when the panel closes.
+  let summary = $state<HTMLElement | null>(null);
+  let dock = $state<HTMLElement | null>(null);
   $effect(() => {
     const root = document.documentElement.style;
     root.scrollPaddingTop = wide.current ? '' : `${String(summaryHeight)}px`;
@@ -71,20 +86,35 @@
     };
   });
 
-  /** Gap kept between the pinned summary and a control scrolled out from under it. */
+  /** Gap kept between a pinned part and a control scrolled out from under it. */
   const FOCUS_GAP = 8;
 
   /**
-   * WebKit does not always honour `scroll-padding-top` when it scrolls a focused control into
-   * view (a control that is partly visible is left where it is), so scroll it out from under the
-   * pinned summary here too.
+   * Scrolls a focused control out from under the docked item panel, then out from under the pinned
+   * summary: WebKit does not always honour `scroll-padding` (it leaves a control that is partly
+   * visible where it is). The summary goes last: if a control does not fit between them, its start
+   * stays in view.
+   */
+  function uncover(target: Element): void {
+    if (summary?.contains(target) === true || dock?.contains(target) === true) return;
+    if (docked.current && dock !== null) {
+      const under = target.getBoundingClientRect().bottom - dock.getBoundingClientRect().top;
+      if (under > 0) window.scrollBy(0, under + FOCUS_GAP);
+    }
+    if (!wide.current && summary !== null) {
+      const under = summary.getBoundingClientRect().bottom - target.getBoundingClientRect().top;
+      if (under > 0) window.scrollBy(0, -under - FOCUS_GAP);
+    }
+  }
+
+  /**
+   * Not for a press on a button, which gets the focus before the release: a scroll at that moment
+   * would move the button away from the pointer, and the press would do nothing. A text field
+   * matches `:focus-visible` on a press too, and can scroll: it has the focus already.
    */
   function onFocusIn(event: FocusEvent): void {
-    if (wide.current || summary === undefined || !(event.target instanceof Element)) return;
-    if (summary.contains(event.target)) return;
-    const pinned = summary.getBoundingClientRect();
-    const top = event.target.getBoundingClientRect().top;
-    if (top < pinned.bottom) window.scrollBy(0, top - pinned.bottom - FOCUS_GAP);
+    const { target } = event;
+    if (target instanceof Element && target.matches(':focus-visible')) uncover(target);
   }
   const tabs: Partial<Record<Group, HTMLButtonElement>> = {};
 
@@ -207,37 +237,87 @@
     store.updatePreview((p) => toggleDone(p, id, done));
   }
 
-  let groupPreview = $derived({ proposed: store.preview.proposed, unit, onchange: editPreview });
+  /** The items with a proposed goal that YNAB does not have yet. */
+  let changedIds = $derived(
+    new Set(changes.filter((c) => c.status !== 'inYnab').map((c) => c.categoryId)),
+  );
+
+  /** The item whose controls are open. */
+  let selectedId = $state<string | null>(null);
+  let selectedRow = $derived(
+    rows.find((r) => r.id === selectedId && r.place !== 'untagged') ?? null,
+  );
+  let itemPanel = $state<{ focusName: () => void; canLeave: () => boolean }>();
+
+  // A reload or an import can take the selected item away. Forget it then, so that the panel does
+  // not open by itself if the item comes back.
+  $effect(() => {
+    if (selectedRow === null) selectedId = null;
+  });
 
   let untaggedGoals = $derived(
     rows.filter((r) => r.place === 'untagged' && r.goal.kind !== 'none').length,
   );
   const inPlace = (place: Place) => rows.filter((r) => r.place === place);
 
-  const PLACE_LABELS: Record<Place, string> = {
-    ...GROUP_LABELS,
-    excluded: 'Excluded',
-    untagged: 'Untagged',
-  };
+  const PLACE_LABELS: Record<Place, string> = { ...TAG_LABELS, untagged: 'Untagged' };
 
-  /**
-   * Read out when a category moves. Its row is rebuilt in another list, so its controls are new
-   * elements; the announcement says where it went.
-   */
+  /** Read out when an item moves or is placed: the change shows on a board, away from the focus. */
   let announcement = $state('');
 
-  async function update(id: string, patch: CategoryPatch): Promise<void> {
+  /** Saves a change to an item, says what occurred, and opens the tab that a moved item is in. */
+  function update(id: string, patch: CategoryPatch): void {
     const row = rows.find((r) => r.id === id);
     if (row === undefined) throw new RangeError(`no category ${id}`);
     store.updateSetup((s) => withCategory(s, id, patch));
-    if (patch.tag === undefined) return;
-    const place: Place = patch.tag ?? 'untagged';
-    announcement = `${row.name} moved to ${PLACE_LABELS[place]}.`;
-    // Keep keyboard users on the select they used (a closed select's arrow keys fire `change`,
-    // so they can keep choosing): open the tab the row moved to, then focus its new select.
-    if (place !== 'untagged' && place !== 'excluded') selected = place;
+    if (patch.tag !== undefined) {
+      const place: Place = patch.tag ?? 'untagged';
+      announcement = `${row.name} moved to ${PLACE_LABELS[place]}.`;
+      if (isGroup(place)) selected = place;
+    } else if (patch.tier !== undefined) {
+      announcement = `${row.name} placed in ${patch.tier}.`;
+    } else if (patch.locked === true) {
+      announcement = `${row.name} locked.`;
+    }
+  }
+
+  /** Opens the tab of the item, so that its button can take the focus on a phone. */
+  function openTabOf(id: string): void {
+    const place = rows.find((r) => r.id === id)?.place;
+    if (place !== undefined && isGroup(place)) selected = place;
+  }
+
+  /** Moves the focus to the item's button on its board or in the Excluded row. */
+  async function focusItem(id: string): Promise<void> {
+    openTabOf(id);
     await tick();
-    document.getElementById(`tag-${id}`)?.focus();
+    const item = document.getElementById(`item-${id}`);
+    if (item === null) return;
+    item.focus();
+    uncover(item);
+  }
+
+  /** Sorts an item of the Untagged list. Its row goes away, so the focus follows the item. */
+  function sort(id: string, patch: CategoryPatch): void {
+    update(id, patch);
+    void focusItem(id);
+  }
+
+  /**
+   * Opens the item panel, with the focus on the item's name. If the panel of another item has a
+   * refused amount, the first press shows that error instead (see `canLeave`).
+   */
+  async function select(id: string): Promise<void> {
+    if (id !== selectedId && itemPanel?.canLeave() === false) return;
+    selectedId = id;
+    openTabOf(id);
+    await tick();
+    itemPanel?.focusName();
+  }
+
+  function closePanel(id: string): void {
+    selectedId = null;
+    void focusItem(id);
   }
 
   /** Arrow keys, Home and End move between tabs and select them (WAI-ARIA tabs pattern). */
@@ -458,7 +538,7 @@
 
   {#if store.categories.length > 0}
     <div class="untagged">
-      <UntaggedList rows={inPlace('untagged')} onupdate={update} />
+      <UntaggedList rows={inPlace('untagged')} onupdate={sort} />
     </div>
   {/if}
 
@@ -487,6 +567,20 @@
     </div>
   {/if}
 
+  {#snippet board(group: Group)}
+    <Board
+      {group}
+      {rows}
+      weights={store.setup?.weights ?? DEFAULT_WEIGHTS}
+      {selectedId}
+      {changedIds}
+      onselect={(id: string) => {
+        void select(id);
+      }}
+      onupdate={update}
+    />
+  {/snippet}
+
   <div class="groups">
     {#each GROUPS as group (group)}
       {#if wide.current}
@@ -497,12 +591,7 @@
           data-group={group}
         >
           <h3 id="heading-{group}">{GROUP_LABELS[group]}</h3>
-          <GroupPanel
-            label={GROUP_LABELS[group]}
-            rows={inPlace(group)}
-            onupdate={update}
-            preview={groupPreview}
-          />
+          {@render board(group)}
         </section>
       {:else}
         <div
@@ -514,12 +603,7 @@
           hidden={selected !== group}
           tabindex="0"
         >
-          <GroupPanel
-            label={GROUP_LABELS[group]}
-            rows={inPlace(group)}
-            onupdate={update}
-            preview={groupPreview}
-          />
+          {@render board(group)}
         </div>
       {/if}
     {/each}
@@ -529,29 +613,81 @@
     <section class="excluded" aria-labelledby="excluded-heading">
       <h3 id="excluded-heading">Excluded</h3>
       <p>Listed here, but left out of the percentages.</p>
-      <GroupPanel label="Excluded" rows={inPlace('excluded')} onupdate={update} />
+      <ul>
+        {#each inPlace('excluded') as row (row.id)}
+          <li>
+            <ItemButton
+              {row}
+              selected={row.id === selectedId}
+              onselect={() => {
+                void select(row.id);
+              }}
+            />
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
-  <section class="changes" aria-labelledby="changes-heading">
-    <h3 id="changes-heading">Changes</h3>
-    {#if store.setup !== null}
-      <PreviewControls
-        {blocked}
-        {hasPreview}
-        status={previewStatus}
-        messages={shortfalls}
-        onapply={applySuggestions}
-        onreset={resetPreview}
-      />
+  <div class="side">
+    {#if selectedRow !== null}
+      {@const row = selectedRow}
+      <div
+        class={['item-panel', { docked: docked.current }]}
+        style:--pinned="{String(wide.current ? 0 : summaryHeight)}px"
+        bind:this={dock}
+      >
+        <!-- Keyed, so that no typed text and no open "Move to…" goes over to the next item. -->
+        {#key row.id}
+          <ItemPanel
+            bind:this={itemPanel}
+            {row}
+            preview={{
+              proposal: Object.hasOwn(store.preview.proposed, row.id)
+                ? store.preview.proposed[row.id]
+                : undefined,
+              unit,
+              onchange: (value: Milli) => {
+                editPreview(row.id, value);
+              },
+            }}
+            onupdate={(patch: CategoryPatch) => {
+              update(row.id, patch);
+            }}
+            onclose={() => {
+              closePanel(row.id);
+            }}
+          />
+        {/key}
+      </div>
     {/if}
-    <ChangeList {changes} ontoggle={onToggle} />
-  </section>
+
+    <section class="changes" aria-labelledby="changes-heading">
+      <h3 id="changes-heading">Changes</h3>
+      {#if store.setup !== null}
+        <PreviewControls
+          {blocked}
+          {hasPreview}
+          status={previewStatus}
+          messages={shortfalls}
+          onapply={applySuggestions}
+          onreset={resetPreview}
+        />
+      {/if}
+      <ChangeList
+        {changes}
+        ontoggle={onToggle}
+        onedit={(id: string) => {
+          void select(id);
+        }}
+      />
+    </section>
+  </div>
 </div>
 
 <style>
   /* Phone order: plan, banners, pinned summary, income, setup, untagged, tabs, group,
-     excluded, changes. */
+     excluded, changes, docked item panel. */
   .workspace {
     display: grid;
     gap: var(--space-3);
@@ -585,7 +721,8 @@
     z-index: 1;
     /* Panel colour, not the page's: the group labels' colours reach 4.5:1 only on panels. */
     background: var(--surface);
-    border-block-end: 1px solid var(--surface-raised);
+    /* The stronger border shows where the pinned summary ends and the page scrolls under it. */
+    border-block-end: 1px solid var(--border);
     padding-block: var(--space-2);
   }
 
@@ -595,8 +732,9 @@
     gap: var(--space-1);
   }
 
-  /* Each tab is underlined in its group's colour; the selected one is filled with the accent,
-     the colour of a selection. */
+  /* Each tab is underlined in its group's colour. The selected one is filled with the accent, the
+     colour of a selection, and its underline is the accent too: a group colour is only about 1.1:1
+     on that fill. The border keeps its width, so the tabs do not move. */
   .tabs [role='tab'] {
     background: var(--surface);
     border-color: var(--surface-raised);
@@ -610,6 +748,7 @@
 
   .tabs [role='tab'][aria-selected='true'] {
     background: var(--accent);
+    border-block-end-color: var(--accent);
     color: var(--on-accent);
     font-weight: 700;
   }
@@ -618,6 +757,7 @@
   .excluded,
   .income,
   .setup,
+  .item-panel,
   .changes {
     background: var(--surface);
     border: 1px solid var(--surface-raised);
@@ -639,6 +779,44 @@
     margin-block-start: 0;
   }
 
+  .excluded ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .excluded li {
+    max-inline-size: 100%;
+  }
+
+  /* No box of its own below 1024 px, so that the docked panel can come last and stay in view for
+     the whole page. */
+  .side {
+    display: contents;
+  }
+
+  /* Edge to edge at the bottom of the screen. It comes last, so it covers nothing at the end of the
+     page. It takes at most half of the screen, and leaves 8rem below the pinned summary: room for
+     an item with a long name, which the panel must not cover (WCAG 2.2 SC 2.4.11). */
+  .docked {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    order: 1;
+    max-block-size: min(50dvh, 100dvh - env(safe-area-inset-top, 0px) - var(--pinned) - 8rem);
+    overflow-y: auto;
+    margin-inline: calc(-1 * max(var(--space-3), env(safe-area-inset-left)))
+      calc(-1 * max(var(--space-3), env(safe-area-inset-right)));
+    padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom));
+    border-color: var(--border);
+    border-inline: 0;
+    border-block-end: 0;
+    border-radius: 0;
+  }
+
   .income h3,
   .setup h3 {
     margin: 0;
@@ -653,9 +831,12 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: var(--space-2);
-    inline-size: 100%;
+    /* The hover fill reaches past the text on both sides, and the text stays in line with the
+       panel's content. */
+    inline-size: calc(100% + 2 * var(--space-2));
+    margin-inline: calc(-1 * var(--space-2));
     border: 0;
-    padding-inline: 0;
+    padding-inline: var(--space-2);
     font-weight: inherit;
     text-align: start;
   }
@@ -690,6 +871,7 @@
   @media (min-width: 768px) {
     .summary {
       position: static;
+      border-block-end-color: var(--surface-raised);
     }
 
     .groups {
@@ -746,8 +928,10 @@
       padding: var(--space-3);
     }
 
-    .changes {
+    .side {
       grid-area: 6 / 2 / 8 / 3;
+      display: grid;
+      gap: var(--space-3);
     }
   }
   /* Forced colours (Windows High Contrast) drop the Mauve fill, so the selection would look like
