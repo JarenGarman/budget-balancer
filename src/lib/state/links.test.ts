@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { openInNewTab } from './links';
 
-/** The target of each clicked link when the browser would follow it. */
+/** For each click: the target of the link on the page, when the browser would follow the link. */
 let followed: (string | undefined)[];
 
 /** Runs after the listener of the test, as the browser does, and stops jsdom from leaving the page. */

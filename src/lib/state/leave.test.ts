@@ -1,4 +1,7 @@
-/** The store asks before "Switch plan" or "Reconnect YNAB" drops changes that are not saved. */
+/**
+ * The store knows whether there are changes that are not saved, and asks before "Switch plan" or
+ * "Reconnect YNAB" drops them.
+ */
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { saveToken } from '../auth/oauth';
 import { loadSetup } from '../setup/storage';

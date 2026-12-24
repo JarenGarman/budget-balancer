@@ -1,5 +1,5 @@
 /**
- * The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022), the app
+ * The message about a change that the browser did not save stays in view (spec §5.10, ADR 0022). The app
  * asks before it drops that change, and the links do not drop it (ADR 0023).
  */
 import type { Locator, Page, Route } from '@playwright/test';
@@ -657,24 +657,45 @@ const linkOf = (page: Page, { name, place }: (typeof links)[number]): Locator =>
     : page.getByRole('contentinfo')
   ).getByRole('link', { name });
 
-/** Presses the link and checks that its page opens in a new tab. Gives the new tab. */
-async function expectNewTab(page: Page, link: (typeof links)[number]): Promise<Page> {
-  const popup = page.waitForEvent('popup', { timeout: 5000 });
-  await linkOf(page, link).click();
+/**
+ * Presses the link and checks that its page opens in a new tab, which gets no token and no access to
+ * the first one. Gives the new tab.
+ */
+async function expectNewTab(
+  page: Page,
+  link: (typeof links)[number],
+  how: 'click' | 'Enter' = 'click',
+): Promise<Page> {
+  const popup = page.waitForEvent('popup');
+  await (how === 'click' ? linkOf(page, link).click() : linkOf(page, link).press('Enter'));
   const tab = await popup;
   await expect(tab.getByRole('heading', { level: 1, name: link.heading })).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.length)).toBeGreaterThan(0);
+  expect(await tab.evaluate(() => sessionStorage.length)).toBe(0);
+  expect(await tab.evaluate(() => window.opener === null)).toBe(true);
   return tab;
 }
 
+/** Opens the main screen with an income source that waits for "Replace saved data". */
+async function openWithUnsavedIncome(page: Page): Promise<void> {
+  await mockYnab(page);
+  await mockYnabSite(page);
+  await seedSetup(page, 0);
+  await damageSetup(page);
+  await connect(page);
+  await addIncome(page);
+  await pressSection(page, 'Setup');
+}
+
+test('the Enter key on a link keeps a change that is not saved', async ({ page }) => {
+  await openWithUnsavedIncome(page);
+  await expectNewTab(page, links[0], 'Enter');
+  await expect(netPay(page)).toHaveCount(1);
+});
+
 for (const link of links) {
   test(`"${link.name}" in ${link.place} keeps a change that is not saved`, async ({ page }) => {
-    await mockYnab(page);
-    await mockYnabSite(page);
-    await seedSetup(page, 0);
-    await damageSetup(page);
-    await connect(page);
-    await addIncome(page);
-    await pressSection(page, 'Setup');
+    await openWithUnsavedIncome(page);
     await expectNewTab(page, link);
     await expect(netPay(page)).toHaveCount(1);
   });
