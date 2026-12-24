@@ -38,6 +38,7 @@
   import ImportPrompt from './ImportPrompt.svelte';
   import ItemButton from './ItemButton.svelte';
   import ItemPanel from './ItemPanel.svelte';
+  import LeaveQuestion from './LeaveQuestion.svelte';
   import Settings from './Settings.svelte';
   import ShareSetup from './ShareSetup.svelte';
   import type { SettingsPatch } from '../lib/domain/settings';
@@ -45,6 +46,7 @@
   import { createTapGuard } from './tap-guard.svelte';
   import {
     appErrorMessage,
+    leaveQuestion,
     loadProblemMessage,
     notSavedMessages,
     skippedCategoriesMessage,
@@ -367,6 +369,41 @@
   }
 
   let planName = $state<HTMLElement | null>(null);
+  let switchButton = $state<HTMLElement | null>(null);
+  let reconnectButton = $state<HTMLElement | null>(null);
+  let question = $state<{ focusStay: () => void } | null>(null);
+
+  /** Whether the item panel or the flow can go away: see `trackRefusedAmount`. */
+  const canLeave = () => itemPanel?.canLeave() !== false && flowView?.canLeave() !== false;
+
+  /** For a focus that moves after a press: `onFocusIn` does not scroll then. */
+  function uncoverFocused(): void {
+    if (document.activeElement !== null) uncover(document.activeElement);
+  }
+
+  /** Leaves the plan or the page. If the store asks first, the focus moves to the question. */
+  async function leave(action: () => void): Promise<void> {
+    action();
+    await tick();
+    if (question === null) return;
+    question.focusStay();
+    uncoverFocused();
+  }
+
+  // What is below the question moves up when it closes. The second tap of a double tap on "Stay"
+  // could then press "Replace saved data" or answer a card. The class stops presses and not the
+  // focus, which `inert` would.
+  const stayGuard = createTapGuard();
+
+  /** Closes the question, with the focus on the button that opened it. */
+  async function stay(): Promise<void> {
+    const opener = store.leaving === 'reconnect' ? reconnectButton : switchButton;
+    stayGuard.start();
+    store.stay();
+    await tick();
+    opener?.focus();
+    uncoverFocused();
+  }
 
   // The main screen opens where the flow was, so the second tap of a double tap would press what is
   // there now.
@@ -440,7 +477,7 @@
 {/if}
 
 <div
-  class={['workspace', { main: flow === null }]}
+  class={['workspace', { main: flow === null, 'no-presses': !stayGuard.ready }]}
   style:--pinned="{String(pinnedHeight)}px"
   onfocusin={onFocusIn}
 >
@@ -449,9 +486,12 @@
     {#if store.plans.length > 1}
       <button
         type="button"
+        bind:this={switchButton}
         onclick={() => {
-          if (itemPanel?.canLeave() === false || flowView?.canLeave() === false) return;
-          store.switchPlan();
+          if (!canLeave()) return;
+          void leave(() => {
+            store.switchPlan();
+          });
         }}
       >
         Switch plan
@@ -470,13 +510,30 @@
           type="button"
           class="primary"
           disabled={!store.canConnect}
+          bind:this={reconnectButton}
           onclick={() => {
-            store.connect();
+            void leave(() => {
+              store.connect();
+            });
           }}
         >
           Reconnect YNAB
         </button>
       </div>
+    {/if}
+
+    {#if store.leaving !== null}
+      <!-- After "Reconnect YNAB", so that this button does not move away from the finger. -->
+      <LeaveQuestion
+        bind:this={question}
+        question={leaveQuestion(store.leaving, store.unsaved, store.paused)}
+        onconfirm={() => {
+          if (canLeave()) store.confirmLeave();
+        }}
+        onstay={() => {
+          void stay();
+        }}
+      />
     {/if}
 
     {#if store.phase === 'error' && store.error !== null}
@@ -867,6 +924,10 @@
   .workspace {
     display: grid;
     gap: var(--space-3);
+  }
+
+  .no-presses {
+    pointer-events: none;
   }
 
   .plan-bar {

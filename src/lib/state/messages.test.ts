@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   appErrorMessage,
   authErrorMessage,
+  leaveQuestion,
   loadProblemMessage,
   shareErrorMessage,
   skippedCategoriesMessage,
@@ -128,6 +129,33 @@ describe('notSavedMessages', () => {
     ['a failed save of a paused entry', setup, setup, [failed('setup change'), paused('setup')]],
   ])('describes %s', (_, unsaved, waiting, texts) => {
     expect(notSavedMessages(unsaved, waiting)).toEqual(texts);
+  });
+});
+
+describe('leaveQuestion', () => {
+  const none = { setup: false, preview: false };
+  const setup = { setup: true, preview: false };
+  const preview = { setup: false, preview: true };
+
+  it.each([
+    ['a failed save', setup, none, 'setup'],
+    ['a save that waits', none, preview, 'preview'],
+    ['one of each', preview, setup, 'setup and preview'],
+    ['a failed save of an entry that waits', setup, setup, 'setup'],
+  ])('names the changes of %s', (_, unsaved, waiting, what) => {
+    expect(leaveQuestion('switch-plan', unsaved, waiting)).toEqual({
+      title: 'Switch plan and lose your changes?',
+      text: `Your ${what} changes are not saved on this device. If you switch plan, you lose them.`,
+      confirm: 'Switch and lose changes',
+    });
+  });
+
+  it('asks about the reconnect', () => {
+    expect(leaveQuestion('reconnect', setup, none)).toEqual({
+      title: 'Reconnect and lose your changes?',
+      text: 'Your setup changes are not saved on this device. If you reconnect, you lose them.',
+      confirm: 'Reconnect and lose changes',
+    });
   });
 });
 

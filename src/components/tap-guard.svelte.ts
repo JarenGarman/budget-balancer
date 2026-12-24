@@ -1,6 +1,7 @@
 /**
- * Ignores input for a moment after a screen opens where another one was: a step of the flow, or the
- * main screen after it. Without it, the second tap of a double tap would act on the new screen too.
+ * Ignores input for a moment after a press changes what is under the finger: a step of the flow opens,
+ * the main screen comes back, or a question opens or closes. Without it, the second tap of a double tap
+ * would act on what is there now.
  */
 
 export interface TapGuard {

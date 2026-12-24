@@ -3,7 +3,14 @@ import type { AuthError } from '../auth/oauth';
 import type { ShareError } from '../setup/share';
 import type { LoadProblem } from '../setup/storage';
 import type { UnreadCategory } from '../ynab/client';
-import type { AppError, LoadProblems, PendingImport, ShownYnabError, Unsaved } from './app.svelte';
+import type {
+  AppError,
+  Leave,
+  LoadProblems,
+  PendingImport,
+  ShownYnabError,
+  Unsaved,
+} from './app.svelte';
 
 /** Why a sign-in was refused, for the Connect screen. */
 export function authErrorMessage(reason: AuthError): string {
@@ -98,6 +105,39 @@ export function notSavedMessages(unsaved: Unsaved, paused: Unsaved): string[] {
           `Your ${waiting.join(' and ')} changes are not saved. To keep them, choose “Replace saved data” at the top of the page.`,
         ]),
   ];
+}
+
+/** The texts of the question that the app asks before the user loses changes. */
+export interface LeaveQuestionText {
+  title: string;
+  text: string;
+  /** The button that drops the changes. */
+  confirm: string;
+}
+
+/** What the app asks before `leave` drops the changes in `unsaved` and `paused`. */
+export function leaveQuestion(leave: Leave, unsaved: Unsaved, paused: Unsaved): LeaveQuestionText {
+  const what = entryNames({
+    setup: unsaved.setup || paused.setup,
+    preview: unsaved.preview || paused.preview,
+  });
+  const { title, action, confirm } = {
+    'switch-plan': {
+      title: 'Switch plan and lose your changes?',
+      action: 'switch plan',
+      confirm: 'Switch and lose changes',
+    },
+    reconnect: {
+      title: 'Reconnect and lose your changes?',
+      action: 'reconnect',
+      confirm: 'Reconnect and lose changes',
+    },
+  }[leave];
+  return {
+    title,
+    text: `Your ${what.join(' and ')} changes are not saved on this device. If you ${action}, you lose them.`,
+    confirm,
+  };
 }
 
 /**

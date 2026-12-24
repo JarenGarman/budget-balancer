@@ -227,6 +227,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectAccessible(page);
     });
 
+    test('the question before changes that are not saved are lost', async ({ page }) => {
+      await mockYnab(page);
+      await seedSetup(page, 0);
+      await page.evaluate((planId) => {
+        localStorage.setItem(`bb:setup:${planId}`, '{not json');
+      }, HOUSEHOLD_ID);
+      await connect(page);
+      await page.getByRole('button', { name: 'Add income source' }).click();
+      await page.getByRole('button', { name: 'Switch plan' }).click();
+      const stay = page.getByRole('button', { name: 'Stay' });
+      await expect(stay).toBeFocused();
+      await expect(stay).toHaveAttribute('aria-disabled', 'false');
+      await expectAccessible(page);
+    });
+
     test('the prompt for a setup from a link', async ({ page }) => {
       await mockYnab(page);
       await seedSetup(page, 1_000_000);
