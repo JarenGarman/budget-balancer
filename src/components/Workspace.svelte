@@ -406,6 +406,16 @@
     uncoverFocused();
   }
 
+  /**
+   * Ignores presses after an answer about a shared setup. It starts the wait again when the question
+   * about a link opens next: the app reads the link first, which can take most of the wait.
+   */
+  async function guardAnswer(answered: Promise<void>): Promise<void> {
+    answerGuard.start();
+    await answered;
+    if (store.pendingImport !== null) answerGuard.start();
+  }
+
   // The main screen opens where the flow was, so the second tap of a double tap would press what is
   // there now.
   const mainGuard = createTapGuard();
@@ -581,14 +591,12 @@
         <ImportPrompt
           pending={store.pendingImport}
           onconfirm={() => {
-            answerGuard.start();
-            void store.confirmImport();
+            void guardAnswer(store.confirmImport());
             // The flow goes through the items of the setup that is now replaced.
             if (flow !== null) void closeFlow();
           }}
           ondismiss={() => {
-            answerGuard.start();
-            void store.dismissImport();
+            void guardAnswer(store.dismissImport());
           }}
         />
       {/key}

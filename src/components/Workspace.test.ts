@@ -1534,6 +1534,48 @@ describe('Workspace', () => {
       },
     );
 
+    it('ignores presses for 200 ms from when the question about a slow link opens', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      const { container } = render(Workspace, { store });
+      store.importFileText(JSON.stringify(store.setup));
+      await store.openShareLink('#setup=abcd');
+      await tick();
+      const ignored = () => container.querySelector('.workspace.no-presses') !== null;
+      const question = () => screen.queryByRole('region', { name: 'Setup from a link' });
+
+      vi.useFakeTimers();
+      // The app takes 180 ms to read the link, as on a slow phone. The link then holds no setup.
+      const read = () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ done: true });
+          }, 180);
+        });
+      const stream = () => ({ pipeThrough: () => ({ getReader: () => ({ read }) }) });
+      vi.stubGlobal(
+        'Blob',
+        class {
+          stream = stream;
+        },
+      );
+      try {
+        await fireEvent.click(item('Cancel'));
+        await vi.advanceTimersByTimeAsync(179);
+        expect(question()).toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        await tick();
+        expect(question()).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(199);
+        expect(ignored()).toBe(true);
+        await vi.advanceTimersByTimeAsync(1);
+        await tick();
+        expect(ignored()).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it('moves focus to the plan name when the flow closes and the question stays open', async () => {
       stubViewport(true);
       const { store } = await ready();
