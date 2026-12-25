@@ -329,8 +329,10 @@ export class AppStore {
    * Replaces the open plan's setup with the pending import and saves it, over a saved setup that
    * could not be loaded too: the user has chosen to replace it, so that load problem clears once
    * the save succeeds. The preview is left as it is. Does nothing, and forgets nothing, unless a
-   * readable import for the open plan is pending. Otherwise the import is then answered, as with
-   * {@link dismissImport}: the setup is replaced before a held link is read.
+   * readable import for the open plan is pending.
+   *
+   * The import is then answered, as with {@link dismissImport}. The setup is replaced first, so a
+   * link that cannot be forgotten or read does not undo it.
    */
   async confirmImport(): Promise<void> {
     await this.#guard(async () => {
@@ -338,13 +340,13 @@ export class AppStore {
       if (pending?.ok !== true || this.planId === null || pending.setup.planId !== this.planId) {
         return;
       }
-      this.#closeImport();
       const { storage } = this.#deps;
       const saved = this.#saveEntry('setup', () => {
         saveSetup(storage, pending.setup);
       });
       if (saved) this.loadProblems = { ...this.loadProblems, setup: null };
       this.setup = pending.setup;
+      this.#closeImport();
       await this.#offerHeldLink();
     });
   }

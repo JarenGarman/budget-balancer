@@ -385,15 +385,31 @@ describe('deciding on an import', () => {
     });
   });
 
-  it('shows a storage error if the browser refuses to forget the answered link', async () => {
-    const store = await openStore();
-    await store.openShareLink(await link(shared()));
-    session.removeItem = () => {
-      throw new DOMException('refused', 'SecurityError');
-    };
-    await store.dismissImport();
-    expect(store.pendingImport).toBeNull();
-    expect(store.error).toEqual({ source: 'storage' });
+  describe('when the browser refuses to forget the answered link', () => {
+    async function linkThatStays(): Promise<AppStore> {
+      const store = await openStore();
+      await store.openShareLink(await link(shared()));
+      session.removeItem = () => {
+        throw new DOMException('refused', 'SecurityError');
+      };
+      return store;
+    }
+
+    it('shows a storage error after "Cancel"', async () => {
+      const store = await linkThatStays();
+      await store.dismissImport();
+      expect(store.pendingImport).toBeNull();
+      expect(store.error).toEqual({ source: 'storage' });
+    });
+
+    it('replaces the setup all the same, and shows a storage error', async () => {
+      const store = await linkThatStays();
+      await store.confirmImport();
+      expect(store.setup?.roundingUnit).toBe(10_000);
+      expect(loadSetup(storage, 'p1').value).toEqual(store.setup);
+      expect(store.pendingImport).toBeNull();
+      expect(store.error).toEqual({ source: 'storage' });
+    });
   });
 
   it('does nothing to confirm without a readable import', async () => {
