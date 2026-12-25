@@ -2,7 +2,7 @@ import { fireEvent, isInaccessible, render, screen, within } from '@testing-libr
 import { describe, expect, it, vi } from 'vitest';
 import type { CategoryRow } from '../lib/domain/categorize';
 import type { BalanceReason } from '../lib/domain/goals';
-import { DEFAULT_WEIGHTS, type CategorySetup, type Group } from '../lib/domain/types';
+import { DEFAULT_WEIGHTS, TIERS, type CategorySetup, type Group } from '../lib/domain/types';
 import { milli } from '../lib/money';
 import Board from './Board.svelte';
 import { commitText, goalRow } from './test-fixtures';
@@ -90,6 +90,11 @@ describe('Board', () => {
       expect(label.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     },
   );
+
+  it.each(TIERS)('hides the visible letter %s, so that it is not read a second time', (tier) => {
+    renderBoard([need('rent', 'Rent')]);
+    expect(isInaccessible(screen.getByText(tier))).toBe(true);
+  });
 
   it('has no tray when every item is ranked', () => {
     renderBoard([need('rent', 'Rent')]);

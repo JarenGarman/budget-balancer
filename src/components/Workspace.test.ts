@@ -1495,6 +1495,59 @@ describe('Workspace', () => {
       },
     );
 
+    // The second tap of a double tap must not press what comes in place of the question.
+    it.each([
+      ['Cancel', 'no link', null],
+      ['Replace setup', 'no link', null],
+      ['Cancel', 'a link', '#setup=%%%'],
+      ['Replace setup', 'a link', '#setup=%%%'],
+    ])(
+      'ignores presses for 200 ms after "%s", with %s behind the file',
+      async (answer, _, link) => {
+        stubViewport(true);
+        const { store } = await ready();
+        const { container } = render(Workspace, { store });
+        store.importFileText(JSON.stringify(store.setup));
+        if (link !== null) await store.openShareLink(link);
+        await tick();
+        const ignored = () => container.querySelector('.workspace.no-presses') !== null;
+        expect(ignored()).toBe(false);
+
+        vi.useFakeTimers();
+        try {
+          await fireEvent.click(
+            within(panel('Setup from a file')).getByRole('button', { name: answer }),
+          );
+          await tick();
+          expect(ignored()).toBe(true);
+          await vi.advanceTimersByTimeAsync(199);
+          expect(screen.queryByRole('region', { name: 'Setup from a link' }) !== null).toBe(
+            link !== null,
+          );
+          expect(ignored()).toBe(true);
+          await vi.advanceTimersByTimeAsync(1);
+          await tick();
+          expect(ignored()).toBe(false);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('moves focus to the plan name when the flow closes and the question stays open', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      store.importFileText(JSON.stringify(store.setup));
+      await tick();
+      await openCards('Sort 2 items with no goal');
+      await finishLater();
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Household' }));
+      });
+      expect(panel('Setup from a file')).toBeTruthy();
+    });
+
     it('leaves the setup alone when an import is cancelled', async () => {
       stubViewport(true);
       const { store } = await ready();
