@@ -390,19 +390,30 @@
     uncoverFocused();
   }
 
-  // What is below the question moves up when it closes. The second tap of a double tap on "Stay"
-  // could then press "Replace saved data" or answer a card. The class stops presses and not the
-  // focus, which `inert` would.
-  const stayGuard = createTapGuard();
+  // What is below a question moves up when it closes. The second tap of a double tap on "Stay" could
+  // then press "Replace saved data" or answer a card. After the answer to a setup file, the question
+  // about a link can open in the same place, and the second tap would answer it. The class stops
+  // presses and not the focus, which `inert` would.
+  const answerGuard = createTapGuard();
 
   /** Closes the question, with the focus on the button that opened it. */
   async function stay(): Promise<void> {
     const opener = store.leaving === 'reconnect' ? reconnectButton : switchButton;
-    stayGuard.start();
+    answerGuard.start();
     store.stay();
     await tick();
     opener?.focus();
     uncoverFocused();
+  }
+
+  /**
+   * Ignores presses after an answer about a shared setup. It starts the wait again when the question
+   * about a link opens next: the app reads the link first, which can take most of the wait.
+   */
+  async function guardAnswer(answered: Promise<void>): Promise<void> {
+    answerGuard.start();
+    await answered;
+    if (store.pendingImport !== null) answerGuard.start();
   }
 
   // The main screen opens where the flow was, so the second tap of a double tap would press what is
@@ -418,13 +429,16 @@
 
   /**
    * Opens the main screen again, with the focus on its first heading. Not on a "Sort" button: an
-   * Enter key that is held down on "Finish later" would open the flow again.
+   * Enter key that is held down on "Finish later" would open the flow again. If a question about a
+   * shared setup opens at the same time, the question takes the focus.
    */
   async function closeFlow(): Promise<void> {
+    const asked = store.pendingImport;
     flow = null;
     mainGuard.start();
     await tick();
-    if (planName === null) return;
+    // A question that was open before, and stays open, does not take the focus again.
+    if (planName === null || store.pendingImport !== asked) return;
     planName.focus();
     uncover(planName);
   }
@@ -477,7 +491,7 @@
 {/if}
 
 <div
-  class={['workspace', { main: flow === null, 'no-presses': !stayGuard.ready }]}
+  class={['workspace', { main: flow === null, 'no-presses': !answerGuard.ready }]}
   style:--pinned="{String(pinnedHeight)}px"
   onfocusin={onFocusIn}
 >
@@ -577,12 +591,12 @@
         <ImportPrompt
           pending={store.pendingImport}
           onconfirm={() => {
-            store.confirmImport();
+            void guardAnswer(store.confirmImport());
             // The flow goes through the items of the setup that is now replaced.
             if (flow !== null) void closeFlow();
           }}
           ondismiss={() => {
-            store.dismissImport();
+            void guardAnswer(store.dismissImport());
           }}
         />
       {/key}

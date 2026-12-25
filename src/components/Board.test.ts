@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, isInaccessible, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { CategoryRow } from '../lib/domain/categorize';
 import type { BalanceReason } from '../lib/domain/goals';
-import { DEFAULT_WEIGHTS, type CategorySetup, type Group } from '../lib/domain/types';
+import { DEFAULT_WEIGHTS, TIERS, type CategorySetup, type Group } from '../lib/domain/types';
 import { milli } from '../lib/money';
 import Board from './Board.svelte';
 import { commitText, goalRow } from './test-fixtures';
@@ -76,6 +76,24 @@ describe('Board', () => {
     expect(namesIn('Tier S')).toEqual(['Insurance']);
     expect(namesIn('Tier B')).toEqual([]);
     expect(namesIn('To rank (2)')).toEqual(['Phone', 'Water']);
+  });
+
+  // VoiceOver on iOS often does not read the name of a list, so the tier must also be text before it.
+  it.each(['Locked', 'Tier S', 'Tier A', 'Tier B', 'Tier C', 'Tier D'])(
+    'gives "%s" as text that a screen reader reads before the items of that lane',
+    (name) => {
+      renderBoard([need('rent', 'Rent')]);
+      const label = screen.getByText(name);
+      expect(isInaccessible(label)).toBe(false);
+      const list = screen.getByRole('list', { name });
+      expect(list.getAttribute('aria-labelledby')).toBe(label.id);
+      expect(label.compareDocumentPosition(list)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    },
+  );
+
+  it.each(TIERS)('hides the visible letter %s, so that it is not read a second time', (tier) => {
+    renderBoard([need('rent', 'Rent')]);
+    expect(isInaccessible(screen.getByText(tier))).toBe(true);
   });
 
   it('has no tray when every item is ranked', () => {

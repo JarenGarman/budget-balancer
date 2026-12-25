@@ -190,7 +190,7 @@ describe('a share link', () => {
     const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
     await store.openShareLink(later);
     expect(store.pendingImport?.ok === true && store.pendingImport.setup.shares.need).toBe(60);
-    store.dismissImport();
+    await store.dismissImport();
     expect(store.pendingImport).toBeNull();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
   });
@@ -201,7 +201,7 @@ describe('a share link', () => {
     const later = await link({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
     await store.openShareLink(later);
     expect(store.pendingImport?.source).toBe('file');
-    store.dismissImport();
+    await store.dismissImport();
     expect(session.getItem(PENDING_SHARE_KEY)).toBe(later);
   });
 
@@ -266,7 +266,7 @@ describe('deciding on an import', () => {
     const preview = { ...emptyPreview(), done: ['rent'] };
     store.updatePreview(() => preview);
     await store.openShareLink(await link(shared()));
-    store.confirmImport();
+    await store.confirmImport();
 
     expect(store.setup).toMatchObject({ planId: 'p1', roundingUnit: 10_000 });
     expect(Object.keys(store.setup?.categories ?? {})).toEqual(['rent', 'dining']);
@@ -280,7 +280,7 @@ describe('deciding on an import', () => {
     const store = await openStore();
     const before = store.setup;
     await store.openShareLink(await link(shared()));
-    store.dismissImport();
+    await store.dismissImport();
     expect(store.setup).toBe(before);
     expect(loadSetup(storage, 'p1').value).toEqual(defaultSetup('p1'));
     expect(store.pendingImport).toBeNull();
@@ -290,7 +290,7 @@ describe('deciding on an import', () => {
   it('forgets a link that could not be read once it is dismissed', async () => {
     const store = await openStore();
     await store.openShareLink('#setup=%%%');
-    store.dismissImport();
+    await store.dismissImport();
     expect(store.pendingImport).toBeNull();
     expect(session.getItem(PENDING_SHARE_KEY)).toBeNull();
     expect(store.linkWaiting).toBe(false);
@@ -303,7 +303,7 @@ describe('deciding on an import', () => {
     store.updateSetup((setup) => ({ ...setup, roundingUnit: 5_000 }));
     expect(store.paused.setup).toBe(true);
     store.importFileText(JSON.stringify(shared()));
-    store.confirmImport();
+    await store.confirmImport();
     expect(store.loadProblems.setup).toBeNull();
     expect(store.paused.setup).toBe(false);
     expect(loadSetup(storage, 'p1').problem).toBeNull();
@@ -313,10 +313,103 @@ describe('deciding on an import', () => {
     storage = new FailingStorage((key, op) => key === 'bb:setup:p1' && op === 'set');
     const store = await openStore();
     store.importFileText(JSON.stringify(shared()));
-    store.confirmImport();
+    await store.confirmImport();
     expect(store.setup?.roundingUnit).toBe(10_000);
     expect(store.unsaved.setup).toBe(true);
     expect(store.pendingImport).toBeNull();
+  });
+
+  describe('with a link behind the file', () => {
+    /** The setup of the link. The file holds `shared()`, with other shares. */
+    const linked = (): Setup => ({ ...shared(), shares: { need: 60, want: 20, savings: 20 } });
+
+    /** A store that asks about `file`, and holds the link behind it. */
+    async function fileThenLink(file = JSON.stringify(shared())): Promise<AppStore> {
+      const store = await openStore();
+      store.importFileText(file);
+      await store.openShareLink(await link(linked()));
+      expect(store.pendingImport?.source).toBe('file');
+      return store;
+    }
+
+    it('asks about the link after "Cancel", and leaves the setup', async () => {
+      const store = await fileThenLink();
+      const before = store.setup;
+      await store.dismissImport();
+      expect(store.setup).toBe(before);
+      expect(store.pendingImport).toMatchObject({
+        source: 'link',
+        setup: { shares: linked().shares },
+      });
+    });
+
+    it('asks about the link after a file that could not be read', async () => {
+      const store = await fileThenLink('nope');
+      await store.dismissImport();
+      expect(store.pendingImport).toMatchObject({
+        source: 'link',
+        setup: { shares: linked().shares },
+      });
+    });
+
+    it('replaces the setup with the file first, and then asks about the link', async () => {
+      const store = await fileThenLink();
+      const answered = store.confirmImport();
+      expect(store.pendingImport).toBeNull();
+      expect(store.setup).toMatchObject({ roundingUnit: 10_000, shares: shared().shares });
+      expect(loadSetup(storage, 'p1').value).toEqual(store.setup);
+
+      await answered;
+      expect(store.pendingImport).toMatchObject({
+        source: 'link',
+        setup: { shares: linked().shares },
+      });
+      expect(store.setup?.shares).toEqual(shared().shares);
+      await store.confirmImport();
+      expect(store.setup?.shares).toEqual(linked().shares);
+      expect(store.pendingImport).toBeNull();
+      expect(store.linkWaiting).toBe(false);
+    });
+
+    it('keeps the setup of the file when a bug stops the read of the link', async () => {
+      const store = await fileThenLink();
+      vi.stubGlobal('DecompressionStream', undefined);
+      try {
+        await expect(store.confirmImport()).rejects.toThrow();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+      expect(store.error).toEqual({ source: 'unexpected' });
+      expect(store.linkWaiting).toBe(false);
+      expect(loadSetup(storage, 'p1').value).toMatchObject({ shares: shared().shares });
+    });
+  });
+
+  describe('when the browser refuses to forget the answered link', () => {
+    async function linkThatStays(): Promise<AppStore> {
+      const store = await openStore();
+      await store.openShareLink(await link(shared()));
+      session.removeItem = () => {
+        throw new DOMException('refused', 'SecurityError');
+      };
+      return store;
+    }
+
+    it('shows a storage error after "Cancel"', async () => {
+      const store = await linkThatStays();
+      await store.dismissImport();
+      expect(store.pendingImport).toBeNull();
+      expect(store.error).toEqual({ source: 'storage' });
+    });
+
+    it('replaces the setup all the same, and shows a storage error', async () => {
+      const store = await linkThatStays();
+      await store.confirmImport();
+      expect(store.setup?.roundingUnit).toBe(10_000);
+      expect(loadSetup(storage, 'p1').value).toEqual(store.setup);
+      expect(store.pendingImport).toBeNull();
+      expect(store.error).toEqual({ source: 'storage' });
+    });
   });
 
   it('does nothing to confirm without a readable import', async () => {
@@ -325,14 +418,14 @@ describe('deciding on an import', () => {
     saveSetup(storage, defaultSetup('p1'));
     const before = store.setup;
     const setItem = vi.spyOn(storage, 'setItem');
-    store.confirmImport();
+    await store.confirmImport();
     store.importFileText('nope');
-    store.confirmImport();
+    await store.confirmImport();
     expect(store.setup).toBe(before);
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it('does nothing to confirm while no plan is open', () => {
+  it('does nothing to confirm while no plan is open', async () => {
     const store = newStore();
     store.pendingImport = {
       source: 'file',
@@ -342,7 +435,7 @@ describe('deciding on an import', () => {
       otherPlan: false,
     };
     const setItem = vi.spyOn(storage, 'setItem');
-    store.confirmImport();
+    await store.confirmImport();
     expect(store.setup).toBeNull();
     expect(setItem).not.toHaveBeenCalled();
     expect(store.pendingImport).not.toBeNull();
@@ -438,8 +531,9 @@ describe('review fixes', () => {
     await store.reload();
     expect(store.pendingImport?.source).toBe('file');
     // The link is still held, and is offered once the file is answered.
-    store.dismissImport();
+    await store.dismissImport();
     expect(session.getItem(PENDING_SHARE_KEY)).not.toBeNull();
+    expect(store.pendingImport?.source).toBe('link');
     await store.reload();
     expect(store.pendingImport?.source).toBe('link');
   });
@@ -507,7 +601,7 @@ describe('review fixes', () => {
       dropped: 0,
       otherPlan: true,
     };
-    store.confirmImport();
+    await store.confirmImport();
     expect(store.setup).toBe(before);
     expect(storage.getItem('bb:setup:p2')).toBeNull();
   });
@@ -526,7 +620,7 @@ describe('a setup that waits for an answer', () => {
     await started;
     expect(store.pendingImport).not.toBeNull();
     expect(store.setupWaiting).toBe(true);
-    store.dismissImport();
+    await store.dismissImport();
     expect(store.setupWaiting).toBe(false);
   });
 
@@ -546,14 +640,20 @@ describe('a setup that waits for an answer', () => {
     expect(store.setupWaiting).toBe(true);
   });
 
-  it('waits for a file, and for the link behind it after the file is answered', async () => {
+  it('waits for a file, and then for the link behind it until that is answered too', async () => {
     const store = await openStore();
     store.importFileText(JSON.stringify(shared()));
     expect(store.setupWaiting).toBe(true);
     await store.openShareLink(await link(shared()));
-    store.dismissImport();
+    const answered = store.dismissImport();
+    // The app still reads the link, so its question does not show yet.
     expect(store.pendingImport).toBeNull();
     expect(store.setupWaiting).toBe(true);
+    await answered;
+    expect(store.pendingImport?.source).toBe('link');
+    expect(store.setupWaiting).toBe(true);
+    await store.dismissImport();
+    expect(store.setupWaiting).toBe(false);
   });
 });
 
@@ -595,23 +695,13 @@ describe('a link waiting while signed out', () => {
   });
 
   it.each([
-    [
-      'replaced',
-      (s: AppStore) => {
-        s.confirmImport();
-      },
-    ],
-    [
-      'cancelled',
-      (s: AppStore) => {
-        s.dismissImport();
-      },
-    ],
+    ['replaced', (s: AppStore) => s.confirmImport()],
+    ['cancelled', (s: AppStore) => s.dismissImport()],
   ])('stops waiting once the import is %s', async (_, answer) => {
     session.setItem(PENDING_SHARE_KEY, await link(shared()));
     const store = await openStore();
     expect(store.linkWaiting).toBe(true);
-    answer(store);
+    await answer(store);
     expect(store.linkWaiting).toBe(false);
   });
 

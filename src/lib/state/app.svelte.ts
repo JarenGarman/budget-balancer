@@ -228,8 +228,9 @@ export class AppStore {
 
   /**
    * Whether a shared setup waits for the user's answer now: its prompt shows, or a share link is
-   * held. The prompt of a held link shows the next time that a plan's categories load. A link that is
-   * held for this page only counts too, unlike for {@link linkWaiting}.
+   * held. The prompt of a held link shows when a plan's categories load, or after the answer to the
+   * file whose prompt shows. A link that is held for this page only counts too, unlike for
+   * {@link linkWaiting}.
    */
   get setupWaiting(): boolean {
     return this.pendingImport !== null || this.#linkHeld || this.#heldInMemory !== null;
@@ -328,28 +329,41 @@ export class AppStore {
    * Replaces the open plan's setup with the pending import and saves it, over a saved setup that
    * could not be loaded too: the user has chosen to replace it, so that load problem clears once
    * the save succeeds. The preview is left as it is. Does nothing, and forgets nothing, unless a
-   * readable import for the open plan is pending; otherwise the import is then forgotten, as
-   * {@link dismissImport} does.
+   * readable import for the open plan is pending.
+   *
+   * The import is then answered, as with {@link dismissImport}. The setup is replaced first, so a
+   * link that cannot be forgotten or read does not undo it.
    */
-  confirmImport(): void {
-    const pending = this.pendingImport;
-    if (pending?.ok !== true || this.planId === null || pending.setup.planId !== this.planId) {
-      return;
-    }
-    this.dismissImport();
-    const { storage } = this.#deps;
-    const saved = this.#saveEntry('setup', () => {
-      saveSetup(storage, pending.setup);
+  async confirmImport(): Promise<void> {
+    await this.#guard(async () => {
+      const pending = this.pendingImport;
+      if (pending?.ok !== true || this.planId === null || pending.setup.planId !== this.planId) {
+        return;
+      }
+      const { storage } = this.#deps;
+      const saved = this.#saveEntry('setup', () => {
+        saveSetup(storage, pending.setup);
+      });
+      if (saved) this.loadProblems = { ...this.loadProblems, setup: null };
+      this.setup = pending.setup;
+      this.#closeImport();
+      await this.#offerHeldLink();
     });
-    if (saved) this.loadProblems = { ...this.loadProblems, setup: null };
-    this.setup = pending.setup;
   }
 
   /**
    * Forgets the pending import without changing the setup. When it came from a link, the held
-   * link is forgotten too; a file import leaves a held link to be offered next.
+   * link is forgotten too. When it came from a file, a link held behind it is offered next.
    */
-  dismissImport(): void {
+  async dismissImport(): Promise<void> {
+    await this.#guard(async () => {
+      this.#closeImport();
+      await this.#offerHeldLink();
+    });
+  }
+
+  /** Closes the question about the pending import, and forgets the held link if it was about that. */
+  #closeImport(): void {
     const source = this.pendingImport?.source;
     this.pendingImport = null;
     if (source === 'link') this.#forgetLink();

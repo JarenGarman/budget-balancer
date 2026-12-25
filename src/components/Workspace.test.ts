@@ -1177,10 +1177,14 @@ describe('Workspace', () => {
         // The question about the file holds back the question about the link.
         store.importFileText(JSON.stringify(store.setup));
         await store.openShareLink('#setup=v1.abc');
-        store.dismissImport();
-        expect(store.pendingImport).toBeNull();
+        const answered = store.dismissImport();
+        // The app still reads the link, so no question shows yet.
         render(Workspace, { store });
+        expect(store.pendingImport).toBeNull();
+        expect(cards()).toBeNull();
+        await answered;
         await tick();
+        expect(panel('Setup from a link')).toBeTruthy();
         expect(cards()).toBeNull();
       });
 
@@ -1467,6 +1471,123 @@ describe('Workspace', () => {
       store.pendingImport = { source: 'link', ok: false, error: 'unsupported_version' };
       await tick();
       expect(document.activeElement).toBe(within(panel('Setup from a link')).getByRole('heading'));
+    });
+
+    // An unreadable link: the app reads it at once, so its question opens as early as it can.
+    it.each(['Cancel', 'Replace setup'])(
+      'moves focus to the question about a link that waited behind a file after "%s"',
+      async (answer) => {
+        stubViewport(true);
+        const { store } = await ready();
+        render(Workspace, { store });
+        store.importFileText(JSON.stringify(store.setup));
+        await store.openShareLink('#setup=%%%');
+        // The flow closes after "Replace setup", and also moves the focus.
+        await fireEvent.click(item('Sort 2 items with no goal'));
+        await cardReady();
+        await fireEvent.click(
+          within(panel('Setup from a file')).getByRole('button', { name: answer }),
+        );
+        const heading = await screen.findByRole('heading', { name: 'Setup from a link' });
+        // Longer than the wait of the tap guards, so that a later move of the focus shows here.
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        expect(document.activeElement).toBe(heading);
+      },
+    );
+
+    // The second tap of a double tap must not press what comes in place of the question.
+    it.each([
+      ['Cancel', 'no link', null],
+      ['Replace setup', 'no link', null],
+      ['Cancel', 'a link', '#setup=%%%'],
+      ['Replace setup', 'a link', '#setup=%%%'],
+    ])(
+      'ignores presses for 200 ms after "%s", with %s behind the file',
+      async (answer, _, link) => {
+        stubViewport(true);
+        const { store } = await ready();
+        const { container } = render(Workspace, { store });
+        store.importFileText(JSON.stringify(store.setup));
+        if (link !== null) await store.openShareLink(link);
+        await tick();
+        const ignored = () => container.querySelector('.workspace.no-presses') !== null;
+        expect(ignored()).toBe(false);
+
+        vi.useFakeTimers();
+        try {
+          await fireEvent.click(
+            within(panel('Setup from a file')).getByRole('button', { name: answer }),
+          );
+          await tick();
+          expect(ignored()).toBe(true);
+          await vi.advanceTimersByTimeAsync(199);
+          expect(screen.queryByRole('region', { name: 'Setup from a link' }) !== null).toBe(
+            link !== null,
+          );
+          expect(ignored()).toBe(true);
+          await vi.advanceTimersByTimeAsync(1);
+          await tick();
+          expect(ignored()).toBe(false);
+        } finally {
+          vi.useRealTimers();
+        }
+      },
+    );
+
+    it('ignores presses for 200 ms from when the question about a slow link opens', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      const { container } = render(Workspace, { store });
+      store.importFileText(JSON.stringify(store.setup));
+      await store.openShareLink('#setup=abcd');
+      await tick();
+      const ignored = () => container.querySelector('.workspace.no-presses') !== null;
+      const question = () => screen.queryByRole('region', { name: 'Setup from a link' });
+
+      vi.useFakeTimers();
+      // The app takes 180 ms to read the link, as on a slow phone. The link then holds no setup.
+      const read = () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ done: true });
+          }, 180);
+        });
+      const stream = () => ({ pipeThrough: () => ({ getReader: () => ({ read }) }) });
+      vi.stubGlobal(
+        'Blob',
+        class {
+          stream = stream;
+        },
+      );
+      try {
+        await fireEvent.click(item('Cancel'));
+        await vi.advanceTimersByTimeAsync(179);
+        expect(question()).toBeNull();
+        await vi.advanceTimersByTimeAsync(1);
+        await tick();
+        expect(question()).toBeTruthy();
+        await vi.advanceTimersByTimeAsync(199);
+        expect(ignored()).toBe(true);
+        await vi.advanceTimersByTimeAsync(1);
+        await tick();
+        expect(ignored()).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('moves focus to the plan name when the flow closes and the question stays open', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      store.importFileText(JSON.stringify(store.setup));
+      await tick();
+      await openCards('Sort 2 items with no goal');
+      await finishLater();
+      await vi.waitFor(() => {
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Household' }));
+      });
+      expect(panel('Setup from a file')).toBeTruthy();
     });
 
     it('leaves the setup alone when an import is cancelled', async () => {

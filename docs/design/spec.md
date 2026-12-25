@@ -216,7 +216,8 @@ Every goal is converted to a **monthly equivalent** in milliunits:
   goal has no monthly amount. Its field is empty until the user enters an amount, and $0 is an amount.
   A board with no item says so.
 - A letter or a lock icon names each lane. The label of a tier has the colour of its group, strongest
-  at S and weakest at D. The colour only supports the letter.
+  at S and weakest at D. The colour only supports the letter. A screen reader reads the label as text,
+  "Tier S" or "Locked", before the items of the lane.
 - The board says how many of the items in its lanes and in "To rank" can change. An item cannot change
   if it is locked or its tier has weight 0.
 - The tier and lock buttons are in the item panel, and below the board in the flow (§5.10). A tier
@@ -293,7 +294,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   will be shown after connecting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
-  and question as a link.
+  and question as a link. If a link opens while that question shows, the app asks about the link
+  after the answer to the file. The page ignores presses for 200 ms after each answer, and for 200 ms
+  after the question about the link opens, so that a double tap does not answer that question.
 - The setup JSON carries a schema version and is validated on import; invalid input is
   rejected with a clear message.
 
@@ -385,7 +388,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
   "Back" are in view. If the "not saved" message shows, they are below it. A live region says each
   answer, placement and move, and says when YNAB no longer has the items. When the flow closes, the
-  focus moves to the plan name.
+  focus moves to the plan name, or to a question about a shared setup (§5.9) that opens at that time.
 - Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A tier board
   does so again after each press that changes its controls: a selected item, a placement, a move and a
   cancelled move. The places of "Move to…" do so when they open, also in the item panel. A card and a
