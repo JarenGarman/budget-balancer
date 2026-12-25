@@ -388,7 +388,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - When a step opens, the focus moves to its heading, and the page scrolls so that the position and
   "Back" are in view. If the "not saved" message shows, they are below it. A live region says each
   answer, placement and move, and says when YNAB no longer has the items. When the flow closes, the
-  focus moves to the plan name.
+  focus moves to the plan name, or to a question about a shared setup (§5.9) that opens at that time.
 - Each step ignores its buttons for the first 200 ms, but not "Back" and "Finish later". A tier board
   does so again after each press that changes its controls: a selected item, a placement, a move and a
   cancelled move. The places of "Move to…" do so when they open, also in the item panel. A card and a

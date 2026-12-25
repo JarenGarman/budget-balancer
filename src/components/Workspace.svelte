@@ -419,14 +419,15 @@
 
   /**
    * Opens the main screen again, with the focus on its first heading. Not on a "Sort" button: an
-   * Enter key that is held down on "Finish later" would open the flow again.
+   * Enter key that is held down on "Finish later" would open the flow again. If a question about a
+   * shared setup opens at the same time, the question takes the focus.
    */
   async function closeFlow(): Promise<void> {
     const asked = store.pendingImport;
     flow = null;
     mainGuard.start();
     await tick();
-    // If a question about a shared setup opened in the meantime, it takes the focus itself.
+    // A question that was open before, and stays open, does not take the focus again.
     if (planName === null || store.pendingImport !== asked) return;
     planName.focus();
     uncover(planName);

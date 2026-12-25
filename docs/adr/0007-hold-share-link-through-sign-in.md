@@ -22,7 +22,8 @@ to drop and count settings for categories the plan does not have.
   while a link waits for an answer.
 - After each answer to a file import, the store offers the held link at once. "Replace setup"
   replaces and saves the setup first, so the question about the link is then about the setup of the
-  file. If the link cannot be decoded because of a bug, the setup of the file stays.
+  file. If the decoder throws, because of a bug or in a browser without `DecompressionStream`, the
+  setup of the file stays. The app then forgets the link and shows an error.
 - A link opened in a tab that already has the app (the fragment changes, no page load) goes
   through the same path.
 - Replacing saves even over a saved setup that could not be loaded, since the user has just
