@@ -85,6 +85,7 @@ Unit tests are next to their source, as `*.test.ts`.
 - `docs/design/spec.md`: current behaviour. Read the sections that your change touches. If you
   change behaviour, update the spec in the same PR.
 - `docs/adr/`: decisions. Record a choice between real alternatives as a new ADR.
+- `docs/deploy.md`: how to set up and do a deploy.
 - `docs/design/plan.md`, `docs/design/2026-12-09-visual-design-plan.md`,
   `docs/design/2026-12-23-sort-and-rank-design.md` and `docs/design/2026-12-23-sort-and-rank-plan.md`:
   archives of finished work. Do not add to them. Before you change a module, search `plan.md` for its
