@@ -44,6 +44,8 @@ describe('forgetAppData', () => {
     const local = storageWith({
       'bb:setup:p1': '{}',
       'bb:preview:p1': '{}',
+      'bb:setup:p2': '{}',
+      'bb:preview:p2': '{}',
       'bb:last-plan': 'p1',
       'other:key': 'kept',
       'xbb:foo': 'kept',
