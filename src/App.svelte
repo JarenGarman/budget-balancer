@@ -60,9 +60,14 @@
   });
 </script>
 
+<!-- A touch presses what is under the finger when it lifts. Thus a second tap that starts in the wait
+     starts the wait again. -->
 <svelte:document
   onclick={() => {
     linkGuard.start();
+  }}
+  onpointerdown={() => {
+    if (!linkGuard.ready) linkGuard.start();
   }}
 />
 

@@ -62,19 +62,25 @@ async function moveUnderNextPress(link: Locator): Promise<void> {
   });
 }
 
+/** Answers for the sites that the links open. Gives how many times the page opened one. */
+async function mockOtherSites(page: Page): Promise<() => number> {
+  let visits = 0;
+  for (const url of ['https://www.ynab.com/**', 'https://github.com/**']) {
+    await page.route(url, (route) => {
+      visits += 1;
+      return route.fulfill({ contentType: 'text/html', body: '<h1>Another site</h1>' });
+    });
+  }
+  return () => visits;
+}
+
 for (const { press, link: name, open, after } of CASES) {
   test(`a double tap on "${press}" does not open the link "${name}"`, async ({
     page,
     hasTouch,
   }) => {
     await mockYnab(page);
-    let visits = 0;
-    for (const url of ['https://www.ynab.com/**', 'https://github.com/**']) {
-      await page.route(url, (route) => {
-        visits += 1;
-        return route.fulfill({ contentType: 'text/html', body: '<h1>Another site</h1>' });
-      });
-    }
+    const visits = await mockOtherSites(page);
     await open(page);
     // The button must be ready. If not, the first tap does nothing.
     await expect(page.locator('[inert]')).toHaveCount(0);
@@ -90,6 +96,44 @@ for (const { press, link: name, open, after } of CASES) {
     await (hasTouch ? link.tap() : link.click());
     await expect(otherSite).toBeVisible();
     // Not 2, which is a second tap whose page did not show before the usual tap.
-    expect(visits).toBe(1);
+    expect(visits()).toBe(1);
   });
 }
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true });
+
+  test('a second tap that ends after the short time does not open a link', async ({
+    page,
+    browserName,
+  }) => {
+    // Playwright cannot hold a tap. Only Chromium has a protocol for the start and the end of a touch.
+    test.skip(browserName !== 'chromium', 'needs the Chrome DevTools Protocol');
+    await mockYnab(page);
+    const visits = await mockOtherSites(page);
+    await askToDelete(page);
+    const link = page.getByRole('link', { name: 'https://www.ynab.com' });
+    await moveUnderNextPress(link);
+    const cancel = button(page, 'Cancel');
+    await cancel.scrollIntoViewIfNeeded();
+    const box = await cancel.boundingBox();
+    if (box === null) throw new Error('the button is not on the page');
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+
+    // The second tap starts in the 200 ms after the first one, and ends after it. The browser finds the
+    // target of a touch when the finger lifts.
+    const touch = await page.context().newCDPSession(page);
+    await page.touchscreen.tap(x, y);
+    await page.waitForTimeout(100);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    await page.waitForTimeout(140);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+
+    const otherSite = page.getByRole('heading', { name: 'Another site' });
+    await expect(button(page, 'Delete my data on this device').or(otherSite)).toBeVisible();
+    await expect(button(page, 'Delete my data on this device')).toBeVisible();
+    await link.tap();
+    await expect(otherSite).toBeVisible();
+    expect(visits()).toBe(1);
+  });
+});

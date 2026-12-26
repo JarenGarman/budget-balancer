@@ -84,6 +84,27 @@ describe('App', () => {
     }
   });
 
+  it('makes the links ignore a press that starts in the 200 ms and ends after it', async () => {
+    vi.useFakeTimers();
+    try {
+      renderApp(signedOutStore());
+      const ignores = (): boolean => document.body.classList.contains('no-link-presses');
+      const heading = screen.getByRole('heading', { level: 1 });
+      // The start of a usual press must not make the links ignore the end of it.
+      await fireEvent.pointerDown(heading);
+      expect(ignores()).toBe(false);
+      await fireEvent.click(heading);
+      await vi.advanceTimersByTimeAsync(199);
+      await fireEvent.pointerDown(heading);
+      await vi.advanceTimersByTimeAsync(199);
+      expect(ignores()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ignores()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts the login from the connect screen when signed out', async () => {
     const begin = vi.fn();
     renderApp(signedOutStore(begin));

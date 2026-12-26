@@ -355,7 +355,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   always open in a new tab, because its answers are in memory only.
 - For 200 ms after each press on the page, all links ignore presses, also those in the footer (ADR 0026). A
   press can make the page shorter, and a link can then move under the finger. Thus the second tap of a double
-  tap does not open it. The links do not change their look for that time, and the keyboard still opens them.
+  tap does not open it. A press that starts in that time starts the 200 ms again. The keyboard still opens the
+  links. A link under a mouse pointer loses its hover look for that time.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.

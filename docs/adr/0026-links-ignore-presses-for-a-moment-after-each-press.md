@@ -23,12 +23,17 @@ These facts were measured in the Chromium build of Playwright on 2026-12-26. The
 
 "Show my split" does the same on the iPhone 17 Pro Max project of Playwright.
 
+A touch presses what is under the finger when it lifts. In Chromium, a second tap that started 100 ms after the
+first one and lasted 140 ms opened a link that ignored presses for 200 ms.
+
 ## Decision
 
 - **After each press on the page, all links ignore presses for 200 ms.** The time is the same as for a step of
   the flow.
 - **`App.svelte` starts the time for each click on the document.** It sets a class on the body, and the class
   sets `pointer-events: none` on the links. Thus the HTML of the footer does not change.
+- **A press that starts in that time starts the 200 ms again.** Thus the start of the second tap counts, and not
+  its end.
 - **The keyboard still opens a link in that time.** Only a press can be the second tap of a double tap.
 
 ## Alternatives
@@ -44,5 +49,6 @@ These facts were measured in the Chromium build of Playwright on 2026-12-26. The
 
 - A new link or a new button needs no code of its own for this.
 - A double tap on a link opens it one time only, also when it opens a new tab (ADR 0023).
-- A second tap that comes more than 200 ms after the first one can still open a link.
+- A second tap that starts more than 200 ms after the first one can still open a link.
+- A link under a mouse pointer loses its hover look for that time.
 - A button that moves under the finger still acts, if its component does not ignore presses.
