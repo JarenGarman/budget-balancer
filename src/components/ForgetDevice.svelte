@@ -12,7 +12,8 @@
   let openButton = $state<HTMLButtonElement>();
   let cancelButton = $state<HTMLButtonElement>();
 
-  // An id per instance: the control appears on the Connect screen and in Setup.
+  // An id per instance: the control appears on the Connect screen, in Setup and after an unfinished
+  // deletion.
   const id = $props.id();
 
   async function ask(): Promise<void> {
