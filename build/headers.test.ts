@@ -43,14 +43,24 @@ describe('parseHeaders', () => {
   });
 
   it('reads "! Name" as a header to detach', () => {
-    expect(parseHeaders('/assets/*\n  ! Cache-Control\n  X-Test: 1')).toEqual([
-      { pattern: '/assets/*', detached: ['Cache-Control'], headers: [['X-Test', '1']] },
-    ]);
+    const text = '/*\n  A: 1\n  B: 2\n/assets/*\n  ! A\n  ! b\n  C: 3';
+    expect(parseHeaders(text)[1]).toEqual({
+      pattern: '/assets/*',
+      detached: ['A', 'b'],
+      headers: [['C', '3']],
+    });
+  });
+
+  it('rejects a detach of a header that no earlier rule sets', () => {
+    // Cloudflare would remove its own header, but the preview server would still send one.
+    const message = 'line 2: no earlier rule sets "ETag"';
+    expect(() => parseHeaders('/*\n  ! ETag\n  ETag: 1')).toThrow(message);
   });
 
   it('rejects a detach line that Cloudflare refuses', () => {
     const message = 'line 2: expected "! Name"';
     expect(() => parseHeaders('/*\n  !X-Test')).toThrow(message);
+    expect(() => parseHeaders('/*\n  !  X-Test')).toThrow(message);
     expect(() => parseHeaders('/*\n  ! X-Test: 1')).toThrow(message);
     expect(() => parseHeaders('/*\n  !')).toThrow(message);
   });
@@ -59,6 +69,16 @@ describe('parseHeaders', () => {
     const message = 'line 3: each pattern must sort after the one before it';
     expect(() => parseHeaders('/assets/*\n  A: 1\n/*\n  A: 2')).toThrow(message);
     expect(() => parseHeaders('/*\n  A: 1\n/*\n  ! A')).toThrow(message);
+    // Bytes, not letters: "B" sorts before "a".
+    expect(() => parseHeaders('/a\n  A: 1\n/B\n  A: 2')).toThrow(message);
+    expect(() => parseHeaders('/*\n/b\n/a')).toThrow(message);
+  });
+
+  it('rejects a pattern that Cloudflare changes before it sorts and merges', () => {
+    const message = 'line 1: only ASCII paths with no "?" or "#"';
+    expect(() => parseHeaders('/a?x\n  A: 1')).toThrow(message);
+    expect(() => parseHeaders('/a#x\n  A: 1')).toThrow(message);
+    expect(() => parseHeaders('/é\n  A: 1')).toThrow(message);
   });
 
   it('rejects a header before any path pattern', () => {

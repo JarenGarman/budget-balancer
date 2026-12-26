@@ -27,7 +27,7 @@ measured after that:
 
 ## Decision
 
-- **Each HTML page has `Cache-Control: public, max-age=0, must-revalidate, no-transform`.** The first three
+- **The HTML pages have `Cache-Control: public, max-age=0, must-revalidate, no-transform`.** The first three
   values are the default of Cloudflare. With `no-transform`, Cloudflare says that it adds neither
   [the beacon](https://developers.cloudflare.com/web-analytics/get-started/) nor
   [JavaScript Detections](https://developers.cloudflare.com/cache/concepts/cache-control/) [first-party].
@@ -40,8 +40,10 @@ measured after that:
   `! Cache-Control`. This also removes the default of Cloudflare, so the rule then sets the default value.
 - **`build/headers.ts` reads `! Name`.** Cloudflare applies the rules in the byte order of their patterns, and
   it merges rules that have the same pattern. Thus the reader refuses a file with patterns that are repeated or
-  not in that order.
-- **The dashboard settings stay off.** `docs/deploy.md` lists them, with a check for scripts in the live HTML.
+  not in that order. It also refuses to detach a header that no earlier rule sets.
+- **Web Analytics and Bot Fight Mode stay off.** `enable_js` was still on at the date of this ADR. If it stays
+  on until the first deploy with this header, that deploy shows if `no-transform` works alone. Then it can also
+  go off. `docs/deploy.md` lists the settings, with a check for scripts in the live HTML.
 
 `wrangler dev` uses the asset code of Cloudflare. On 2026-12-26 it sent these headers for `/`, `/privacy`, a deep
 link and a file in `/assets/`. It does not add scripts, so only the live site can show that they are gone.
@@ -65,5 +67,5 @@ link and a file in `/assets/`. It does not add scripts, so only the live site ca
 - Other functions of Cloudflare that change the HTML also stop, if they obey `no-transform`.
 - A path in `/assets/` with no file gets the HTML without `no-transform`. No link goes there, and the CSP still
   applies.
-- `vite preview` sends `no-cache` with the HTML, because Vite sets that header itself. A unit test reads the
-  header from `public/_headers`.
+- `vite preview` sends `no-cache` at `/`, `/privacy` and each deep link, because Vite sets that header itself. A
+  unit test reads the header from `public/_headers`.

@@ -79,7 +79,7 @@ any other system, the script writes them to `test-results/guide-images/`
 ## Deploy
 
 Every push to `main` deploys to <https://budget.garman.one/>. [Deploy](docs/deploy.md) has the one-time setup,
-the steps to deploy by hand, and the check of the security headers.
+the steps to deploy by hand, and the checks to do after a deploy.
 
 ## Configuration
 

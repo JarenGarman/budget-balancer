@@ -1,8 +1,8 @@
 # Cloudflare Workers static assets applies these to asset responses
-# (https://developers.cloudflare.com/workers/static-assets/headers/); whether that includes the
-# single-page-application fallback is not documented, so check a deep link after deploying
-# (README → Deploy). `vite preview` serves them too, through build/headers.ts, so the e2e tests
-# run under the same policy.
+# (https://developers.cloudflare.com/workers/static-assets/headers/), and to the
+# single-page-application fallback (ADR 0008). After a deploy, do the checks in docs/deploy.md.
+# `vite preview` serves them too, through build/headers.ts, so the e2e tests run under the same
+# policy.
 #
 # connect-src: the app talks only to YNAB's API (spec §5.11).
 # form-action 'none': no form submits anywhere (login navigates with location.assign, and the

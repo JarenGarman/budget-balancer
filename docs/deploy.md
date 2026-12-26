@@ -3,7 +3,7 @@
 The site is an assets-only Cloudflare Worker that serves `dist/` (see
 [ADR 0008](adr/0008-cloudflare-workers-static-assets.md)). `public/_headers` sets the
 Content-Security-Policy and other security headers; `pnpm preview` and the e2e tests serve the
-same headers.
+same headers, but Vite replaces `Cache-Control` on most HTML pages.
 
 Production: <https://budget.garman.one/>, with the privacy policy at
 <https://budget.garman.one/privacy> (Cloudflare redirects `/privacy.html` there). First
@@ -36,9 +36,13 @@ Do these steps one time:
 2. In YNAB's developer settings, add `https://budget.example.com/` (your subdomain, with the
    trailing slash) as a redirect URI of your OAuth application.
 3. In Cloudflare, turn off the functions that add a script to the HTML
-   ([ADR 0027](adr/0027-no-transform-on-the-html-pages.md)):
+   ([ADR 0027](adr/0027-no-transform-on-the-html-pages.md)). The bot settings apply to the full
+   domain, so all other sites on that domain also lose this protection.
    - In **Web Analytics → Manage site**, select **Disable**.
    - In **Security → Settings**, turn off **Bot fight mode** and, if it is there, **JS detections**.
+   - If **JS detections** is not there, set `enable_js` to `false` with the
+     [Bot Management API](https://developers.cloudflare.com/api/resources/bot_management/). This
+     setting can stay on after you turn off **Bot fight mode**.
 
 ## Deploy by hand
 
@@ -69,18 +73,20 @@ list the scripts:
 ```bash
 for path in / /privacy /any/path; do
   echo "$path"
-  curl -s "https://budget.example.com$path" | grep -oi '<script[^>]*>'
+  curl -fsS "https://budget.example.com$path" | grep -oi '<script[^>]*>'
 done
 ```
 
 `/` and `/any/path` must each show one script, `/assets/main-<hash>.js`. `/privacy` must show none. If
-there is another script, look for the setting that adds it.
+`curl` shows an error, the check is not complete. If there is another script, look for the setting
+that adds it. An inline `<script>` can come from `enable_js` (see
+[Before the first deploy](#before-the-first-deploy)).
 
 Then check that Cloudflare still compresses the JavaScript. The command must show a
 `content-encoding` line:
 
 ```bash
-js=$(curl -s https://budget.example.com/ | grep -o '/assets/main-[^"]*\.js')
-curl -s -o /dev/null -D - -H 'Accept-Encoding: gzip, br' "https://budget.example.com$js" |
+js=$(curl -fsS https://budget.example.com/ | grep -o '/assets/main-[^"]*\.js')
+curl -fsS -o /dev/null -D - -H 'Accept-Encoding: gzip, br' "https://budget.example.com$js" |
   grep -i content-encoding
 ```

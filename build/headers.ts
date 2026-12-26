@@ -4,8 +4,8 @@
  * rest, so the preview can never quietly differ from what Cloudflare applies.
  * See https://developers.cloudflare.com/workers/static-assets/headers/.
  *
- * `Cache-Control` on an HTML page is the one exception. Vite sends `no-cache` in its place, after
- * this middleware. build/headers.test.ts tests that header from `public/_headers` itself.
+ * The one exception is `Cache-Control` at `/`, `/privacy` and each deep link. There, Vite sends
+ * `no-cache` after this middleware. build/headers.test.ts tests that header from `public/_headers`.
  */
 import type { Plugin } from 'vite';
 
@@ -33,11 +33,13 @@ const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
  * Parses a `_headers` file: a path pattern on its own line, then indented `Name: value` lines and
  * `! Name` lines, which detach a header. Lines starting with `#` and blank lines are ignored.
  *
- * @throws {SyntaxError} naming the line, for a header before any pattern, a line that is neither
- * `Name: value` nor `! Name`, syntax not imitated here (placeholders such as `:name`, patterns that
- * are not paths), patterns that are repeated or not in byte order (Cloudflare merges and sorts
- * them), or a file past Cloudflare's limits ({@link MAX_RULES} rules, {@link MAX_LINE_LENGTH}
- * characters a line), whose excess Cloudflare would ignore.
+ * @throws {SyntaxError} naming the line, for:
+ * - a header before any pattern, or a line that is neither `Name: value` nor `! Name`
+ * - a pattern that is not a path, or that has a placeholder such as `:name`
+ * - a pattern with `?`, `#` or a character that is not ASCII: Cloudflare removes or encodes these
+ * - a pattern that is repeated or not in byte order: Cloudflare merges and sorts the rules
+ * - a detached header that no earlier rule sets: the preview cannot remove one that Vite adds
+ * - a file past {@link MAX_RULES} or {@link MAX_LINE_LENGTH}: Cloudflare would ignore the excess.
  */
 export function parseHeaders(text: string): HeaderRule[] {
   const rules: { pattern: string; detached: string[]; headers: Header[] }[] = [];
@@ -52,6 +54,8 @@ export function parseHeaders(text: string): HeaderRule[] {
     if (!/^\s/.test(raw)) {
       if (!line.startsWith('/')) return fail('only paths starting with "/" are supported');
       if (/:\w/.test(line)) return fail('placeholders are not supported');
+      if (/[?#]|[^!-~]/.test(line))
+        return fail('only ASCII paths with no "?" or "#" are supported');
       if (rules.length === MAX_RULES) return fail('more than 100 rules');
       const previous = rules.at(-1);
       if (previous !== undefined && line <= previous.pattern) {
@@ -65,6 +69,10 @@ export function parseHeaders(text: string): HeaderRule[] {
     if (line.startsWith('!')) {
       const name = new RegExp(`^! (${TOKEN})$`).exec(line)?.[1];
       if (name === undefined) return fail('expected "! Name"');
+      const isSet = rules
+        .slice(0, -1)
+        .some(({ headers }) => headers.some(([set]) => set.toLowerCase() === name.toLowerCase()));
+      if (!isSet) return fail(`no earlier rule sets "${name}"`);
       rule.detached.push(name);
       return;
     }
