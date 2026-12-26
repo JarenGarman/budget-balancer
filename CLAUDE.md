@@ -61,6 +61,7 @@ the setup script of its environment installs them, so the essential rules are he
 - `src/lib/domain/`: pure logic for goals, income, split, suggestions and changes. No Svelte, no I/O.
 - `src/lib/ynab/`: GET-only API client and Valibot schemas.
 - `src/lib/auth/`: OAuth implicit grant, read-only scope.
+- `src/lib/sample/`: the sample plan, with a store of its own in memory (ADR 0025).
 - `src/lib/setup/`: the saved setup: schema, `localStorage`, share links and files.
 - `src/lib/state/app.svelte.ts`: the one runes store. Components show its state.
 - `src/components/`: Svelte UI.

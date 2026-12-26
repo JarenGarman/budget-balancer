@@ -87,26 +87,3 @@ export async function openSetup(page: Page): Promise<void> {
   await setup.getByRole('heading', { level: 3 }).getByRole('button').click();
   await expect(page.getByRole('button', { name: 'Send setup' })).toBeVisible();
 }
-
-/** The Changes section of the main screen. */
-export function changesOf(page: Page): Locator {
-  return page.getByRole('region', { name: 'Changes' });
-}
-
-/**
- * Checks the percent of each group in `within`: Needs, Wants and Savings. `preview` is for the percents
- * after the suggestions.
- */
-export async function expectSplit(
-  within: Locator,
-  now: readonly [need: string, want: string, savings: string],
-  preview?: readonly [need: string, want: string, savings: string],
-): Promise<void> {
-  for (const [i, name] of ['Needs', 'Wants', 'Savings'].entries()) {
-    const group = within.getByRole('listitem', { name });
-    await expect(group.getByText(now[i] ?? '', { exact: true })).toBeVisible();
-    const after = group.getByText(/^Preview: /).filter({ visible: true });
-    if (preview === undefined) await expect(after).toHaveCount(0);
-    else await expect(after).toContainText(`Preview: ${preview[i] ?? ''}`);
-  }
-}

@@ -8,14 +8,15 @@ import { withCategory } from '../../src/lib/domain/categorize';
 import type { Group, IncomeSource, Milli, Setup, Tier } from '../../src/lib/domain/types';
 import { milli } from '../../src/lib/money';
 import { defaultSetup } from '../../src/lib/setup/setup-schema';
+import { SAMPLE_PLAN_ID } from '../../src/lib/sample/client';
 import samplePlan from '../../src/lib/sample/sample-plan.json' with { type: 'json' };
-
-const PLAN_ID = '11111111-1111-4111-8111-111111111111';
 
 /** The answer of `GET /plans`. With one plan, the app opens it and shows no plan picker. */
 export const SAMPLE_PLANS = {
   data: {
-    plans: [{ id: PLAN_ID, name: 'Household', last_modified_on: '2027-01-01T12:00:00.000Z' }],
+    plans: [
+      { id: SAMPLE_PLAN_ID, name: 'Household', last_modified_on: '2027-01-01T12:00:00.000Z' },
+    ],
     default_plan: null,
   },
 };
@@ -88,6 +89,6 @@ export function sampleSetup(): Setup {
         minimumPerPeriod,
         planningMonthly,
       }),
-    { ...defaultSetup(PLAN_ID), incomeSources: [...SAMPLE_INCOMES] },
+    { ...defaultSetup(SAMPLE_PLAN_ID), incomeSources: [...SAMPLE_INCOMES] },
   );
 }

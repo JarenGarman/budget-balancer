@@ -1,80 +1,43 @@
 /** The images of the user guide on a phone. Each test is one part of the guide. */
 import { encodeShareFragment } from '../../src/lib/setup/share';
-import { answerCard, savedSetup, sortCard, type Answer } from '../e2e/fixtures';
-import { SAMPLE_INCOMES, SAMPLE_ITEMS, sampleId, sampleSetup } from '../fixtures/sample-household';
-import { changesOf, expect, expectSplit, openMainScreen, openSetup, test } from './fixtures';
+import { savedSetup } from '../e2e/fixtures';
+import {
+  applySuggestions,
+  changesOf,
+  expectSplit,
+  setMinimum,
+  sortRankAndAddIncome,
+} from '../e2e/tutorial';
+import { sampleId, sampleSetup } from '../fixtures/sample-household';
+import { expect, openMainScreen, openSetup, test } from './fixtures';
 
-const ANSWERS = { need: 'Need', want: 'Want', savings: 'Savings' } as const satisfies Record<
-  string,
-  Answer
->;
-
-/** An amount as a user types it: `1800` for 1,800,000 milliunits. */
-const dollars = (milliunits: number): string => String(milliunits / 1000);
-
-test('from the first card to the split', async ({ page, saveImage }) => {
+test('the tutorial, in the sample plan', async ({ page, saveImage }) => {
+  test.slow();
+  // The table of the tutorial has the dates that the sample shows in this month.
+  await page.clock.setFixedTime(new Date('2027-01-15T12:00:00Z'));
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Connect YNAB' })).toBeEnabled();
   await saveImage('connect');
+  await page.getByRole('button', { name: 'Try a sample plan' }).click();
+  await sortRankAndAddIncome(page, saveImage);
+  await setMinimum(page);
+
+  const changes = changesOf(page);
+  const title = changes.getByRole('heading', { name: 'Changes' });
+  await expectSplit(page.getByRole('region', { name: 'Summary' }), ['54.0%', '34.0%', '12.0%']);
+  await expect(changes).toContainText('No goal changes yet.');
+  await saveImage('before-suggestions', title);
+  await applySuggestions(page);
+  await saveImage('after-suggestions', title);
+});
+
+// The tests below start with `sampleSetup()`, so the app must save the same setup for the answers of the
+// tutorial. The sample saves nothing, so this test uses the stand-in for YNAB.
+test('the setup that the app saves for the answers of the tutorial', async ({ page }) => {
+  test.slow();
+  await page.goto('/');
   await page.getByRole('button', { name: 'Connect YNAB' }).click();
-
-  for (const { name, group } of SAMPLE_ITEMS) {
-    await expect(sortCard(page).getByRole('heading', { name, exact: true })).toBeFocused();
-    if (name === 'Groceries') await saveImage('sort-card');
-    await answerCard(page, ANSWERS[group]);
-  }
-
-  const board = page.getByRole('region', { name: 'Rank items' });
-  for (const [group, next] of [
-    ['need', 'Next: Wants'],
-    ['want', 'Next: Savings'],
-    ['savings', 'Next: Income'],
-  ] as const) {
-    for (const { name, lane } of SAMPLE_ITEMS.filter((item) => item.group === group)) {
-      if (lane === undefined) continue;
-      // The board selects the next item by itself.
-      await expect(board.getByRole('heading', { name, exact: true })).toBeVisible();
-      const place = lane === 'locked' ? `Lock ${name}` : `Tier ${lane} for ${name}`;
-      await board.getByRole('button', { name: place, exact: true }).click();
-      if (name === 'Rent') {
-        await expect(board.getByRole('heading', { name: 'Electric and water' })).toBeVisible();
-        await saveImage('needs-board');
-      }
-    }
-    await expect(board.getByRole('heading', { name: 'All ranked' })).toBeFocused();
-    if (group === 'savings') {
-      const amount = board.getByRole('textbox', { name: 'Planning amount for Emergency fund' });
-      await amount.fill('300');
-    }
-    await board.getByRole('button', { name: next, exact: true }).click();
-  }
-
-  const income = page.locator('.flow').and(page.getByRole('region', { name: 'Income' }));
-  for (const { name, netPerPaycheck, paychecksPerYear } of SAMPLE_INCOMES) {
-    await income.getByRole('button', { name: 'Add income source' }).click();
-    await income
-      .getByRole('textbox', { name: /^Name of/ })
-      .last()
-      .fill(name);
-    await income
-      .getByRole('textbox', { name: /^Net pay/ })
-      .last()
-      .fill(dollars(netPerPaycheck));
-    const paychecks = income.getByRole('textbox', { name: `Paychecks per year for ${name}` });
-    await paychecks.fill(String(paychecksPerYear));
-    // The field saves its text when the text cursor leaves it.
-    await paychecks.blur();
-  }
-  await expect(income).toContainText('$6,000.00');
-  await saveImage('income');
-  await income.getByRole('button', { name: 'Show my split' }).click();
-
-  const result = page.getByRole('region', { name: 'Result' });
-  await expect(result.getByRole('heading', { name: 'Your split' })).toBeFocused();
-  await expectSplit(result, ['54.0%', '34.0%', '12.0%']);
-  await expect(result.getByText('Not finished')).toHaveCount(0);
-
-  // The other tests start with `sampleSetup()`, so the app must save the same setup for these answers.
+  await sortRankAndAddIncome(page);
   const setup = sampleSetup();
   const phone = sampleId('Phone');
   expect(await savedSetup(page, setup.planId)).toEqual({
@@ -87,22 +50,13 @@ test('from the first card to the split', async ({ page, saveImage }) => {
     // The app makes an ID for each source.
     incomeSources: setup.incomeSources.map((s) => ({ ...s, id: expect.any(String) })),
   });
-  await saveImage('result');
 });
 
-test('the suggestions and the changes', async ({ page, ynab, saveImage }) => {
+test('the changes', async ({ page, ynab, saveImage }) => {
   await openMainScreen(page);
   const summary = page.getByRole('region', { name: 'Summary' });
   const changes = changesOf(page);
-  const title = changes.getByRole('heading', { name: 'Changes' });
-  await expectSplit(summary, ['54.0%', '34.0%', '12.0%']);
-  await expect(changes).toContainText('No goal changes yet.');
-  await saveImage('before-suggestions', title);
-
-  await changes.getByRole('button', { name: 'Apply suggestions' }).click();
-  await expectSplit(summary, ['54.0%', '34.0%', '12.0%'], ['50.0%', '30.0%', '20.0%']);
-  await saveImage('after-suggestions', title);
-
+  await applySuggestions(page);
   await changes.getByRole('button', { name: 'Edit Phone' }).click();
   const panel = page.getByRole('region', { name: 'Phone', exact: true });
   await expect(panel.getByRole('heading')).toBeFocused();

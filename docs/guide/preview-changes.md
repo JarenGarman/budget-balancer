@@ -56,7 +56,8 @@ The app reads your goals from YNAB only when it opens your plan.
 1. Reload the page.
 2. If the Connect screen opens, select **Connect YNAB**.
 
-If the goal in YNAB is the same as the new goal, the change shows **Done in YNAB** and has no checkbox.
+If the goal in YNAB is the same as the new goal, the change shows **Done in YNAB** and has no checkbox. This is not
+possible in the sample plan, because it is not a plan in YNAB.
 
 <img src="images/done-in-ynab.png" width="300" alt="The change of Groceries shows Done in YNAB in place of a checkbox. Needs is now 52.0%.">
 

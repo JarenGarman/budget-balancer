@@ -19,8 +19,9 @@ These facts were measured on 2026-12-26, on Linux with the browsers of Playwrigh
 - **The guide is Markdown in `docs/guide/`.** People read it on GitHub. This change adds only the images.
   [Issue 123](https://github.com/JarenGarman/budget-balancer/issues/123) adds the text.
 - **A script makes the images.** `pnpm guide:images` starts Playwright with its own configuration,
-  `playwright.guide.config.ts`. The script in `tests/guide/` uses the app as a user does, with the e2e
-  stand-in for YNAB. `pnpm e2e` does not run it.
+  `playwright.guide.config.ts`. The script in `tests/guide/` uses the app as a user does. The images of the
+  tutorial show the sample plan of the app (ADR 0025), and the others use the e2e stand-in for YNAB. `pnpm e2e`
+  does not run it.
 - **The images show an invented household.** `src/lib/sample/sample-plan.json` is the plan as YNAB
   sends it, and `tests/fixtures/sample-household.ts` has the answers that the household gives in the app. A unit
   test expects each goal, and the split before and after the suggestions.
@@ -50,5 +51,5 @@ These facts were measured on 2026-12-26, on Linux with the browsers of Playwrigh
 - The `deploy` job needs the `check` job. Thus a failure of the script on `main` also stops a deploy.
 - Git keeps each old version of an image. A change to all the screens adds approximately 4 MB.
 - The images come from WebKit on Linux. Some controls, such as a checkbox, can look different on an iPhone.
-- The plan is fixed in January 2027, with 6 months left for the vacation. Thus the images do not change with
-  the date.
+- The plan is fixed in January 2027, with 6 months left for the vacation. For the images of the tutorial, the
+  script sets the clock of the browser to that month. Thus the images do not change with the date.

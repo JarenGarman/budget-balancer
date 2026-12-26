@@ -20,20 +20,33 @@
     linkWaiting: boolean;
     /** Deletes this app's data from the browser and signs out. */
     forget: () => void;
+    /** Opens the sample plan. */
+    trySample: () => void;
   }
 
-  let { connect, error, expired, forgotten, linkWaiting, forget }: Props = $props();
+  let { connect, error, expired, forgotten, linkWaiting, forget, trySample }: Props = $props();
 
+  let heading = $state<HTMLHeadingElement>();
   let deletedNote = $state<HTMLParagraphElement>();
 
   // The control that deleted the data may have just left the page, so move focus to the outcome.
   $effect(() => {
     if (forgotten) deletedNote?.focus();
   });
+
+  /**
+   * Moves the focus to the heading. Call it after another screen goes away. If the data was deleted, the
+   * focus stays on that message.
+   */
+  export function focusHeading(): void {
+    if (!forgotten) heading?.focus();
+  }
 </script>
 
 <section class="connect" aria-labelledby="connect-heading">
-  <h2 id="connect-heading">{expired ? 'Reconnect to YNAB' : 'Connect to YNAB'}</h2>
+  <h2 id="connect-heading" tabindex="-1" bind:this={heading}>
+    {expired ? 'Reconnect to YNAB' : 'Connect to YNAB'}
+  </h2>
   {#if expired}
     <p>Your connection to YNAB has expired. Reconnect to keep working.</p>
   {:else}
@@ -68,6 +81,14 @@
       rebuild.
     </p>
   {/if}
+  <!-- It needs no client ID, so it also works in a build that cannot connect. -->
+  <div class="sample">
+    <button type="button" onclick={trySample}>Try a sample plan</button>
+    <p>
+      The sample shows an invented household. You need no YNAB account for it, and the app saves
+      nothing that you do there.
+    </p>
+  </div>
   <h3>Your data</h3>
   <ForgetDevice {forget} />
 </section>
@@ -80,5 +101,9 @@
     background: var(--surface);
     border: 1px solid var(--surface-raised);
     border-radius: var(--radius);
+  }
+
+  .sample {
+    margin-block-start: var(--space-3);
   }
 </style>

@@ -3,7 +3,12 @@ import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import ConnectScreen from './ConnectScreen.svelte';
 
-const rest = { forgotten: false, linkWaiting: false, forget: () => undefined };
+const rest = {
+  forgotten: false,
+  linkWaiting: false,
+  forget: () => undefined,
+  trySample: () => undefined,
+};
 
 describe('ConnectScreen', () => {
   it('starts the YNAB login from the Connect button', async () => {
@@ -67,8 +72,7 @@ describe('ConnectScreen', () => {
       connect: vi.fn(),
       error: null,
       expired: false,
-      forgotten: false,
-      linkWaiting: false,
+      ...rest,
       forget,
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
@@ -110,5 +114,24 @@ describe('ConnectScreen', () => {
     expect(screen.getByRole('link', { name: 'GitHub repo' }).getAttribute('href')).toBe(
       'https://github.com/JarenGarman/budget-balancer',
     );
+  });
+
+  it.each([
+    ['the first connection', vi.fn(), false],
+    ['a connection that expired', vi.fn(), true],
+    ['a build with no client ID', null, false],
+  ])('offers the sample plan below the Connect button: %s', async (_, connect, expired) => {
+    const trySample = vi.fn();
+    render(ConnectScreen, { ...rest, connect, error: null, expired, trySample });
+    const button = screen.getByRole('button', { name: 'Try a sample plan' });
+    const above = screen.getByRole('button', { name: /onnect YNAB$/ });
+    expect(above.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await fireEvent.click(button);
+    expect(trySample).toHaveBeenCalledOnce();
+  });
+
+  it('says before the click that the sample saves nothing', () => {
+    render(ConnectScreen, { ...rest, connect: vi.fn(), error: null, expired: false });
+    expect(screen.getByText(/saves nothing/)).toBeTruthy();
   });
 });
