@@ -19,7 +19,7 @@ These facts were measured in the Chromium build of Playwright on 2026-12-26. The
 - "Cancel" in the question of "Delete my data on this device", on the Connect screen: the YNAB website. This
   occurred at each height with a width of 402 px.
 - "Delete" in the same question, from Setup: the two links of the footer.
-- "Delete" on the Connect screen: "Privacy policy" and "GitHub repo", which are links in the app.
+- "Delete" on the Connect screen: "Privacy policy" and "step-by-step tutorial", which are links in the app.
 
 "Show my split" does the same on the iPhone 17 Pro Max project of Playwright.
 
