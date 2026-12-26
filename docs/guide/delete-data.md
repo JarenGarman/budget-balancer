@@ -13,7 +13,7 @@ The [privacy policy](https://budget.garman.one/privacy) lists all of it.
 2. Below **Your data**, select **Delete my data on this device**.
 3. Select **Delete**.
 
-<img src="images/delete-data.png" width="300" alt="The question Delete your data on this device? It says that this deletes the setup, the preview and the YNAB sign-in from this browser. The buttons are Delete and Cancel.">
+<img src="images/delete-data.png" width="300" alt="The question Delete your data on this device? It says that this deletes the setup and preview of every plan, and the YNAB sign-in, from this browser. The buttons are Delete and Cancel.">
 
 The app then shows the Connect screen with the message **Your data on this device has been deleted.** Your YNAB plan
 does not change.

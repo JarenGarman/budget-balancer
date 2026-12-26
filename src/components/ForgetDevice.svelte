@@ -12,7 +12,8 @@
   let openButton = $state<HTMLButtonElement>();
   let cancelButton = $state<HTMLButtonElement>();
 
-  // An id per instance: the control appears on the Connect screen and in Setup.
+  // An id per instance: the control appears on the Connect screen, in Setup and after an unfinished
+  // deletion.
   const id = $props.id();
 
   async function ask(): Promise<void> {
@@ -44,8 +45,8 @@
   <div class="confirm" role="group" aria-labelledby="{id}-title">
     <p id="{id}-title" class="title">Delete your data on this device?</p>
     <p>
-      This deletes your setup, preview and YNAB sign-in from this browser. It cannot be undone.
-      Nothing in YNAB changes.
+      This deletes the setup and preview of every plan, and your YNAB sign-in, from this browser. It
+      cannot be undone. Nothing in YNAB changes.
     </p>
     <div class="actions">
       <button type="button" class="danger" onclick={confirmed} {onkeydown}>Delete</button>
