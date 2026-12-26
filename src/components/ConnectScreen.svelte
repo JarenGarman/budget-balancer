@@ -2,6 +2,7 @@
   import type { AuthError } from '../lib/auth/oauth';
   import { authErrorMessage } from '../lib/state/messages';
   import ForgetDevice from './ForgetDevice.svelte';
+  import TutorialNote from './TutorialNote.svelte';
 
   interface Props {
     /** Starts the YNAB login; `null` when this build has no OAuth client ID. */
@@ -54,6 +55,7 @@
     </p>
   {/if}
   <p><a href="/privacy.html">Privacy policy</a></p>
+  <TutorialNote />
   {#if error !== null}
     <p role="alert" class="error">{authErrorMessage(error)}</p>
   {/if}

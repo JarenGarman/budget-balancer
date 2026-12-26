@@ -97,4 +97,18 @@ describe('ConnectScreen', () => {
     const connect = screen.getByRole('button', { name: 'Connect YNAB' });
     expect(link.compareDocumentPosition(connect) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it.each([false, true])('links the tutorial and the repo when expired is %s', (expired) => {
+    render(ConnectScreen, { ...rest, connect: vi.fn(), error: null, expired });
+    const tutorial = screen.getByRole('link', { name: 'step-by-step tutorial' });
+    expect(tutorial.closest('p')?.textContent.trim()).toBe(
+      'New here? A step-by-step tutorial is available in the GitHub repo.',
+    );
+    expect(tutorial.getAttribute('href')).toBe(
+      'https://github.com/JarenGarman/budget-balancer/blob/main/docs/guide/tutorial.md',
+    );
+    expect(screen.getByRole('link', { name: 'GitHub repo' }).getAttribute('href')).toBe(
+      'https://github.com/JarenGarman/budget-balancer',
+    );
+  });
 });

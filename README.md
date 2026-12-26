@@ -1,5 +1,9 @@
 # Budget Balancer 50/30/20
 
+**[Open the app](https://budget.garman.one/)** · **[Read the user guide](docs/guide/README.md)**
+
+<img src="docs/guide/images/desktop.png" width="800" alt="The main screen on a computer. Three boards show the items in Needs, Wants and Savings by tier. At the right, the summary compares the split of 54%, 34% and 12% with a preview of 50%, 30% and 20%, above the list of changes.">
+
 A personal, read-only tool for people who plan with [YNAB](https://www.ynab.com). It reads the goals
 (targets) on a plan's categories, shows how they split across **Needs / Wants / Savings**
 against the 50/30/20 rule, suggests tier-weighted goal changes, and gives you a checklist

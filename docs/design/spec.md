@@ -38,7 +38,7 @@ It deliberately ignores what is assigned this month.
 - Employer retirement match.
 - An order inside a tier, or one answer for a full YNAB category group.
 - Drag and drop (ADR 0019).
-- Users outside this household.
+- Support for users outside this household.
 
 **Anti-goals (a failure even if it works)**
 
@@ -331,7 +331,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   question ignores its buttons for the first 200 ms, and ignores an Enter key that is held down. After
   "Stay" or Escape, the page ignores presses for 200 ms, because the parts below move up. The question
   goes away when all changes are saved.
-- **Links:** while a change is not saved, "Privacy policy" in Setup and the footer links open in a new tab,
+- **Tutorial:** on the Connect screen and in Setup, a text below "Privacy policy" says "New here? A
+  step-by-step tutorial is available in the GitHub repo." It links to the tutorial of the user guide
+  (ADR 0024) and to the repo.
+- **Links:** while a change is not saved, the links in Setup and in the footer open in a new tab,
   so that the change stays (ADR 0023). When all changes are saved, they open in the same tab. They also do so in
   the plan picker, because the user agreed to lose the changes there.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
