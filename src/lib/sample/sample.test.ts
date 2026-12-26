@@ -47,6 +47,19 @@ describe('Sample', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it('counts the dates of the goals from the current month', async () => {
+    const { store } = await openSample(Date.UTC(2031, 8, 9));
+    const vacation = store.categories.find((c) => c.name === 'Summer vacation');
+    expect(vacation?.goal_target_date).toBe('2032-02-01');
+  });
+
+  it('opens with an error if its plan does not load, so that the button does something', async () => {
+    // No date exists at this time, so the client cannot give the goals their dates.
+    const sample = new Sample(() => 8.7e15);
+    await expect(sample.open()).rejects.toThrow(RangeError);
+    expect(sample.store?.error).toEqual({ source: 'unexpected' });
+  });
+
   it('still loads the plan a long time after it opened', async () => {
     let now = JANUARY;
     const sample = new Sample(() => now);

@@ -321,6 +321,27 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: 'Leave sample' })).toBeNull();
   });
 
+  it('leaves the sample for the Reconnect screen if the connection expired before it', async () => {
+    const { store, ynab } = storeRig();
+    ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
+    await store.start('');
+    renderApp(store);
+    await trySample();
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Reconnect to YNAB' }));
+  });
+
+  it('shows an error in the sample if its plan does not load, with a way back', async () => {
+    // No date exists at this time, so the sample cannot give its goals their dates.
+    const sample = new Sample(() => 8.7e15);
+    await expect(sample.open()).rejects.toThrow(RangeError);
+    render(App, { store: signedOutStore(), sample });
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong');
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
+  });
+
   it('says in the sample that a shared setup is waiting, and holds its link', async () => {
     const session = new FakeStorage();
     const store = signedOutStore(vi.fn(), session);

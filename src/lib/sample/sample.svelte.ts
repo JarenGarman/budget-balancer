@@ -27,7 +27,11 @@ export class Sample {
     this.#now = now;
   }
 
-  /** Opens the sample with no item sorted. It shows only after its plan has loaded. */
+  /**
+   * Opens the sample with no item sorted. It shows only after its plan has loaded.
+   *
+   * @throws an error that is a bug. The sample then opens and shows that something went wrong.
+   */
   async open(): Promise<void> {
     const session = new MemoryStorage();
     saveToken(session, NO_TOKEN);
@@ -38,8 +42,12 @@ export class Sample {
       now: this.#now,
       beginLogin: null,
     });
-    await store.start('');
-    this.store = store;
+    try {
+      await store.start('');
+    } finally {
+      // After a bug, the store has an error. The screen must show it, or the button would do nothing.
+      this.store = store;
+    }
   }
 
   /** Closes the sample. Its answers are lost. */

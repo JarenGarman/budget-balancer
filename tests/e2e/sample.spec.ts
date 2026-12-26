@@ -35,8 +35,9 @@ function expectNoRequest(ynab: YnabMock): void {
   expect(ynab.otherHosts).toEqual([]);
 }
 
-test('a visitor does the tutorial in the sample, with no request and nothing saved', async ({
+test('a visitor does the tutorial in the sample, with no network and nothing saved', async ({
   page,
+  context,
 }) => {
   // It goes through 17 cards and 3 boards, and each step ignores its buttons for a moment.
   test.slow();
@@ -49,6 +50,8 @@ test('a visitor does the tutorial in the sample, with no request and nothing sav
   }, JSON.stringify(sampleSetup()));
   const before = await saved(page);
 
+  // Thus the sample cannot load a file of the app late either. `expectNoRequest` does not see those files.
+  await context.setOffline(true);
   await trySample(page);
   await expect(sortCard(page).getByText('Item 1 of 17')).toBeVisible();
   await sortRankAndAddIncome(page, async () => {

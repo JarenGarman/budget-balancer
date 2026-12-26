@@ -1,6 +1,7 @@
 /**
- * The app's one store: connection, plan choice, the plan's categories, and the setup and preview
- * that belong to that plan. Components only read its state and call its methods.
+ * The app's store: connection, plan choice, the plan's categories, and the setup and preview
+ * that belong to that plan. Components only read its state and call its methods. The app has one,
+ * and the sample plan has another while it is open (ADR 0025).
  *
  * At most one YNAB request is in flight: each gets its own `AbortController` and aborts the one
  * before it, so a stale result (say, for the plan the user just left) never lands. The token lives

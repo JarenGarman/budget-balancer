@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CategoriesResponseSchema, type YnabCategory } from '../ynab/schemas';
 import { createSampleClient, SAMPLE_PLAN_ID } from './client';
 import samplePlan from './sample-plan.json';
@@ -16,6 +16,16 @@ const dateOf = (categories: readonly YnabCategory[], name: string) =>
   categories.find((c) => c.name === name)?.goal_target_date;
 
 describe('createSampleClient', () => {
+  // YNAB counts months in UTC. In UTC, a test cannot see a client that uses the local month.
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'America/Los_Angeles');
+    expect(new Date(0).getTimezoneOffset()).toBe(480);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('lists one plan, so that the app opens it with no plan picker', async () => {
     const plans = await createSampleClient(() => 0).listPlans();
     expect(plans).toEqual({

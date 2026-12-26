@@ -1,6 +1,6 @@
 /**
- * Helpers of the script that makes the images of the user guide (ADR 0024). It uses the e2e stand-in for
- * YNAB, with the sample household as the plan.
+ * Helpers of the script that makes the images of the user guide (ADR 0024). The images of the tutorial show
+ * the sample plan of the app. The others use the e2e stand-in for YNAB, with the same household as the plan.
  */
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
