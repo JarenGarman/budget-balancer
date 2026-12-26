@@ -15,8 +15,9 @@ If you change a tier, a lock, a minimum or your income, the list does not change
 suggestions** again.
 
 > [!NOTE]
-> Each run starts from the goals that are in YNAB now. If you made only some of the changes in YNAB, a new run can
-> give different amounts, also for the goals that you changed. Make all the changes before you apply suggestions again.
+> Each run starts from the goals that the app read when it opened your plan. If you made only some of the changes in
+> YNAB, a new run can give different amounts, also for the goals that you changed. Before you apply suggestions again,
+> make all the changes in YNAB. Then reload the page.
 
 If a message says that a group cannot reach its target, read [If a group cannot reach its
 target](how-numbers-work.md#if-a-group-cannot-reach-its-target).

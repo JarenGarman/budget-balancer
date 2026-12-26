@@ -27,7 +27,8 @@ Some items need different steps:
 - **Excluded:** no board opens, because an excluded item has no tier. Continue with step 7.
 
 The new goal changes the total of its group. If you have a preview, first [make its changes in
-YNAB](preview-changes.md#make-the-changes-in-ynab). Then select **Apply suggestions** again.
+YNAB](preview-changes.md#make-the-changes-in-ynab). Then reload the page, because the app reads your goals only when it
+opens your plan. After that, select **Apply suggestions** again.
 
 ## Sort a category that has no goal
 
