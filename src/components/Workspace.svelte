@@ -44,6 +44,7 @@
   import type { SettingsPatch } from '../lib/domain/settings';
   import SummaryBar from './SummaryBar.svelte';
   import { createTapGuard } from './tap-guard.svelte';
+  import TutorialNote from './TutorialNote.svelte';
   import {
     appErrorMessage,
     leaveQuestion,
@@ -739,6 +740,7 @@
           />
           <h4>Your data</h4>
           <p><a href="/privacy.html">Privacy policy</a></p>
+          <TutorialNote />
           <ForgetDevice
             forget={() => {
               store.forgetDevice();

@@ -1444,6 +1444,24 @@ describe('Workspace', () => {
       ).toBeTruthy();
     });
 
+    it('links the tutorial and the repo', async () => {
+      stubViewport(true);
+      const { store } = await ready();
+      render(Workspace, { store });
+      await fireEvent.click(toggle());
+      const setup = within(panel('Setup'));
+      const tutorial = setup.getByRole('link', { name: 'step-by-step tutorial' });
+      expect(tutorial.closest('p')?.textContent.trim()).toBe(
+        'New here? A step-by-step tutorial is available in the GitHub repo.',
+      );
+      expect(tutorial.getAttribute('href')).toBe(
+        'https://github.com/JarenGarman/budget-balancer/blob/main/docs/guide/tutorial.md',
+      );
+      expect(setup.getByRole('link', { name: 'GitHub repo' }).getAttribute('href')).toBe(
+        'https://github.com/JarenGarman/budget-balancer',
+      );
+    });
+
     it('asks before replacing the setup with an imported one', async () => {
       stubViewport(true);
       const { store } = await ready();

@@ -629,12 +629,18 @@ test('"Reconnect YNAB" asks before it drops changes', async ({ page }) => {
   await expect(income).toContainText('$0.00 a month');
 });
 
-/** Answers for YNAB's website, in this tab and in new ones. `mockYnab` refuses that host. */
-async function mockYnabSite(page: Page): Promise<void> {
-  const answer = (route: Route): Promise<void> =>
-    route.fulfill({ contentType: 'text/html', body: '<h1>YNAB website</h1>' });
-  await page.route('https://www.ynab.com/**', answer);
-  await page.context().route('https://www.ynab.com/**', answer);
+/** Answers for YNAB's website and GitHub, in this tab and in new ones. `mockYnab` refuses these hosts. */
+async function mockOtherSites(page: Page): Promise<void> {
+  for (const [url, heading] of [
+    ['https://www.ynab.com/**', 'YNAB website'],
+    ['https://github.com/JarenGarman/budget-balancer', 'The repo'],
+    ['https://github.com/JarenGarman/budget-balancer/blob/main/docs/guide/tutorial.md', 'Tutorial'],
+  ] as const) {
+    const answer = (route: Route): Promise<void> =>
+      route.fulfill({ contentType: 'text/html', body: `<h1>${heading}</h1>` });
+    await page.route(url, answer);
+    await page.context().route(url, answer);
+  }
 }
 
 const netPay = (page: Page): Locator => page.getByRole('textbox', { name: /^Net pay/ });
@@ -651,6 +657,8 @@ const links = [
   { name: 'Privacy policy', place: 'the footer', heading: 'Privacy policy' },
   { name: 'https://www.ynab.com', place: 'the footer', heading: 'YNAB website' },
   { name: 'Privacy policy', place: 'Setup', heading: 'Privacy policy' },
+  { name: 'step-by-step tutorial', place: 'Setup', heading: 'Tutorial' },
+  { name: 'GitHub repo', place: 'Setup', heading: 'The repo' },
 ] as const;
 
 const linkOf = (page: Page, { name, place }: (typeof links)[number]): Locator =>
@@ -681,7 +689,7 @@ async function expectNewTab(
 /** Opens the main screen with an income source that waits for "Replace saved data". */
 async function openWithUnsavedIncome(page: Page): Promise<void> {
   await mockYnab(page);
-  await mockYnabSite(page);
+  await mockOtherSites(page);
   await seedSetup(page, 0);
   await damageSetup(page);
   await connect(page);
@@ -707,7 +715,7 @@ for (const link of links) {
     context,
   }) => {
     await mockYnab(page);
-    await mockYnabSite(page);
+    await mockOtherSites(page);
     // One item is sorted, so the main screen opens and not the flow.
     await seedSetup(page, 0, { '00000000-0000-4000-8000-000000000301': need });
     await connect(page);
