@@ -9,8 +9,8 @@ A press can make the page shorter. A link can then move under the finger, and th
 opens it. The user then leaves the app
 ([issue 128](https://github.com/JarenGarman/budget-balancer/issues/128)).
 
-Each step of the flow ignores its buttons for 200 ms after it opens (spec §5.10). That does not include the links
-of the page. The footer is not part of the app (ADR 0010), so no component can protect its links.
+Each step of the flow ignores its buttons for 200 ms after it opens, but not "Back" and "Finish later"
+(spec §5.10). This does not include the links of the page. The footer is not even part of the app (ADR 0010).
 
 These facts were measured in the Chromium build of Playwright on 2026-12-26. The screens were 402 px and
 1440 px wide, and from 560 px to 1000 px high. These presses can put a link under the finger:
@@ -48,7 +48,8 @@ first one and lasted 140 ms opened a link that ignored presses for 200 ms.
 ## Consequences
 
 - A new link or a new button needs no code of its own for this.
-- A double tap on a link opens it one time only, also when it opens a new tab (ADR 0023).
+- A double tap on a link that opens a new tab (ADR 0023) opens one tab. Before, it opened two in Chromium.
+- `privacy.html` has the same footer and no script, so its links always take presses.
 - A second tap that starts more than 200 ms after the first one can still open a link.
 - A link under a mouse pointer loses its hover look for that time.
 - A button that moves under the finger still acts, if its component does not ignore presses.

@@ -1,17 +1,17 @@
 /**
  * Ignores input for a moment after a press changes what is under the finger: a step of the flow opens,
  * the main screen comes back, or a question opens or closes. Without it, the second tap of a double tap
- * would act on what is there now.
+ * would act on what is there now. `App.svelte` also starts one after each press, for the links only.
  */
 
 export interface TapGuard {
-  /** Whether the screen takes input now. Reactive. */
+  /** Whether the guarded part takes input now. Reactive. */
   readonly ready: boolean;
   /** Ignores input from now until the wait is over. */
   start(): void;
 }
 
-/** @param wait - How long the screen ignores input, in milliseconds. */
+/** @param wait - How long the guarded part ignores input, in milliseconds. */
 export function createTapGuard(wait = 200): TapGuard {
   let ready = $state(true);
   let timer: ReturnType<typeof setTimeout> | undefined;

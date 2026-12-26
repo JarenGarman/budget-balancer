@@ -345,16 +345,24 @@ export async function openLongBoard(
   await expect(page.getByRole('button', { name: 'Item 40', exact: true })).toBeVisible();
 }
 
+/** A place on the screen, in pixels from the top left. */
+export type Place = readonly [x: number, y: number];
+
+/** One press on this place, on whatever is there. */
+export async function pressAt(page: Page, [x, y]: Place, hasTouch: boolean): Promise<void> {
+  await (hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
+}
+
 /**
  * Two presses on one place, as near to each other as a double tap. `across` is where on the target,
- * from 0 (its left edge) to 1.
+ * from 0 (its left edge) to 1. Gives the place.
  */
 export async function doubleTap(
   page: Page,
   target: Locator,
   hasTouch: boolean,
   across = 0.5,
-): Promise<void> {
+): Promise<Place> {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
   if (box === null) throw new Error('the button is not on the page');
@@ -365,4 +373,5 @@ export async function doubleTap(
   } else {
     await page.mouse.dblclick(x, y);
   }
+  return [x, y];
 }

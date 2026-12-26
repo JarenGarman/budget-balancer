@@ -3,7 +3,18 @@
  * The second tap of a double tap must not open it, because the user would leave the app.
  */
 import type { Locator, Page } from '@playwright/test';
-import { connect, doubleTap, expect, mockYnab, need, openBoard, seedSetup, test } from './fixtures';
+import {
+  connect,
+  doubleTap,
+  expect,
+  mockYnab,
+  need,
+  openBoard,
+  pressAt,
+  seedSetup,
+  test,
+  type Place,
+} from './fixtures';
 
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
 
@@ -74,6 +85,30 @@ async function mockOtherSites(page: Page): Promise<() => number> {
   return () => visits;
 }
 
+/**
+ * Checks that the double tap at `place` did not open the link, and that the link was there: a usual press
+ * on the same place opens it. `after` shows when the first tap did its work.
+ */
+async function expectIgnored(
+  page: Page,
+  {
+    link,
+    place,
+    after,
+    visits,
+  }: { link: Locator; place: Place; after: Locator; visits: () => number },
+  hasTouch: boolean,
+): Promise<void> {
+  const otherSite = page.getByRole('heading', { name: 'Another site' });
+  await expect(after.or(otherSite)).toBeVisible();
+  await expect(after).toBeVisible();
+  await expect(link).toHaveCSS('pointer-events', 'auto');
+  await pressAt(page, place, hasTouch);
+  await expect(otherSite).toBeVisible();
+  // Not 2, which is a second tap whose page did not show before the usual press.
+  expect(visits()).toBe(1);
+}
+
 for (const { press, link: name, open, after } of CASES) {
   test(`a double tap on "${press}" does not open the link "${name}"`, async ({
     page,
@@ -86,17 +121,8 @@ for (const { press, link: name, open, after } of CASES) {
     await expect(page.locator('[inert]')).toHaveCount(0);
     const link = page.getByRole('link', { name });
     await moveUnderNextPress(link);
-    await doubleTap(page, button(page, press), hasTouch);
-
-    // The usual tap waits until the link takes presses. It is on the place of the double tap, so it also
-    // shows that the second tap was on the link.
-    const otherSite = page.getByRole('heading', { name: 'Another site' });
-    await expect(after(page).or(otherSite)).toBeVisible();
-    await expect(after(page)).toBeVisible();
-    await (hasTouch ? link.tap() : link.click());
-    await expect(otherSite).toBeVisible();
-    // Not 2, which is a second tap whose page did not show before the usual tap.
-    expect(visits()).toBe(1);
+    const place = await doubleTap(page, button(page, press), hasTouch);
+    await expectIgnored(page, { link, place, after: after(page), visits }, hasTouch);
   });
 }
 
@@ -118,22 +144,59 @@ test.describe('on a touch screen', () => {
     await cancel.scrollIntoViewIfNeeded();
     const box = await cancel.boundingBox();
     if (box === null) throw new Error('the button is not on the page');
-    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    const place: Place = [box.x + box.width / 2, box.y + box.height / 2];
+    const [x, y] = place;
 
     // The second tap starts in the 200 ms after the first one, and ends after it. The browser finds the
     // target of a touch when the finger lifts.
     const touch = await page.context().newCDPSession(page);
-    await page.touchscreen.tap(x, y);
+    await pressAt(page, place, true);
     await page.waitForTimeout(100);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
     await page.waitForTimeout(140);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 
-    const otherSite = page.getByRole('heading', { name: 'Another site' });
-    await expect(button(page, 'Delete my data on this device').or(otherSite)).toBeVisible();
-    await expect(button(page, 'Delete my data on this device')).toBeVisible();
-    await link.tap();
-    await expect(otherSite).toBeVisible();
-    expect(visits()).toBe(1);
+    const after = button(page, 'Delete my data on this device');
+    await expectIgnored(page, { link, place, after, visits }, true);
   });
+});
+
+/** Opens the sample plan, where links open in a new tab. Gives "Privacy policy" in the footer. */
+async function openSample(page: Page): Promise<Locator> {
+  await mockYnab(page);
+  await page.goto('/');
+  await button(page, 'Try a sample plan').click();
+  await expect(button(page, 'Leave sample')).toBeVisible();
+  const link = page.getByRole('contentinfo').getByRole('link', { name: 'Privacy policy' });
+  await expect(link).toHaveCSS('pointer-events', 'auto');
+  return link;
+}
+
+test('a double tap on a link opens one new tab', async ({ page, context, hasTouch }) => {
+  const link = await openSample(page);
+  const first = context.waitForEvent('page');
+  const place = await doubleTap(page, link, hasTouch);
+  await first;
+  await expect(link).toHaveCSS('pointer-events', 'auto');
+  // In Chromium, the double tap would open a second new tab before this one. WebKit never opens it.
+  const next = context.waitForEvent('page');
+  await pressAt(page, place, hasTouch);
+  await next;
+  expect(context.pages()).toHaveLength(3);
+});
+
+test('the Enter key opens a link while the links ignore presses', async ({ page }) => {
+  const link = await openSample(page);
+  const popup = page.waitForEvent('popup');
+  await link.evaluate((element: HTMLElement) => {
+    element.addEventListener('keydown', () => {
+      document.body.dataset.pointerEvents = getComputedStyle(element).pointerEvents;
+    });
+    // A press on the page, and then at once the focus on the link.
+    document.body.click();
+    element.focus();
+  });
+  await page.keyboard.press('Enter');
+  await expect((await popup).getByRole('heading', { level: 1 })).toHaveText('Privacy policy');
+  await expect(page.locator('body')).toHaveAttribute('data-pointer-events', 'none');
 });
