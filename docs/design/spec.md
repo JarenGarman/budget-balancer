@@ -353,6 +353,10 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   so that the change stays (ADR 0023). When all changes are saved, they open in the same tab. They also do so in
   the plan picker, because the user agreed to lose the changes there. While the sample plan is open, the links
   always open in a new tab, because its answers are in memory only.
+- In the app, all links ignore presses for 200 ms after each press, also those in the footer (ADR 0026). A
+  press can make the page shorter, and a link can then move under the finger. Thus the second tap of a double
+  tap does not open it. A press that starts in that time starts the 200 ms again. The keyboard still opens the
+  links. A link under a mouse pointer loses its hover look for that time.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
