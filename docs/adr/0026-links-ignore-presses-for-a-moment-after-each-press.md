@@ -32,8 +32,8 @@ first one and lasted 140 ms opened a link that ignored presses for 200 ms.
   the flow.
 - **`App.svelte` starts the time for each click on the document.** It sets a class on the body, and the class
   sets `pointer-events: none` on the links. Thus the HTML of the footer does not change.
-- **A press that starts in that time starts the 200 ms again.** Thus the start of the second tap counts, and not
-  its end.
+- **A press that starts in that time starts the 200 ms again.** Thus a second tap can end after the first 200 ms,
+  if it lasts less than 200 ms.
 - **The keyboard still opens a link in that time.** Only a press can be the second tap of a double tap.
 
 ## Alternatives
@@ -50,6 +50,7 @@ first one and lasted 140 ms opened a link that ignored presses for 200 ms.
 - A new link or a new button needs no code of its own for this.
 - A double tap on a link that opens a new tab (ADR 0023) opens one tab. Before, it opened two in Chromium.
 - `privacy.html` has the same footer and no script, so its links always take presses.
-- A second tap that starts more than 200 ms after the first one can still open a link.
+- A second tap can still open a link if it starts more than 200 ms after the first one. On a touch screen, it can
+  also do so if it lasts more than 200 ms.
 - A link under a mouse pointer loses its hover look for that time.
 - A button that moves under the finger still acts, if its component does not ignore presses.
