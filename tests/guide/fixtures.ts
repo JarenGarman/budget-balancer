@@ -1,6 +1,6 @@
 /**
- * Helpers of the script that makes the images of the user guide (ADR 0024). It uses the e2e stand-in for
- * YNAB, with the sample household as the plan.
+ * Helpers of the script that makes the images of the user guide (ADR 0024). The images of the tutorial show
+ * the sample plan of the app. The others use the e2e stand-in for YNAB, with the same household as the plan.
  */
 import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
@@ -14,7 +14,7 @@ import {
   test as base,
   type YnabMock,
 } from '../e2e/fixtures';
-import samplePlan from '../fixtures/sample-plan.json' with { type: 'json' };
+import samplePlan from '../../src/lib/sample/sample-plan.json' with { type: 'json' };
 import { SAMPLE_PLANS, sampleSetup } from '../fixtures/sample-household';
 
 export { expect };
@@ -86,27 +86,4 @@ export async function openSetup(page: Page): Promise<void> {
   const setup = page.getByRole('region', { name: 'Setup', exact: true });
   await setup.getByRole('heading', { level: 3 }).getByRole('button').click();
   await expect(page.getByRole('button', { name: 'Send setup' })).toBeVisible();
-}
-
-/** The Changes section of the main screen. */
-export function changesOf(page: Page): Locator {
-  return page.getByRole('region', { name: 'Changes' });
-}
-
-/**
- * Checks the percent of each group in `within`: Needs, Wants and Savings. `preview` is for the percents
- * after the suggestions.
- */
-export async function expectSplit(
-  within: Locator,
-  now: readonly [need: string, want: string, savings: string],
-  preview?: readonly [need: string, want: string, savings: string],
-): Promise<void> {
-  for (const [i, name] of ['Needs', 'Wants', 'Savings'].entries()) {
-    const group = within.getByRole('listitem', { name });
-    await expect(group.getByText(now[i] ?? '', { exact: true })).toBeVisible();
-    const after = group.getByText(/^Preview: /).filter({ visible: true });
-    if (preview === undefined) await expect(after).toHaveCount(0);
-    else await expect(after).toContainText(`Preview: ${preview[i] ?? ''}`);
-  }
 }

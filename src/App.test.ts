@@ -3,7 +3,8 @@ import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App.svelte';
 import { storeRig, stubViewport } from './components/test-fixtures';
-import { createAppStore, PENDING_SHARE_KEY } from './lib/state/app.svelte';
+import { Sample } from './lib/sample/sample.svelte';
+import { createAppStore, PENDING_SHARE_KEY, type AppStore } from './lib/state/app.svelte';
 import { FakeStorage, FakeYnab } from './lib/state/test-fixtures';
 
 beforeEach(() => {
@@ -28,6 +29,19 @@ function signedOutStore(
   });
 }
 
+/** Shows the app with this store, and with the sample closed. */
+function renderApp(store: AppStore): void {
+  render(App, { store, sample: new Sample(() => Date.UTC(2027, 0, 15)) });
+}
+
+/** Opens the sample from the Connect screen and waits for its first card. */
+async function trySample(): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name: 'Try a sample plan' }));
+  await vi.waitFor(() => {
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Rent' }));
+  });
+}
+
 /** Makes `storage` refuse each deletion. */
 function refuseDeletions(storage: Storage): void {
   storage.removeItem = () => {
@@ -45,20 +59,20 @@ async function deleteMyData(): Promise<void> {
 
 describe('App', () => {
   it('renders the app heading', () => {
-    render(App, { store: signedOutStore() });
+    renderApp(signedOutStore());
     const heading = screen.getByRole('heading', { level: 1, name: 'Budget Balancer' });
     expect(heading.textContent).toBe('Budget Balancer');
   });
 
   it('starts the login from the connect screen when signed out', async () => {
     const begin = vi.fn();
-    render(App, { store: signedOutStore(begin) });
+    renderApp(signedOutStore(begin));
     await fireEvent.click(screen.getByRole('button', { name: 'Connect YNAB' }));
     expect(begin).toHaveBeenCalledOnce();
   });
 
   it('disables Connect when the build has no client ID', () => {
-    render(App, { store: signedOutStore(null) });
+    renderApp(signedOutStore(null));
     expect(screen.getByRole('button', { name: 'Connect YNAB' })).toHaveProperty('disabled', true);
   });
 
@@ -67,7 +81,7 @@ describe('App', () => {
     session.setItem(PENDING_SHARE_KEY, '#setup=held');
     const store = signedOutStore(vi.fn(), session);
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
 
     store.forgetDevice();
@@ -78,7 +92,7 @@ describe('App', () => {
   it('says why a sign-in was rejected', async () => {
     const store = signedOutStore();
     await store.start('#error=access_denied&state=s');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('alert').textContent).toContain('That sign-in could not be verified');
   });
 
@@ -87,7 +101,7 @@ describe('App', () => {
       throw new DOMException('blocked', 'SecurityError');
     });
     store.connect();
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('alert').textContent).toContain('would not let Budget Balancer');
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
@@ -97,7 +111,7 @@ describe('App', () => {
     ynab.categories.set('p1', { ok: false, error: { kind: 'network' } });
     await store.start('');
     await store.choosePlan('p1');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('heading', { level: 2, name: 'Household' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Switch plan' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('Could not reach YNAB');
@@ -106,7 +120,7 @@ describe('App', () => {
   it('goes from the plan picker to the workspace', async () => {
     const { store } = storeRig(['Household', 'Side job']);
     await store.start('');
-    render(App, { store });
+    renderApp(store);
 
     await fireEvent.click(screen.getByRole('button', { name: 'Side job' }));
     await vi.waitFor(() => {
@@ -117,7 +131,7 @@ describe('App', () => {
   it('says it is connecting while the plans load', async () => {
     const { store } = storeRig();
     const started = store.start('');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('status').textContent).toContain('Connecting to YNAB');
     await started;
   });
@@ -126,7 +140,7 @@ describe('App', () => {
     const { store, ynab } = storeRig(['Household', 'Side job']);
     ynab.plans = { ok: false, error: { kind: 'network' } };
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('Could not reach YNAB');
     // Only a failed deletion moves the focus to this message.
@@ -143,7 +157,7 @@ describe('App', () => {
     const { store, ynab } = storeRig();
     ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
   });
 
@@ -152,7 +166,7 @@ describe('App', () => {
     session.setItem(PENDING_SHARE_KEY, '#setup=held');
     ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     expect(screen.getByRole('button', { name: 'Reconnect YNAB' })).toBeTruthy();
     expect(screen.getByText(/A shared setup is waiting/)).toBeTruthy();
   });
@@ -161,7 +175,7 @@ describe('App', () => {
     const rig = storeRig();
     rig.ynab.categories.set('p1', { ok: true, value: [] });
     await rig.store.start('');
-    render(App, { store: rig.store });
+    renderApp(rig.store);
     await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
@@ -186,7 +200,7 @@ describe('App', () => {
       beginLogin: vi.fn(),
     });
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await tick();
@@ -213,7 +227,7 @@ describe('App', () => {
       beginLogin: vi.fn(),
     });
     await store.start('');
-    render(App, { store });
+    renderApp(store);
     await fireEvent.click(screen.getByRole('button', { name: 'Delete my data on this device' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await tick();
@@ -239,7 +253,7 @@ describe('App', () => {
       beginLogin: vi.fn(),
     });
     await store.start('');
-    render(App, { store });
+    renderApp(store);
 
     await deleteMyData();
     const alert = screen.getByRole('alert');
@@ -256,7 +270,7 @@ describe('App', () => {
     rig.ynab.categories.set('p1', { ok: true, value: [] });
     await rig.store.start('');
     refuseDeletions(rig.storage);
-    render(App, { store: rig.store });
+    renderApp(rig.store);
     await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
 
     await deleteMyData();
@@ -270,12 +284,108 @@ describe('App', () => {
     rig.ynab.categories.set('p1', { ok: true, value: [] });
     await rig.store.start('');
     refuseDeletions(rig.storage);
-    render(App, { store: rig.store });
+    renderApp(rig.store);
 
     rig.store.forgetDevice('other-tab');
     await tick();
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('could not be deleted');
     expect(document.activeElement).toBe(alert);
+  });
+
+  it('opens the sample from the Connect screen, on its first card', async () => {
+    renderApp(signedOutStore());
+    expect(screen.queryByText('Sample plan')).toBeNull();
+    await trySample();
+    expect(screen.getByText('Sample plan')).toBeTruthy();
+    expect(screen.getByText('Item 1 of 17')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Connect YNAB' })).toBeNull();
+  });
+
+  it('shows the label of the sample on the main screen too', async () => {
+    renderApp(signedOutStore());
+    await trySample();
+    await fireEvent.click(screen.getByRole('button', { name: 'Finish later' }));
+    expect(screen.getByRole('region', { name: 'Summary' })).toBeTruthy();
+    expect(screen.getByText('Sample plan')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Leave sample' })).toBeTruthy();
+  });
+
+  it('leaves the sample for the Connect screen, with the focus on its heading', async () => {
+    renderApp(signedOutStore());
+    await trySample();
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Connect to YNAB' }));
+    expect(screen.queryByText('Sample plan')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Leave sample' })).toBeNull();
+  });
+
+  it('leaves the sample for the Reconnect screen if the connection expired before it', async () => {
+    const { store, ynab } = storeRig();
+    ynab.plans = { ok: false, error: { kind: 'unauthorized' } };
+    await store.start('');
+    renderApp(store);
+    await trySample();
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Reconnect to YNAB' }));
+  });
+
+  it('shows an error in the sample if its plan does not load, with a way back', async () => {
+    // No date exists at this time, so the sample cannot give its goals their dates.
+    const sample = new Sample(() => 8.7e15);
+    await expect(sample.open()).rejects.toThrow(RangeError);
+    render(App, { store: signedOutStore(), sample });
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong');
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    expect(screen.getByRole('button', { name: 'Connect YNAB' })).toBeTruthy();
+  });
+
+  it('says in the sample that a shared setup is waiting, and holds its link', async () => {
+    const session = new FakeStorage();
+    const store = signedOutStore(vi.fn(), session);
+    renderApp(store);
+    await trySample();
+    const waiting = 'A shared setup is waiting. To see it, leave the sample and connect to YNAB.';
+    expect(screen.queryByText(waiting)).toBeNull();
+
+    await store.openShareLink('#setup=held');
+    await tick();
+    expect(screen.getByText(waiting).closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByText('Item 1 of 17')).toBeTruthy();
+    expect(session.getItem(PENDING_SHARE_KEY)).toBe('#setup=held');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    expect(screen.getByText(/It will be shown after you connect/)).toBeTruthy();
+  });
+
+  it('moves the focus to the result of a deletion in another tab after the sample', async () => {
+    const store = signedOutStore();
+    renderApp(store);
+    await trySample();
+    store.forgetDevice('other-tab');
+    await tick();
+    // The sample has none of that data, so it stays open.
+    expect(screen.getByText('Item 1 of 17')).toBeTruthy();
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Leave sample' }));
+    await tick();
+    expect(document.activeElement).toBe(screen.getByText(/has been deleted/));
+  });
+
+  it('offers no sharing and no deletion in the sample, because it saves nothing', async () => {
+    renderApp(signedOutStore());
+    await trySample();
+    await fireEvent.click(screen.getByRole('button', { name: 'Finish later' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^Setup/ }));
+    expect(screen.getByRole('button', { name: 'Save shares' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'step-by-step tutorial' })).toBeTruthy();
+    expect(screen.queryByText(/[Ss]har(e with|ing)/)).toBeNull();
+    for (const name of ['Send setup', 'Export file', 'Delete my data on this device']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByLabelText('Import file')).toBeNull();
+    expect(screen.queryByText('Your data')).toBeNull();
   });
 });

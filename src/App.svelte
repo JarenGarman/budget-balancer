@@ -1,16 +1,21 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import ConnectScreen from './components/ConnectScreen.svelte';
   import ForgetDevice from './components/ForgetDevice.svelte';
   import PlanPicker from './components/PlanPicker.svelte';
+  import SampleBar from './components/SampleBar.svelte';
   import Workspace from './components/Workspace.svelte';
+  import type { Sample } from './lib/sample/sample.svelte';
   import type { AppStore } from './lib/state/app.svelte';
   import { appErrorMessage } from './lib/state/messages';
 
   interface Props {
     store: AppStore;
+    /** The sample plan. While it is open, it shows in place of the screens of `store`. */
+    sample: Sample;
   }
 
-  let { store }: Props = $props();
+  let { store, sample }: Props = $props();
 
   let authError = $derived(store.error?.source === 'auth' ? store.error.reason : null);
   const forget = (): void => {
@@ -24,6 +29,19 @@
       : null,
   );
 
+  const trySample = (): void => {
+    void sample.open();
+  };
+
+  let connectScreen = $state<{ focusHeading: () => void }>();
+
+  /** The button goes away with the sample, so the focus moves to the start of the screen that opens. */
+  async function leaveSample(): Promise<void> {
+    sample.leave();
+    await tick();
+    connectScreen?.focusHeading();
+  }
+
   let failureNote = $state<HTMLParagraphElement>();
 
   // The Delete button may have just left the page with the focus, so move the focus to the outcome.
@@ -35,17 +53,24 @@
 
 <header class="app-header">
   <h1>Budget Balancer</h1>
+  {#if sample.store !== null}
+    <SampleBar linkWaiting={store.linkWaiting} leave={() => void leaveSample()} />
+  {/if}
 </header>
 
 <main>
-  {#if store.phase === 'signed-out'}
+  {#if sample.store !== null}
+    <Workspace store={sample.store} sample />
+  {:else if store.phase === 'signed-out'}
     <ConnectScreen
+      bind:this={connectScreen}
       {connect}
       error={authError}
       expired={false}
       forgotten={store.forgotten}
       linkWaiting={store.linkWaiting}
       {forget}
+      {trySample}
     />
   {:else if store.phase === 'choosing-plan'}
     <PlanPicker
@@ -77,12 +102,14 @@
     </section>
   {:else if store.phase === 'expired'}
     <ConnectScreen
+      bind:this={connectScreen}
       {connect}
       error={null}
       expired={true}
       forgotten={false}
       linkWaiting={store.linkWaiting}
       {forget}
+      {trySample}
     />
   {:else}
     <p role="status">Connecting to YNAB…</p>

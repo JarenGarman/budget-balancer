@@ -3,6 +3,7 @@ import App from './App.svelte';
 import './app.css';
 import { beginLogin } from './lib/auth/oauth';
 import { readClientId } from './lib/config/config';
+import { Sample } from './lib/sample/sample.svelte';
 import { createAppStore } from './lib/state/app.svelte';
 import { openStorage } from './lib/state/browser';
 import { boot, shareLinkArrived } from './lib/state/boot';
@@ -66,11 +67,13 @@ function startApp(app: HTMLElement): ReturnType<typeof mount> | null {
   window.addEventListener('popstate', () => {
     clearFlowHistory(window.history);
   });
-  // On the document, because the footer is not part of the app (ADR 0010).
+  const sample = new Sample(() => Date.now());
+  // On the document, because the footer is not part of the app (ADR 0010). The answers in the sample are
+  // in memory only, as a change that is not saved is (ADR 0025).
   document.addEventListener('click', (event) => {
-    if (store.hasUnsavedChanges) openInNewTab(event);
+    if (sample.store !== null || store.hasUnsavedChanges) openInNewTab(event);
   });
-  return mount(App, { target: app, props: { store } });
+  return mount(App, { target: app, props: { store, sample } });
 }
 
 export default startApp(target);

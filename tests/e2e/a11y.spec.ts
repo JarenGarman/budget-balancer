@@ -21,6 +21,7 @@ import {
   test,
 } from './fixtures';
 import { milli } from '../../src/lib/money';
+import { sampleSetup } from '../fixtures/sample-household';
 
 const GROCERIES_ID = '00000000-0000-4000-8000-000000000401';
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
@@ -239,6 +240,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const stay = page.getByRole('button', { name: 'Stay' });
       await expect(stay).toBeFocused();
       await expect(stay).toHaveAttribute('aria-disabled', 'false');
+      await expectAccessible(page);
+    });
+
+    test('the sample plan: a card, and the main screen with Setup open', async ({ page }) => {
+      await mockYnab(page);
+      await page.goto('/');
+      await page.getByRole('button', { name: 'Try a sample plan' }).click();
+      await expect(page.getByRole('button', { name: 'Leave sample' })).toBeVisible();
+      const later = sortCard(page).getByRole('button', { name: 'Decide later' });
+      await expect(later).toHaveAttribute('aria-disabled', 'false');
+      await expectAccessible(page);
+
+      const fragment = await encodeShareFragment(sampleSetup());
+      await page.evaluate((hash) => {
+        location.hash = hash;
+      }, fragment);
+      await expect(page.getByText('A shared setup is waiting.')).toBeVisible();
+      await finishLater(page);
+      await page.getByRole('button', { name: /^Setup/ }).click();
+      await expect(page.getByRole('button', { name: 'Save shares' })).toBeVisible();
       await expectAccessible(page);
     });
 

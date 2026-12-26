@@ -56,9 +56,14 @@
 
   interface Props {
     store: AppStore;
+    /**
+     * The plan is the sample (ADR 0025). It then has no controls to share the setup, because it is not a plan
+     * in YNAB, or to delete the data on this device, because the sample saves none.
+     */
+    sample?: boolean;
   }
 
-  let { store }: Props = $props();
+  let { store, sample = false }: Props = $props();
 
   /**
    * Below 768 px the groups show one at a time behind tabs (spec §5.10, iPhone). From 768 px
@@ -708,7 +713,9 @@
           >
             <span class="marker" aria-hidden="true"></span>
             <span id="setup-title">Setup</span>
-            <span class="total">settings, sharing, review all</span>
+            <span class="total">
+              {sample ? 'settings, review all' : 'settings, sharing, review all'}
+            </span>
           </button>
         </h3>
         <div id="setup-body" hidden={!setupOpen}>
@@ -730,22 +737,26 @@
             roundingUnit={store.setup.roundingUnit}
             onchange={updateSettings}
           />
-          <h4>Share with another device</h4>
-          <ShareSetup
-            setup={store.setup}
-            canImport={store.canImport}
-            onimport={(text: string) => {
-              store.importFileText(text);
-            }}
-          />
-          <h4>Your data</h4>
+          {#if !sample}
+            <h4>Share with another device</h4>
+            <ShareSetup
+              setup={store.setup}
+              canImport={store.canImport}
+              onimport={(text: string) => {
+                store.importFileText(text);
+              }}
+            />
+            <h4>Your data</h4>
+          {/if}
           <p><a href="/privacy.html">Privacy policy</a></p>
           <TutorialNote />
-          <ForgetDevice
-            forget={() => {
-              store.forgetDevice();
-            }}
-          />
+          {#if !sample}
+            <ForgetDevice
+              forget={() => {
+                store.forgetDevice();
+              }}
+            />
+          {/if}
         </div>
       </section>
     {/if}

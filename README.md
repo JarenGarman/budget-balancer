@@ -9,6 +9,10 @@ A personal, read-only tool for people who plan with [YNAB](https://www.ynab.com)
 against the 50/30/20 rule, suggests tier-weighted goal changes, and gives you a checklist
 of changes to make by hand in YNAB.
 
+To try it with no YNAB account, select **Try a sample plan** on the first screen. The
+[tutorial](docs/guide/tutorial.md) uses that plan
+([ADR 0025](docs/adr/0025-sample-plan-in-a-separate-store.md)).
+
 It never writes to YNAB: it uses an OAuth token that YNAB itself limits to read-only.
 It is a static site with no backend. Your data goes only between your browser and
 `api.ynab.com`.
@@ -67,8 +71,9 @@ pnpm check          # type check, svelte-check, lint, format check, coverage, bu
 Before the first e2e run: `pnpm exec playwright install webkit chromium`. The e2e tests
 never reach YNAB: they answer its API from `tests/fixtures/` and stand in for its login page.
 
-`pnpm guide:images` uses the same browsers and the same stand-in for YNAB, with an invented household. Commit
-only images that Linux made. On any other system, the script writes them to `test-results/guide-images/`
+`pnpm guide:images` uses the same browsers. The images of the tutorial show the sample plan of the app. The other
+images show the same invented household through the stand-in for YNAB. Commit only images that Linux made. On
+any other system, the script writes them to `test-results/guide-images/`
 ([ADR 0024](docs/adr/0024-user-guide-in-the-repo-with-images-from-a-script.md)).
 
 ## Deploy

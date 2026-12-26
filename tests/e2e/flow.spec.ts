@@ -4,6 +4,7 @@ import { encodeShareFragment } from '../../src/lib/setup/share';
 import {
   answerCard,
   connect,
+  doubleTap,
   expect,
   finishLater,
   HOUSEHOLD_ID,
@@ -58,28 +59,6 @@ async function rankAll(board: Locator, tier: 'S' | 'A' | 'B' | 'C' | 'D'): Promi
     placed += 1;
   }
   return placed;
-}
-
-/**
- * Two presses on one place, as near to each other as a double tap. `across` is where on the target,
- * from 0 (its left edge) to 1.
- */
-async function doubleTap(
-  page: Page,
-  target: Locator,
-  hasTouch: boolean,
-  across = 0.5,
-): Promise<void> {
-  await target.scrollIntoViewIfNeeded();
-  const box = await target.boundingBox();
-  if (box === null) throw new Error('the button is not on the page');
-  const [x, y] = [box.x + box.width * across, box.y + box.height / 2];
-  if (hasTouch) {
-    await page.touchscreen.tap(x, y);
-    await page.touchscreen.tap(x, y);
-  } else {
-    await page.mouse.dblclick(x, y);
-  }
 }
 
 test('takes a new user from the first card to the split, and keeps every answer', async ({

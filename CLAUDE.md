@@ -61,8 +61,10 @@ the setup script of its environment installs them, so the essential rules are he
 - `src/lib/domain/`: pure logic for goals, income, split, suggestions and changes. No Svelte, no I/O.
 - `src/lib/ynab/`: GET-only API client and Valibot schemas.
 - `src/lib/auth/`: OAuth implicit grant, read-only scope.
+- `src/lib/sample/`: the sample plan, with a store of its own in memory (ADR 0025).
 - `src/lib/setup/`: the saved setup: schema, `localStorage`, share links and files.
-- `src/lib/state/app.svelte.ts`: the one runes store. Components show its state.
+- `src/lib/state/app.svelte.ts`: the runes store. Components show its state. The open sample has a second
+  one.
 - `src/components/`: Svelte UI.
 - `tests/e2e/`: Playwright specs. `tests/fixtures/` holds the YNAB responses.
 - `tests/guide/`: the Playwright script that makes the images in `docs/guide/images/`.

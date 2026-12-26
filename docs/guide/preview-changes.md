@@ -1,6 +1,12 @@
 # Preview and make changes
 
-Use this page after you sort and rank your items. The [tutorial](tutorial.md) tells you how to do that.
+Use this page after you sort and rank the items of your own plan. The [tutorial](tutorial.md) tells you how to do
+that.
+
+> [!NOTE]
+> In the sample plan, you can apply suggestions, edit a goal and tick a change. But the app does not keep them. If
+> you reload the page, the sample closes. No change can show **Done in YNAB** there, because the sample is not a plan
+> in YNAB.
 
 A preview shows what your split becomes. It changes nothing in YNAB, and the app keeps it on your device.
 

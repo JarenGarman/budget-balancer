@@ -122,6 +122,17 @@ ADR 0020. The next card opens by itself. Section 4 of the
 4. Plan picker if the user has more than one plan; remember the last used plan (its ID in
    `localStorage`) and open it directly on the next connect or page load if it still exists.
 
+**Sample plan** (ADR 0025): "Try a sample plan", below "Connect YNAB", opens an invented household with no
+item sorted. It needs no YNAB account and no client ID.
+
+- The plan is part of the app. The app sends no request for it and uses no token.
+- The sample is in memory only. It does not read or change the saved setup, the saved preview or the token.
+  A reload or "Leave sample" ends it, and its answers are lost.
+- "Leave sample" opens the Connect screen, and the focus moves to its heading.
+- The app counts the date of a goal in the sample from the current month in UTC. Thus the number of months left
+  is always the same, and the amounts of the tutorial are always correct.
+- The goals of the sample do not change. Thus no change shows "Done in YNAB" there (§5.8).
+
 ### 5.2 Categories and tags
 
 - Each category gets one tag: **Need, Want, Savings, Excluded**, or is **Untagged**.
@@ -291,7 +302,8 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   forgets the link. The flow (§5.10) does not open by itself before that. A link opened
   while an earlier link's question is showing replaces it. While the device is signed out,
   or its connection has expired, the Connect screen says that a shared setup is waiting and
-  will be shown after connecting.
+  will be shown after connecting. The sample plan (§5.1) does not use the link. While the sample is open,
+  its header says that a shared setup is waiting.
 - **Setup file:** export/import the same JSON as a `.json` file (iOS share sheet,
   AirDrop, iCloud Drive). Also serves as the backup. Importing one shows the same summary
   and question as a link. If a link opens while that question shows, the app asks about the link
@@ -331,12 +343,16 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
   question ignores its buttons for the first 200 ms, and ignores an Enter key that is held down. After
   "Stay" or Escape, the page ignores presses for 200 ms, because the parts below move up. The question
   goes away when all changes are saved.
+- **Sample plan:** while the sample (§5.1) is open, a bar below the name of the app shows "Sample plan" and
+  the button "Leave sample" on each screen. Setup then has no "Share with another device" and no "Delete my
+  data on this device".
 - **Tutorial:** on the Connect screen and in Setup, a text below "Privacy policy" says "New here? A
   step-by-step tutorial is available in the GitHub repo." It links to the tutorial of the user guide
   (ADR 0024) and to the repo.
 - **Links:** while a change is not saved, the links in Setup and in the footer open in a new tab,
   so that the change stays (ADR 0023). When all changes are saved, they open in the same tab. They also do so in
-  the plan picker, because the user agreed to lose the changes there.
+  the plan picker, because the user agreed to lose the changes there. While the sample plan is open, the links
+  always open in a new tab, because its answers are in memory only.
 - **The flow** goes from the first card to the split, in place of the main screen (ADR 0020). Its steps
   are the sort cards, a board for each group, the income and the result. The plan name and the other
   messages stay above the step.
@@ -437,6 +453,7 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - `localStorage`: setup (§5.9) and preview per plan, and the ID of the last used plan.
   `sessionStorage`: token, OAuth login state, and a share link waiting for a plan to open.
   Nothing else.
+- The sample plan (§5.1) saves nothing in either storage. Its setup and preview are in memory only.
 - If the browser does not save a change, the change stays on screen. A message says that a reload loses
   it, and stays in view (§5.10).
 - "Switch plan" and "Reconnect YNAB" drop a change that is not saved, because the app then reads the saved

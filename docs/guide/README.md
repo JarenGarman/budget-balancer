@@ -7,7 +7,8 @@ The app is at <https://budget.garman.one/>. It works on a phone and on a compute
 
 ## Start here
 
-- [Tutorial](tutorial.md): go from your YNAB plan to a list of changes.
+- [Tutorial](tutorial.md): go from a plan to a list of changes. It uses a sample plan, so you do not need a YNAB
+  account.
 
 ## Do a task
 
