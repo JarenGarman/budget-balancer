@@ -174,15 +174,19 @@ async function openSample(page: Page): Promise<Locator> {
 
 test('a double tap on a link opens one new tab', async ({ page, context, hasTouch }) => {
   const link = await openSample(page);
-  const first = context.waitForEvent('page');
-  const place = await doubleTap(page, link, hasTouch);
-  await first;
+  // Counts the presses and not the tabs, because a second tab can open late.
+  await link.evaluate((element: HTMLElement) => {
+    let presses = 0;
+    element.addEventListener('click', () => {
+      presses += 1;
+      element.dataset.presses = String(presses);
+    });
+  });
+  const tab = context.waitForEvent('page');
+  await doubleTap(page, link, hasTouch);
+  await tab;
   await expect(link).toHaveCSS('pointer-events', 'auto');
-  // In Chromium, the double tap would open a second new tab before this one. WebKit never opens it.
-  const next = context.waitForEvent('page');
-  await pressAt(page, place, hasTouch);
-  await next;
-  expect(context.pages()).toHaveLength(3);
+  await expect(link).toHaveAttribute('data-presses', '1');
 });
 
 test('the Enter key opens a link while the links ignore presses', async ({ page }) => {

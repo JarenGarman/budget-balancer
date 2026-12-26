@@ -48,7 +48,7 @@ first one and lasted 140 ms opened a link that ignored presses for 200 ms.
 ## Consequences
 
 - A new link or a new button needs no code of its own for this.
-- A double tap on a link that opens a new tab (ADR 0023) opens one tab. Before, it opened two in Chromium.
+- A double tap on a link that opens a new tab (ADR 0023) opens one tab. Before, it opened two.
 - `privacy.html` has the same footer and no script, so its links always take presses.
 - A second tap can still open a link if it starts more than 200 ms after the first one. On a touch screen, it can
   also do so if it lasts more than 200 ms.
