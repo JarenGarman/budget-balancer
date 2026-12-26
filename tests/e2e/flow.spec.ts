@@ -211,8 +211,9 @@ test('a double tap acts on one step, up to the main screen', async ({ page, hasT
   await answerCard(page, 'Excluded');
   await page.evaluate(() => {
     document.addEventListener('click', ({ target }) => {
-      const button = target instanceof Element ? target.closest('button') : null;
-      if (button !== null) document.body.dataset.presses = button.textContent.trim();
+      // Also a link: the footer is not part of the step.
+      const pressed = target instanceof Element ? target.closest('button, a') : null;
+      if (pressed !== null) document.body.dataset.presses = pressed.textContent.trim();
     });
   });
   while ((await sortCard(page).count()) > 0) {

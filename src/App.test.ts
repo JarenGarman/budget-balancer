@@ -64,6 +64,26 @@ describe('App', () => {
     expect(heading.textContent).toBe('Budget Balancer');
   });
 
+  it('makes the links ignore presses for 200 ms after each press', async () => {
+    vi.useFakeTimers();
+    try {
+      renderApp(signedOutStore());
+      const ignores = (): boolean => document.body.classList.contains('no-link-presses');
+      expect(ignores()).toBe(false);
+      const heading = screen.getByRole('heading', { level: 1 });
+      await fireEvent.click(heading);
+      expect(ignores()).toBe(true);
+      await vi.advanceTimersByTimeAsync(150);
+      await fireEvent.click(heading);
+      await vi.advanceTimersByTimeAsync(199);
+      expect(ignores()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(ignores()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('starts the login from the connect screen when signed out', async () => {
     const begin = vi.fn();
     renderApp(signedOutStore(begin));

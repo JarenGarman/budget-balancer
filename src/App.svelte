@@ -4,6 +4,7 @@
   import ForgetDevice from './components/ForgetDevice.svelte';
   import PlanPicker from './components/PlanPicker.svelte';
   import SampleBar from './components/SampleBar.svelte';
+  import { createTapGuard } from './components/tap-guard.svelte';
   import Workspace from './components/Workspace.svelte';
   import type { Sample } from './lib/sample/sample.svelte';
   import type { AppStore } from './lib/state/app.svelte';
@@ -42,6 +43,14 @@
     connectScreen?.focusHeading();
   }
 
+  // A press can make the page shorter, and a link can then move under the finger. The second tap of a
+  // double tap would open it, and the user would leave the app (ADR 0026). The class is on the body,
+  // because the footer is not part of the app (ADR 0010).
+  const linkGuard = createTapGuard();
+  $effect(() => {
+    document.body.classList.toggle('no-link-presses', !linkGuard.ready);
+  });
+
   let failureNote = $state<HTMLParagraphElement>();
 
   // The Delete button may have just left the page with the focus, so move the focus to the outcome.
@@ -50,6 +59,12 @@
     if (store.error?.source === 'forget') failureNote?.focus();
   });
 </script>
+
+<svelte:document
+  onclick={() => {
+    linkGuard.start();
+  }}
+/>
 
 <header class="app-header">
   <h1>Budget Balancer</h1>

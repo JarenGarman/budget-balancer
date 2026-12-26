@@ -234,6 +234,12 @@ a:hover {
   text-decoration-thickness: 2px;
 }
 
+/* For a moment after each press (App.svelte, ADR 0026). Not `inert`, which would also stop the
+   keyboard. */
+.no-link-presses a {
+  pointer-events: none;
+}
+
 :focus-visible {
   outline: 3px solid var(--focus);
   outline-offset: 2px;
