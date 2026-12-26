@@ -52,4 +52,6 @@ The owner chose the date and the new tab on 2026-12-26.
 - The date in the tutorial is correct only for January 2027. The tutorial says how the app calculates it.
 - The store loads no plan without a token. Thus the storage in memory of the sample has a value in its place. That
   value is not a token of YNAB, and the app does not send it.
+- If the browser blocks site data, the app does not start, so the sample does not open. The sample itself needs
+  no storage of the browser. The message of the app says how to continue.
 - The sample does not remove the limit of 25 tokens. Only a review of the app by YNAB does that.

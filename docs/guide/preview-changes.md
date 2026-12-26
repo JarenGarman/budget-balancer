@@ -1,6 +1,12 @@
 # Preview and make changes
 
-Use this page after you sort and rank your items. The [tutorial](tutorial.md) tells you how to do that.
+Use this page after you sort and rank the items of your own plan. The [tutorial](tutorial.md) tells you how to do
+that.
+
+> [!NOTE]
+> In the sample plan, you can apply suggestions, edit a goal and tick a change. But the app does not keep them. If
+> you reload the page, the sample closes. No change can show **Done in YNAB** there, because the sample is not a plan
+> in YNAB.
 
 A preview shows what your split becomes. It changes nothing in YNAB, and the app keeps it on your device.
 
@@ -56,8 +62,7 @@ The app reads your goals from YNAB only when it opens your plan.
 1. Reload the page.
 2. If the Connect screen opens, select **Connect YNAB**.
 
-If the goal in YNAB is the same as the new goal, the change shows **Done in YNAB** and has no checkbox. This is not
-possible in the sample plan, because it is not a plan in YNAB.
+If the goal in YNAB is the same as the new goal, the change shows **Done in YNAB** and has no checkbox.
 
 <img src="images/done-in-ynab.png" width="300" alt="The change of Groceries shows Done in YNAB in place of a checkbox. Needs is now 52.0%.">
 

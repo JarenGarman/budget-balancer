@@ -189,4 +189,4 @@ With the list of changes for your own plan, read [Preview and make changes](prev
 to edit a change, make it in YNAB and tick it off.
 
 - To know why the app suggests an amount, read [How the numbers work](how-numbers-work.md).
-- To use your answers on a second device, read [Share or back up your setup](share-setup.md).
+- To use the answers for your own plan on a second device, read [Share or back up your setup](share-setup.md).

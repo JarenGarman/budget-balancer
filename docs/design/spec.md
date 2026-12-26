@@ -129,8 +129,8 @@ item sorted. It needs no YNAB account and no client ID.
 - The sample is in memory only. It does not read or change the saved setup, the saved preview or the token.
   A reload or "Leave sample" ends it, and its answers are lost.
 - "Leave sample" opens the Connect screen, and the focus moves to its heading.
-- The date of a goal in the sample is counted from the current month in UTC, so the number of months left is
-  always the same. Thus the amounts of the tutorial are always correct.
+- The app counts the date of a goal in the sample from the current month in UTC. Thus the number of months left
+  is always the same, and the amounts of the tutorial are always correct.
 - The goals of the sample do not change. Thus no change shows "Done in YNAB" there (§5.8).
 
 ### 5.2 Categories and tags

@@ -72,7 +72,8 @@ Before the first e2e run: `pnpm exec playwright install webkit chromium`. The e2
 never reach YNAB: they answer its API from `tests/fixtures/` and stand in for its login page.
 
 `pnpm guide:images` uses the same browsers. The images of the tutorial show the sample plan of the app. The other
-images show the same invented household through the stand-in for YNAB. Commit only images that Linux made. On any other system, the script writes them to `test-results/guide-images/`
+images show the same invented household through the stand-in for YNAB. Commit only images that Linux made. On
+any other system, the script writes them to `test-results/guide-images/`
 ([ADR 0024](docs/adr/0024-user-guide-in-the-repo-with-images-from-a-script.md)).
 
 ## Deploy
