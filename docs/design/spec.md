@@ -74,7 +74,8 @@ It deliberately ignores what is assigned this month.
   (Valibot or Zod).
 - **Hosting:** static site on Cloudflare Workers static assets (chosen over Pages after
   checking current docs; see ADR 0008) at a subdomain of the owner's Cloudflare-managed
-  domain. Deploys need the owner's go-ahead.
+  domain. Deploys need the owner's go-ahead. The HTML pages have `Cache-Control: no-transform`, so that
+  Cloudflare adds no script to them (ADR 0027).
 - **Engineering standards:** the owner's global rules apply, with the essentials in `CLAUDE.md` (TDD, 80% line
   coverage, CI in GitHub Actions with weekly dependency scans, ADRs, Conventional
   Commits).

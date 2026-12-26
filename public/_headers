@@ -1,13 +1,21 @@
 # Cloudflare Workers static assets applies these to asset responses
-# (https://developers.cloudflare.com/workers/static-assets/headers/); whether that includes the
-# single-page-application fallback is not documented, so check a deep link after deploying
-# (README → Deploy). `vite preview` serves them too, through build/headers.ts, so the e2e tests
-# run under the same policy.
+# (https://developers.cloudflare.com/workers/static-assets/headers/), and to the
+# single-page-application fallback (ADR 0008). After a deploy, do the checks in docs/deploy.md.
+# `vite preview` serves them too, through build/headers.ts, so the e2e tests run under the same
+# policy.
 #
 # connect-src: the app talks only to YNAB's API (spec §5.11).
 # form-action 'none': no form submits anywhere (login navigates with location.assign, and the
 # settings form handles submit in script), so form submission is blocked outright.
+#
+# no-transform: Cloudflare must not add its own scripts to the HTML (ADR 0027). It also turns off
+# compression, so /assets/* detaches the header and sets Cloudflare's default value again.
 /*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'self'; connect-src https://api.ynab.com; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
+
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate

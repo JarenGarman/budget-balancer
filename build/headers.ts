@@ -3,6 +3,9 @@
  * security headers as production. It imitates only the syntax this project uses and throws on the
  * rest, so the preview can never quietly differ from what Cloudflare applies.
  * See https://developers.cloudflare.com/workers/static-assets/headers/.
+ *
+ * The one exception is `Cache-Control` at `/`, `/privacy` and each deep link. There, Vite sends
+ * `no-cache` after this middleware. build/headers.test.ts tests that header from `public/_headers`.
  */
 import type { Plugin } from 'vite';
 
@@ -13,9 +16,13 @@ export const MAX_LINE_LENGTH = 2000;
 /** A header name and value. */
 export type Header = readonly [name: string, value: string];
 
-/** One rule: a path pattern (`*` matches anything) and the headers its responses get. */
+/**
+ * One rule: a path pattern (`*` matches anything), the names of the headers from earlier rules that
+ * it detaches, and the headers its responses get.
+ */
 export interface HeaderRule {
   readonly pattern: string;
+  readonly detached: readonly string[];
   readonly headers: readonly Header[];
 }
 
@@ -23,16 +30,19 @@ export interface HeaderRule {
 const TOKEN = "[!#$%&'*+.^_`|~0-9A-Za-z-]+";
 
 /**
- * Parses a `_headers` file: a path pattern on its own line, then indented `Name: value` lines.
- * Lines starting with `#` and blank lines are ignored.
+ * Parses a `_headers` file: a path pattern on its own line, then indented `Name: value` lines and
+ * `! Name` lines, which detach a header. Lines starting with `#` and blank lines are ignored.
  *
- * @throws {SyntaxError} naming the line, for a header before any pattern, a line that is not
- * `Name: value`, syntax not imitated here (detaching with `! Name`, placeholders such as `:name`,
- * patterns that are not paths), or a file past Cloudflare's limits ({@link MAX_RULES} rules,
- * {@link MAX_LINE_LENGTH} characters a line), whose excess Cloudflare would ignore.
+ * @throws {SyntaxError} naming the line, for:
+ * - a header before any pattern, or a line that is neither `Name: value` nor `! Name`
+ * - a pattern that is not a path, or that has a placeholder such as `:name`
+ * - a pattern with `?`, `#` or a character that is not ASCII: Cloudflare removes or encodes these
+ * - a pattern that is repeated or not in byte order: Cloudflare merges and sorts the rules
+ * - a detached header that no earlier rule sets: the preview cannot remove one that Vite adds
+ * - a file past {@link MAX_RULES} or {@link MAX_LINE_LENGTH}: Cloudflare would ignore the excess.
  */
 export function parseHeaders(text: string): HeaderRule[] {
-  const rules: { pattern: string; headers: Header[] }[] = [];
+  const rules: { pattern: string; detached: string[]; headers: Header[] }[] = [];
   text.split(/\r?\n/).forEach((raw, index) => {
     const fail = (message: string): never => {
       throw new SyntaxError(`_headers line ${String(index + 1)}: ${message}`);
@@ -44,13 +54,28 @@ export function parseHeaders(text: string): HeaderRule[] {
     if (!/^\s/.test(raw)) {
       if (!line.startsWith('/')) return fail('only paths starting with "/" are supported');
       if (/:\w/.test(line)) return fail('placeholders are not supported');
+      if (/[?#]|[^!-~]/.test(line))
+        return fail('only ASCII paths with no "?" or "#" are supported');
       if (rules.length === MAX_RULES) return fail('more than 100 rules');
-      rules.push({ pattern: line, headers: [] });
+      const previous = rules.at(-1);
+      if (previous !== undefined && line <= previous.pattern) {
+        return fail('each pattern must sort after the one before it');
+      }
+      rules.push({ pattern: line, detached: [], headers: [] });
       return;
     }
 
     const rule = rules.at(-1) ?? fail('a header before any path pattern');
-    if (line.startsWith('!')) return fail('detaching headers is not supported');
+    if (line.startsWith('!')) {
+      const name = new RegExp(`^! (${TOKEN})$`).exec(line)?.[1];
+      if (name === undefined) return fail('expected "! Name"');
+      const isSet = rules
+        .slice(0, -1)
+        .some(({ headers }) => headers.some(([set]) => set.toLowerCase() === name.toLowerCase()));
+      if (!isSet) return fail(`no earlier rule sets "${name}"`);
+      rule.detached.push(name);
+      return;
+    }
     const match = new RegExp(`^(${TOKEN}):\\s*(\\S.*)$`).exec(line);
     if (match?.[1] === undefined || match[2] === undefined) return fail('expected "Name: value"');
     rule.headers.push([match[1], match[2]]);
@@ -71,19 +96,21 @@ function pathOf(url: string): string {
 }
 
 /**
- * The headers for a request URL: those of every matching rule, in file order. A header that more
- * than one rule sets (names compared without case) is sent once, its values joined with `, `, as
- * Cloudflare does; it keeps the name as first written.
+ * The headers for a request URL: those of every matching rule, in file order. Each rule first
+ * removes the headers that it detaches, then adds its own. A header that more than one rule sets
+ * (names compared without case) is sent once, its values joined with `, `, as Cloudflare does; it
+ * keeps the name as first written.
  */
 export function headersFor(rules: readonly HeaderRule[], url: string): Header[] {
   const path = pathOf(url);
   const merged = new Map<string, [string, string]>();
-  for (const [name, value] of rules
-    .filter((rule) => matches(rule.pattern, path))
-    .flatMap((rule) => rule.headers)) {
-    const key = name.toLowerCase();
-    const seen = merged.get(key);
-    merged.set(key, seen === undefined ? [name, value] : [seen[0], `${seen[1]}, ${value}`]);
+  for (const rule of rules.filter(({ pattern }) => matches(pattern, path))) {
+    for (const name of rule.detached) merged.delete(name.toLowerCase());
+    for (const [name, value] of rule.headers) {
+      const key = name.toLowerCase();
+      const seen = merged.get(key);
+      merged.set(key, seen === undefined ? [name, value] : [seen[0], `${seen[1]}, ${value}`]);
+    }
   }
   return [...merged.values()];
 }

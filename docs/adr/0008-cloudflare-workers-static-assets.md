@@ -30,7 +30,8 @@ Checked on Cloudflare's docs on 2026-12-07:
 the production policy, and `a11y.spec.ts` fails on any CSP violation. The reader accepts only the
 syntax this project uses, joins repeated headers as Cloudflare does, does not serve `_headers`
 itself, and throws on other syntax or past Cloudflare's limits, so the preview cannot quietly
-differ from Cloudflare. CI runs `wrangler deploy --dry-run` to check the config without uploading.
+differ from Cloudflare. ([ADR 0027](0027-no-transform-on-the-html-pages.md) adds one exception, for
+`Cache-Control`.) CI runs `wrangler deploy --dry-run` to check the config without uploading.
 
 ## Alternatives
 
