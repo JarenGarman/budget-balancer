@@ -14,6 +14,10 @@ The list shows each goal that the suggestions change, with the amount now and th
 If you change a tier, a lock, a minimum or your income, the list does not change by itself. Select **Apply
 suggestions** again.
 
+> [!NOTE]
+> Each run starts from the goals that are in YNAB now. If you made only some of the changes in YNAB, a new run can
+> give different amounts, also for the goals that you changed. Make all the changes before you apply suggestions again.
+
 If a message says that a group cannot reach its target, read [If a group cannot reach its
 target](how-numbers-work.md#if-a-group-cannot-reach-its-target).
 
@@ -41,7 +45,8 @@ To remove all changes, also those that you made by hand, select **Reset preview*
 
 <img src="images/change-ticked.png" width="300" alt="The list says 1 of 13 done. The checkbox of Groceries, from $150 to $122 a week, is selected, and a line goes through its text.">
 
-The app keeps the list and your ticks, so you can make some changes now and others on a different day.
+The app keeps the list and your ticks, so you can make some changes now and others on a different day. Do not
+select **Apply suggestions** again until all of them are in YNAB.
 
 ## See which changes are in YNAB
 

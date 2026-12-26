@@ -31,9 +31,11 @@ On the first device:
 On the second device:
 
 1. Open the link.
-2. Select **Connect YNAB**, and allow the access. If the app shows **Choose a plan**, select the same plan.
-3. Read the summary of the setup.
-4. Select **Replace setup**.
+2. Select **Connect YNAB**.
+3. Allow the access.
+4. If the app shows **Choose a plan**, select the same plan.
+5. Read the summary of the setup.
+6. Select **Replace setup**.
 
 <img src="images/replace-setup.png" width="300" alt="The question Replace this device's setup? The summary above it says 17 categories, 2 income sources with $6,000 a month, target shares 50/30/20 and goals rounded to $1.">
 
@@ -49,18 +51,30 @@ On the first device:
 
 On the second device:
 
-1. Open <https://budget.garman.one/>, and connect to YNAB.
-2. If the first card opens, select **Finish later**. The main screen opens.
-3. Open **Setup**, and select **Import file**.
-4. Select the file.
-5. Read the summary, and select **Replace setup**.
+1. Open <https://budget.garman.one/>.
+2. Select **Connect YNAB**.
+3. Allow the access.
+4. If the app shows **Choose a plan**, select the same plan.
+5. If the first card opens, select **Finish later**. The main screen opens.
+6. Open **Setup**.
+7. Select **Import file**.
+8. Select the file.
+9. Read the summary of the setup.
+10. Select **Replace setup**.
 
 ## Keep a backup
 
 1. Export the file as in the section above.
 2. Keep the file in a safe place.
 
-To get your setup back, import that file.
+A file holds the setup of one plan only. If you use more than one plan, do these steps for each plan:
+
+1. On the main screen, select **Switch plan**.
+2. Select the plan.
+3. Export the file.
+4. Give the file a new name that includes the name of the plan. The app gives each file the same name.
+
+To get a setup back, open its plan. Then import the file.
 
 ## Keep two devices the same
 

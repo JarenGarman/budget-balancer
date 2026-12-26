@@ -271,9 +271,9 @@ and the group's target. Output: a suggested monthly amount per goal, plus any sh
 - **Change list:** category, current goal → new goal in YNAB's terms (for example
   "$60/week → $50/week"), for categories in a group. Each item has a checkbox, which counts
   only while YNAB still has the goal the change started from. On the next connect, an item
-  whose YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox, even
-  when suggestions run again (see ADR 0006). Each other item has an "Edit" button, which opens
-  the item panel (§5.10).
+  whose YNAB goal now matches stays in the list, marked "Done in YNAB" with no checkbox. It also
+  stays when suggestions run again, unless they give it a different amount (see ADR 0006). Each
+  other item has an "Edit" button, which opens the item panel (§5.10).
 - On a board of the main screen, an item in the change list that YNAB does not have yet has the word
   "changed".
 - The preview and change list persist locally per plan, so the user can finish applying

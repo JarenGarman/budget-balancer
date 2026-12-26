@@ -6,8 +6,8 @@ The [privacy policy](https://budget.garman.one/privacy) lists all of it.
 ## Delete the data on a device
 
 > [!WARNING]
-> You cannot undo this step. If you want to use your setup again,
-> [export a file](share-setup.md#keep-a-backup) first.
+> You cannot undo this step. It deletes the setup of every YNAB plan that you opened in this browser. A file holds
+> the setup of one plan only. To keep your setups, [export a file for each plan](share-setup.md#keep-a-backup) first.
 
 1. On the main screen, open **Setup**.
 2. Below **Your data**, select **Delete my data on this device**.
@@ -28,7 +28,8 @@ The access of the app stops by itself 2 hours after you connect. You can also re
 
 1. In YNAB, open **Account Settings**.
 2. Go to **Authorized Applications**.
-3. Find this app, and select **Revoke**.
+3. Find this app.
+4. Select **Revoke** next to it.
 
 YNAB describes these steps for a different app in [YNAB's MCP
 Server](https://support.ynab.com/en_us/mcp-S1wvNaXAMe#revoke).

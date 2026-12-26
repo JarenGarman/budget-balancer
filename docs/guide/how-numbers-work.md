@@ -49,17 +49,21 @@ The app adds the monthly amounts of each group and divides the total by the plan
 | Wants   | $2,040        | 34%     | 30% ($1,800) | $240 over  |
 | Savings | $720          | 12%     | 20% ($1,200) | $480 under |
 
-**Unplanned** is the income that no goal uses. If your goals are more than your income, the app shows
-**Overcommitted by** and the amount.
+**Unplanned** is your income minus your goals, but the app does not subtract the goals of excluded items. If the
+result is below $0, the app shows **Overcommitted by** and the amount.
 
 Some items are not in a group:
 
 - An **untagged** item is one that you did not sort. No percentage includes it, but the app subtracts its goal
   from the unplanned amount.
-- An **excluded** item is not in a percentage and not in the unplanned amount.
+- An **excluded** item is one that you keep out of the percentages. The app does not subtract its goal, so that
+  money still shows as unplanned.
 
-You can use other targets than 50/30/20. Open **Setup**, change the target shares, and select **Save shares**.
-The total must be 100%.
+You can use other targets than 50/30/20:
+
+1. Open **Setup**.
+2. Change the target shares. The total must be 100%.
+3. Select **Save shares**.
 
 ## Tiers
 
@@ -114,10 +118,11 @@ The app rounds to $1. To change this, open **Setup** and use **Round goals to**.
 
 ## If a group cannot reach its target
 
-Locks, minimums or too few goals can stop a group before its target. A message below **Apply suggestions** then gives
-the amount that remains:
+Suggestions cannot change a locked goal, a goal that you edited by hand, or a goal in a tier with the weight 0. They
+also cannot take a goal below its minimum. If this stops a group before its target, a message below **Apply
+suggestions** gives the amount that remains:
 
-- If the group is over its target, unlock a goal, or make a minimum smaller.
-- If the group is under its target, add a goal in YNAB to a category of that group.
+- If the group is over its target, unlock a goal or make a minimum smaller.
+- If the group is under its target, unlock a goal or add a goal in YNAB to a category of that group.
 
 The app never adds a goal to an item that has none. It also never changes a goal that is a balance with no date.

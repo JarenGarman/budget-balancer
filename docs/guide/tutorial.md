@@ -21,8 +21,9 @@ The app has its own names for two things in YNAB:
 
 1. Open <https://budget.garman.one/>.
 2. Select **Connect YNAB**. A page of YNAB opens.
-3. Sign in to YNAB, and allow the access.
-4. If the app shows **Choose a plan**, select your plan.
+3. Sign in to YNAB.
+4. Allow the access.
+5. If the app shows **Choose a plan**, select your plan.
 
 <img src="images/connect.png" width="300" alt="The Connect screen. The button Connect YNAB is below the text that says the app never changes anything in YNAB.">
 
@@ -46,7 +47,8 @@ The next card opens by itself.
 
 - If you are not sure, select **Decide later**. The card comes back one time, after the last card.
 - To correct an answer, select **Back**.
-- To stop, select **Finish later**. The app keeps your answers.
+- To stop, select **Finish later**. The app keeps your answers. To continue, select the button that starts with
+  **Sort** on the main screen.
 
 Sam and Robin have 17 cards. On card 6, they select **Need** for Groceries.
 
@@ -121,8 +123,8 @@ over the target. Savings is $480 a month under it.
 
 <img src="images/result.png" width="300" alt="The Result step: Needs 54.0%, Wants 34.0% and Savings 12.0%. The button Open main screen is below the split.">
 
-If you did not finish a step, the list **Not finished** is below the split. Each line has a button that
-opens the step.
+If something remains, the list **Not finished** is below the split. Each line has a button that opens the step. The
+list also shows the categories that have no goal in YNAB. You do not have to sort those.
 
 Select **Open main screen**.
 
