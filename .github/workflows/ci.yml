@@ -52,6 +52,10 @@ jobs:
       - name: End-to-end tests
         run: pnpm e2e
 
+      # Fails if a step of the user guide does not work. It does not compare the images (ADR 0024).
+      - name: Images of the user guide
+        run: pnpm guide:images
+
       - uses: actions/upload-artifact@v7.0.2
         if: failure()
         with:

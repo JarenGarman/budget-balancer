@@ -53,14 +53,19 @@ pnpm preview   # serve dist/ locally
 ## Test
 
 ```bash
-pnpm test        # unit tests (Vitest)
-pnpm coverage    # unit tests with coverage (80% line floor)
-pnpm e2e         # Playwright: WebKit at iPhone 17 / 17 Pro Max, Chromium desktop
-pnpm check       # type check, svelte-check, lint, format check, coverage, build
+pnpm test           # unit tests (Vitest)
+pnpm coverage       # unit tests with coverage (80% line floor)
+pnpm e2e            # Playwright: WebKit at iPhone 17 / 17 Pro Max, Chromium desktop
+pnpm guide:images   # images of the user guide, in docs/guide/images/
+pnpm check          # type check, svelte-check, lint, format check, coverage, build
 ```
 
 Before the first e2e run: `pnpm exec playwright install webkit chromium`. The e2e tests
 never reach YNAB: they answer its API from `tests/fixtures/` and stand in for its login page.
+
+`pnpm guide:images` uses the same browsers and the same stand-in for YNAB, with an invented household. Commit
+only images that Linux made. On any other system, the script writes them to `test-results/guide-images/`
+([ADR 0024](docs/adr/0024-user-guide-in-the-repo-with-images-from-a-script.md)).
 
 ## Deploy
 

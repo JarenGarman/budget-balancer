@@ -90,13 +90,19 @@ export interface YnabMock {
    */
   editCategory(id: string, fields: Record<string, unknown>): void;
   /**
-   * Adds a category to the categories endpoint's answers from now on: a copy of the Rent fixture
-   * ($1,500 a month) with this ID and name.
+   * Adds a category to the categories endpoint's answers from now on: a copy of Rent with this ID and
+   * name, and with these fields in place of its own.
    */
-  addCategory(id: string, name: string): void;
+  addCategory(id: string, name: string, fields?: Record<string, unknown>): void;
 }
 
-/** The Rent category of the fixture, which `addCategory` copies. */
+/** The answers of YNAB's API. The default is the fixture with a category for each kind of goal. */
+export interface YnabAnswers {
+  plans?: unknown;
+  categories?: unknown;
+}
+
+/** The ID of Rent in each fixture. `addCategory` copies Rent. */
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
 
 interface CategoriesBody {
@@ -104,9 +110,10 @@ interface CategoriesBody {
 }
 
 /** Routes YNAB's API and authorize page for `page`. Call before the first `goto`. */
-export async function mockYnab(page: Page): Promise<YnabMock> {
+export async function mockYnab(page: Page, answers: YnabAnswers = {}): Promise<YnabMock> {
   let expired = false;
-  const categories = structuredClone(CATEGORIES) as CategoriesBody;
+  const plans = answers.plans ?? PLANS;
+  const categories = structuredClone(answers.categories ?? CATEGORIES) as CategoriesBody;
   const mock: YnabMock = {
     apiRequests: [],
     otherHosts: [],
@@ -120,13 +127,13 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
       if (found === undefined) throw new Error(`no category ${id} in the fixture`);
       Object.assign(found, fields);
     },
-    addCategory: (id, name) => {
+    addCategory: (id, name, fields = {}) => {
       const bills = categories.data.category_groups.find((g) =>
         g.categories.some((c) => c.id === RENT_ID),
       );
       const rent = bills?.categories.find((c) => c.id === RENT_ID);
       if (bills === undefined || rent === undefined) throw new Error('no Rent in the fixture');
-      bills.categories.push({ ...rent, id, name } as (typeof bills.categories)[number]);
+      bills.categories.push({ ...rent, id, name, ...fields } as (typeof bills.categories)[number]);
     },
   };
 
@@ -148,7 +155,7 @@ export async function mockYnab(page: Page): Promise<YnabMock> {
     if (request.method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: cors });
     } else if (path === '/v1/plans') {
-      await route.fulfill({ json: PLANS, headers: cors });
+      await route.fulfill({ json: plans, headers: cors });
     } else if (/^\/v1\/plans\/[^/]+\/categories$/.test(path)) {
       await (expired
         ? route.fulfill({ status: 401, json: { error: { id: '401' } }, headers: cors })
@@ -257,6 +264,21 @@ export async function openBoard(page: Page): Promise<void> {
 }
 
 /**
+ * Saves `setup` on this device, and opens its plan on connect. Call after `mockYnab`. The app checks the
+ * setup when it reads it, so a test can also save one that has no value for a newer field.
+ */
+export async function saveSetup(page: Page, setup: { planId: string }): Promise<void> {
+  await page.goto('/');
+  await page.evaluate(
+    ({ planId, json }) => {
+      localStorage.setItem('bb:last-plan', planId);
+      localStorage.setItem(`bb:setup:${planId}`, json);
+    },
+    { planId: setup.planId, json: JSON.stringify(setup) },
+  );
+}
+
+/**
  * Saves a setup for the Household plan with `monthlyIncome` milliunits of income a month and the
  * given category settings, and opens that plan on connect. Call after `mockYnab`.
  */
@@ -265,33 +287,24 @@ export async function seedSetup(
   monthlyIncome: number,
   categories: Record<string, unknown> = {},
 ): Promise<void> {
-  await page.goto('/');
-  await page.evaluate(
-    ({ planId, income, cats }) => {
-      localStorage.setItem('bb:last-plan', planId);
-      localStorage.setItem(
-        `bb:setup:${planId}`,
-        JSON.stringify({
-          version: 1,
-          planId,
-          categories: cats,
-          incomeSources: [
-            {
-              id: 's1',
-              name: 'Pay',
-              netPerPaycheck: income,
-              paychecksPerYear: 12,
-              smoothingSetAsidePerPaycheck: 0,
-              retirementPerPaycheck: 0,
-            },
-          ],
-          weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
-          shares: { need: 50, want: 30, savings: 20 },
-        }),
-      );
-    },
-    { planId: HOUSEHOLD_ID, income: monthlyIncome, cats: categories },
-  );
+  const setup = {
+    version: 1,
+    planId: HOUSEHOLD_ID,
+    categories,
+    incomeSources: [
+      {
+        id: 's1',
+        name: 'Pay',
+        netPerPaycheck: monthlyIncome,
+        paychecksPerYear: 12,
+        smoothingSetAsidePerPaycheck: 0,
+        retirementPerPaycheck: 0,
+      },
+    ],
+    weights: { S: 1, A: 2, B: 4, C: 8, D: 16 },
+    shares: { need: 50, want: 30, savings: 20 },
+  };
+  await saveSetup(page, setup);
 }
 
 /** The settings of a ranked item on the Needs board. */

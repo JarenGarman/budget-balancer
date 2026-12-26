@@ -22,6 +22,7 @@
     "test": "vitest run",
     "coverage": "vitest run --coverage",
     "e2e": "playwright test",
+    "guide:images": "playwright test --config playwright.guide.config.ts",
     "check": "pnpm typecheck && pnpm svelte-check && pnpm lint && pnpm format:check && pnpm coverage && pnpm build"
   },
   "dependencies": {

@@ -25,6 +25,8 @@ These rules always apply:
   files.
 - Run `pnpm check` and `pnpm e2e` before you open a PR, and again after review fixes. If you cannot
   run `pnpm e2e`, say so in the PR description. CI runs it.
+- If a PR changes a screen that the user guide shows, run `pnpm guide:images` on Linux and commit the new
+  images in that PR (ADR 0024). CI does not find old images.
 - Use squash merges only.
 - After a merge, make sure that the `deploy` job on `main` passed.
 
@@ -63,6 +65,7 @@ the setup script of its environment installs them, so the essential rules are he
 - `src/lib/state/app.svelte.ts`: the one runes store. Components show its state.
 - `src/components/`: Svelte UI.
 - `tests/e2e/`: Playwright specs. `tests/fixtures/` holds the YNAB responses.
+- `tests/guide/`: the Playwright script that makes the images in `docs/guide/images/`.
 - `public/_headers`: CSP and security headers. `pnpm preview` and the e2e tests also use them.
 
 Unit tests are next to their source, as `*.test.ts`.
@@ -100,6 +103,7 @@ pnpm vitest run src/lib/money.test.ts      # one unit test file
 pnpm test                                  # all unit tests
 pnpm exec playwright test tests/e2e/share.spec.ts --project=chromium-desktop  # one e2e file
 pnpm e2e                                   # all e2e tests, on 3 browser projects
+pnpm guide:images                          # the images of the user guide
 pnpm check                                 # types, svelte-check, lint, format, coverage, build
 pnpm audit --audit-level=high              # when dependencies change
 pnpm licenses list                         # when dependencies change
@@ -107,7 +111,7 @@ gh actions-lock                            # when a workflow's `uses:` line chan
 ```
 
 - Before the first e2e run on a machine: `pnpm exec playwright install webkit chromium`.
-- `pnpm check` does not run the e2e tests. CI runs both.
+- `pnpm check` does not run the e2e tests or `pnpm guide:images`. CI runs all three.
 - `gh actions-lock` needs an extension: `gh extension install github/gh-actions-lock`. If it is
   missing, ask me before you install it.
 - Dependabot opens weekly update PRs (ADR 0016). Update `.nvmrc` and `packageManager` by hand.
