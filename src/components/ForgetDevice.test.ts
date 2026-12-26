@@ -20,6 +20,15 @@ describe('ForgetDevice', () => {
     expect(forget).not.toHaveBeenCalled();
   });
 
+  it('says that the deletion covers every plan, and not only the open one', async () => {
+    render(ForgetDevice, { forget: vi.fn() });
+    await fireEvent.click(screen.getByRole('button', { name: OPEN }));
+
+    const confirm = screen.getByRole('group', { name: 'Delete your data on this device?' });
+    expect(confirm.textContent).toMatch(/setup\s+and\s+preview\s+of\s+every\s+plan/i);
+    expect(confirm.textContent).toMatch(/your\s+YNAB\s+sign-in/i);
+  });
+
   it('deletes when confirmed and closes the question', async () => {
     const forget = vi.fn();
     render(ForgetDevice, { forget });
