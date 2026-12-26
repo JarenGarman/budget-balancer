@@ -4,7 +4,7 @@
  */
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import samplePlan from '../../../tests/fixtures/sample-plan.json';
+import samplePlan from '../sample/sample-plan.json';
 import { SAMPLE_ITEMS, sampleSetup } from '../../../tests/fixtures/sample-household';
 import { milli } from '../money';
 import { emptyPreview } from '../setup/storage';

@@ -21,8 +21,8 @@ These facts were measured on 2026-12-26, on Linux with the browsers of Playwrigh
 - **A script makes the images.** `pnpm guide:images` starts Playwright with its own configuration,
   `playwright.guide.config.ts`. The script in `tests/guide/` uses the app as a user does, with the e2e
   stand-in for YNAB. `pnpm e2e` does not run it.
-- **The images show an invented household.** `tests/fixtures/sample-plan.json` is the plan as YNAB sends
-  it, and `tests/fixtures/sample-household.ts` has the answers that the household gives in the app. A unit
+- **The images show an invented household.** `src/lib/sample/sample-plan.json` is the plan as YNAB
+  sends it, and `tests/fixtures/sample-household.ts` has the answers that the household gives in the app. A unit
   test expects each goal, and the split before and after the suggestions.
 - **The images show a phone.** The project is the iPhone 17 in light mode. One image shows the main screen on
   a desktop computer.

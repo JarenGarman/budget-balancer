@@ -14,7 +14,7 @@ import {
   test as base,
   type YnabMock,
 } from '../e2e/fixtures';
-import samplePlan from '../fixtures/sample-plan.json' with { type: 'json' };
+import samplePlan from '../../src/lib/sample/sample-plan.json' with { type: 'json' };
 import { SAMPLE_PLANS, sampleSetup } from '../fixtures/sample-household';
 
 export { expect };

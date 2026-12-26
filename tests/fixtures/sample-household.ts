@@ -1,14 +1,14 @@
 /**
- * The invented household of the user guide (ADR 0024): Sam and Robin. `sample-plan.json` has their
- * plan as YNAB sends it, in January 2027 with nothing assigned yet. This file has the answers that
- * they give in the app.
+ * The invented household of the user guide (ADR 0024): Sam and Robin. `src/lib/sample/sample-plan.json`
+ * has their plan as YNAB sends it, in January 2027 with nothing assigned yet. This file has the answers
+ * that they give in the app.
  */
 import { placeIn } from '../../src/lib/domain/board';
 import { withCategory } from '../../src/lib/domain/categorize';
 import type { Group, IncomeSource, Milli, Setup, Tier } from '../../src/lib/domain/types';
 import { milli } from '../../src/lib/money';
 import { defaultSetup } from '../../src/lib/setup/setup-schema';
-import samplePlan from './sample-plan.json' with { type: 'json' };
+import samplePlan from '../../src/lib/sample/sample-plan.json' with { type: 'json' };
 
 const PLAN_ID = '11111111-1111-4111-8111-111111111111';
 
