@@ -31,8 +31,8 @@ const IMAGES = fileURLToPath(
 );
 
 /**
- * WebKit draws the page again before a screenshot only if a style sheet changes, so Playwright adds an empty
- * one. The CSP of the app refuses it. No option of Playwright stops this.
+ * Before a screenshot in WebKit, Playwright adds a style sheet for a moment, to synchronize the animations.
+ * The CSP of the app refuses it. No option of Playwright stops this.
  */
 const PLAYWRIGHT_STYLE = 'CSP violation: style-src-elem inline';
 
@@ -43,7 +43,7 @@ const PLAYWRIGHT_STYLE = 'CSP violation: style-src-elem inline';
 export type SaveImage = (name: string, from?: Locator) => Promise<void>;
 
 /**
- * Playwright's `test` with the sample plan in YNAB. It fails a step in which the page contacts any other
+ * Playwright's `test` with the sample plan in YNAB. It fails a test in which the page contacts any other
  * host. The checks of the e2e `test` also apply.
  */
 export const test = base.extend<{ ynab: YnabMock; saveImage: SaveImage }>({
@@ -55,8 +55,10 @@ export const test = base.extend<{ ynab: YnabMock; saveImage: SaveImage }>({
     },
     { auto: true },
   ],
-  saveImage: async ({ page, cspViolations }, use) => {
+  saveImage: async ({ page, browserName, cspViolations }, use) => {
     await use(async (name, from = page.locator('body')) => {
+      // The app measures what is pinned to the top when the browser draws a frame. The scroll needs that.
+      await nextFrame(page);
       await from.evaluate((element) => {
         element.scrollIntoView({ block: 'start', behavior: 'instant' });
       });
@@ -67,7 +69,7 @@ export const test = base.extend<{ ynab: YnabMock; saveImage: SaveImage }>({
       expect(cspViolations).toEqual([]);
       await page.screenshot({ path: `${IMAGES}${name}.png`, animations: 'disabled' });
       await nextFrame(page);
-      if (cspViolations[0] === PLAYWRIGHT_STYLE) cspViolations.shift();
+      if (browserName === 'webkit' && cspViolations[0] === PLAYWRIGHT_STYLE) cspViolations.shift();
     });
   },
 });

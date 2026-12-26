@@ -1,6 +1,6 @@
 /** The images of the user guide on a phone. Each test is one part of the guide. */
 import { encodeShareFragment } from '../../src/lib/setup/share';
-import { answerCard, sortCard, type Answer } from '../e2e/fixtures';
+import { answerCard, savedSetup, sortCard, type Answer } from '../e2e/fixtures';
 import { SAMPLE_INCOMES, SAMPLE_ITEMS, sampleId, sampleSetup } from '../fixtures/sample-household';
 import { changesOf, expect, expectSplit, openMainScreen, openSetup, test } from './fixtures';
 
@@ -73,6 +73,20 @@ test('from the first card to the split', async ({ page, saveImage }) => {
   await expect(result.getByRole('heading', { name: 'Your split' })).toBeFocused();
   await expectSplit(result, ['54.0%', '34.0%', '12.0%']);
   await expect(result.getByText('Not finished')).toHaveCount(0);
+
+  // The other tests start with `sampleSetup()`, so the app must save the same setup for these answers.
+  const setup = sampleSetup();
+  const phone = sampleId('Phone');
+  expect(await savedSetup(page, setup.planId)).toEqual({
+    ...setup,
+    // The household gives Phone its minimum later, in the item panel.
+    categories: {
+      ...setup.categories,
+      [phone]: { ...setup.categories[phone], minimumPerPeriod: 0 },
+    },
+    // The app makes an ID for each source.
+    incomeSources: setup.incomeSources.map((s) => ({ ...s, id: expect.any(String) })),
+  });
   await saveImage('result');
 });
 
@@ -107,6 +121,7 @@ test('the suggestions and the changes', async ({ page, ynab, saveImage }) => {
   await page.reload();
   await expect(changes.getByText('Done in YNAB')).toBeVisible();
   await expect(changes.getByRole('checkbox', { name: groceries })).toHaveCount(0);
+  await expectSplit(summary, ['52.0%', '34.0%', '12.0%'], ['50.0%', '30.0%', '20.0%']);
   await saveImage('done-in-ynab', count);
 });
 

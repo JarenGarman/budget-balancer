@@ -16,13 +16,14 @@ These facts were measured on 2026-12-26, on Linux with the browsers of Playwrigh
 
 ## Decision
 
-- **The guide is Markdown in `docs/guide/`.** People read it on GitHub.
+- **The guide is Markdown in `docs/guide/`.** People read it on GitHub. This change adds only the images.
+  [Issue 123](https://github.com/JarenGarman/budget-balancer/issues/123) adds the text.
 - **A script makes the images.** `pnpm guide:images` starts Playwright with its own configuration,
   `playwright.guide.config.ts`. The script in `tests/guide/` uses the app as a user does, with the e2e
   stand-in for YNAB. `pnpm e2e` does not run it.
 - **The images show an invented household.** `tests/fixtures/sample-plan.json` is the plan as YNAB sends
   it, and `tests/fixtures/sample-household.ts` has the answers that the household gives in the app. A unit
-  test expects each goal and each percent that the guide prints.
+  test expects each goal, and the split before and after the suggestions.
 - **The images show a phone.** The project is the iPhone 17 in light mode. One image shows the main screen on
   a desktop computer.
 - **Linux makes the images that the repo keeps.** Browsers draw differently on each system
@@ -46,6 +47,7 @@ These facts were measured on 2026-12-26, on Linux with the browsers of Playwrigh
 
 - CI does not find an old image. The author and the reviewers must see that a screen changed.
 - If a PR changes a label or a step that the script uses, CI fails until the script changes too.
+- The `deploy` job needs the `check` job. Thus a failure of the script on `main` also stops a deploy.
 - Git keeps each old version of an image. A change to all the screens adds approximately 4 MB.
 - The images come from WebKit on Linux. Some controls, such as a checkbox, can look different on an iPhone.
 - The plan is fixed in January 2027, with 6 months left for the vacation. Thus the images do not change with

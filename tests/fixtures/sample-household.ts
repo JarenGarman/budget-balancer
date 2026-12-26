@@ -78,7 +78,7 @@ export function sampleId(name: string): string {
   return found.id;
 }
 
-/** The setup that the app saves for these answers. */
+/** The setup that the app saves for these answers. The script of the guide checks this in the app. */
 export function sampleSetup(): Setup {
   return SAMPLE_ITEMS.reduce<Setup>(
     (setup, { name, group, lane, minimumPerPeriod, planningMonthly }) =>

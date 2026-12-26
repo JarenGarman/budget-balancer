@@ -96,24 +96,26 @@ export interface YnabMock {
   addCategory(id: string, name: string, fields?: Record<string, unknown>): void;
 }
 
+/** The part of the categories endpoint's answer that `editCategory` and `addCategory` use. */
+interface CategoriesBody {
+  data: { category_groups: { categories: { id: string; name: string }[] }[] };
+}
+
 /** The answers of YNAB's API. The default is the fixture with a category for each kind of goal. */
 export interface YnabAnswers {
   plans?: unknown;
-  categories?: unknown;
+  categories?: CategoriesBody;
 }
 
 /** The ID of Rent in each fixture. `addCategory` copies Rent. */
 const RENT_ID = '00000000-0000-4000-8000-000000000301';
 
-interface CategoriesBody {
-  data: { category_groups: { categories: { id: string }[] }[] };
-}
-
 /** Routes YNAB's API and authorize page for `page`. Call before the first `goto`. */
 export async function mockYnab(page: Page, answers: YnabAnswers = {}): Promise<YnabMock> {
   let expired = false;
   const plans = answers.plans ?? PLANS;
-  const categories = structuredClone(answers.categories ?? CATEGORIES) as CategoriesBody;
+  // `CATEGORIES` comes from `JSON.parse`, so it has no type. It is our own fixture, not external data.
+  const categories = structuredClone(answers.categories ?? (CATEGORIES as CategoriesBody));
   const mock: YnabMock = {
     apiRequests: [],
     otherHosts: [],
@@ -133,7 +135,7 @@ export async function mockYnab(page: Page, answers: YnabAnswers = {}): Promise<Y
       );
       const rent = bills?.categories.find((c) => c.id === RENT_ID);
       if (bills === undefined || rent === undefined) throw new Error('no Rent in the fixture');
-      bills.categories.push({ ...rent, id, name, ...fields } as (typeof bills.categories)[number]);
+      bills.categories.push({ ...rent, ...fields, id, name });
     },
   };
 
@@ -276,6 +278,13 @@ export async function saveSetup(page: Page, setup: { planId: string }): Promise<
     },
     { planId: setup.planId, json: JSON.stringify(setup) },
   );
+}
+
+/** The setup of this plan that the app saved on this device. */
+export async function savedSetup(page: Page, planId: string): Promise<unknown> {
+  const json = await page.evaluate((id) => localStorage.getItem(`bb:setup:${id}`), planId);
+  if (json === null) throw new Error(`no saved setup for the plan ${planId}`);
+  return JSON.parse(json);
 }
 
 /**
