@@ -96,7 +96,7 @@
   </p>
 
   {#if rankable !== null}
-    {@const { goal, period } = rankable}
+    {const { goal, period } = $derived(rankable)}
     <TierButtons
       name={row.name}
       lane={laneOf(row.setup)}

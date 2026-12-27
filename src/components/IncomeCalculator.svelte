@@ -124,8 +124,8 @@
   {/if}
 
   {#each sources as source, index (source.id)}
-    {@const name = names[index] ?? ''}
-    {@const id = `${uid}-${String(index)}`}
+    {const name = $derived(names[index] ?? '')}
+    {const id = $derived(`${uid}-${String(index)}`)}
     <fieldset class="source">
       <legend>{name}</legend>
       <div class="fields">
