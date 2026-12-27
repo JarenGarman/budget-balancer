@@ -878,7 +878,7 @@
 
     <div class="side">
       {#if selectedRow !== null}
-        {@const row = selectedRow}
+        {const row = $derived(selectedRow)}
         <div class={['item-panel', { docked: docked.current }]} bind:this={dock}>
           <!-- Keyed, so that no typed text and no open "Move to…" goes over to the next item. -->
           {#key row.id}

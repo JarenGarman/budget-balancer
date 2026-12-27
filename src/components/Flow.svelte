@@ -298,8 +298,8 @@
   <!-- Keyed, so that each step is new: it takes the focus and ignores input for a moment. -->
   {#key openKey}
     {#if step?.kind === 'sort' && row !== undefined}
-      {@const { at } = step}
-      {@const { item, total } = sortProgress(run, at)}
+      {const { at } = $derived(step)}
+      {const { item, total } = $derived(sortProgress(run, at))}
       <!-- Hidden, because the position above says the same. -->
       <progress aria-hidden="true" max={total} value={item}></progress>
       <SortCard

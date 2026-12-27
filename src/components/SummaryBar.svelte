@@ -34,7 +34,7 @@
 {/if}
 <ul class="groups">
   {#each GROUPS as group (group)}
-    {@const summary = split.groups[group]}
+    {const summary = $derived(split.groups[group])}
     <li aria-labelledby="{uid}-{group}" data-group={group}>
       <div class="line">
         <span id="{uid}-{group}" class="name">{GROUP_LABELS[group]}</span>
@@ -62,7 +62,7 @@
         <p>{formatMoney(summary.monthly)}/month</p>
       {/if}
       {#if preview !== undefined}
-        {@const after = preview.groups[group]}
+        {const after = $derived(preview.groups[group])}
         {#if after.percent !== null}
           <p class="brief preview">Preview: {after.percent.toFixed(1)}%</p>
           <p class="detail preview">

@@ -25,7 +25,7 @@
   <p class="count">{doneCount} of {changes.length} done</p>
   <ul>
     {#each changes as change (change.categoryId)}
-      {@const text = `${change.name}: ${change.from} → ${change.to}`}
+      {const text = $derived(`${change.name}: ${change.from} → ${change.to}`)}
       <li class={{ done: change.status !== 'todo' }}>
         {#if change.status === 'inYnab'}
           <span class="text">{text}</span>

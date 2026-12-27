@@ -155,7 +155,7 @@
       Send setup
     </button>
     <button type="button" onclick={exportFile}>Export file</button>
-    <label class="file" class:disabled={!canImport}>
+    <label class={['file', { disabled: !canImport }]}>
       Import file
       <input
         type="file"

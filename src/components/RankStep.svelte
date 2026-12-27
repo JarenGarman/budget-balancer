@@ -147,7 +147,7 @@
       {/if}
     </div>
     {#if selected !== null && isChangeable(selected.goal)}
-      {@const row = selected}
+      {const row = $derived(selected)}
       <TierButtons
         name={row.name}
         lane={laneOf(row.setup)}
@@ -158,7 +158,7 @@
       />
     {/if}
     {#if selected?.id === movingId}
-      {@const row = selected}
+      {const row = $derived(selected)}
       <MoveTo
         name={row.name}
         from={group}
@@ -173,7 +173,7 @@
       <!-- `aria-disabled` and not `inert`, because "Move to…" takes the focus after "Cancel". -->
       <div class="buttons">
         {#if selected !== null}
-          {@const { id } = selected}
+          {const { id } = $derived(selected)}
           <button
             type="button"
             bind:this={moveButton}
